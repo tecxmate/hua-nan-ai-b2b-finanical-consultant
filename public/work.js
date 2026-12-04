@@ -9,7 +9,7 @@
   if (!list || !pane) return;
   const W = {
     zh: { h: '客戶', need: '待你核准', prog: '進行中', inv: '建議邀請健檢', nofin: '不需融資', fin: '建議融資', live: '對話中', guest: '訪客', nodata: '尚無資料',
-      notsigned: '尚未登入', steps: '步驟 {a}/{b}', ai: 'AI 做了什麼', score: '計分卡', ladder: '金額與授權層級', req: '申請', lim: '建議額度',
+      notsigned: '尚未登入', steps: '步驟 {a}/{b}', ai: 'AI 作業紀錄', score: '計分卡', ladder: '金額與授權層級', req: '申請', lim: '建議額度',
       approve: '核准', edit: '修改', reject: '退回', decide: '需要你決定', will: '核准後：{w}', signoff: '簽核', demo: '示範',
       recApprove: '建議核准', recLower: '建議以 NT${l} 核准', recMore: '建議補件或擔保', recNo: '不建議無擔保授信', grade: '等級 {g}', limit: '建議額度 NT${l}',
       jcicPending: '待授權查詢', pick: '選擇左側客戶', loanAsk: '週轉金 NT${a} · 信保', wait: '等待客戶在 App 簽署或放行', done: '已完成', waitStaffNone: '目前不需要你處理',
@@ -18,7 +18,7 @@
       ok: '已核准', rej: '已退回', fail: '未完成', signed: '已簽核（{r}），待 {n}', as: '簽核身分', why: '分級原因', memo: 'AI 5P 徵信摘要', visitor: '訪客（未登入）',
       tiers: '分層核決（示範）', credit: '授信檢視', reqM: '申請', limM: '建議額度', srcScore: '依健檢與平台資料計算（程式，非 AI）', srcLadder: '授權層級為示範門檻' },
     en: { h: 'Customers', need: 'Needs your approval', prog: 'In progress', inv: 'Invite to check-up', nofin: 'No financing needed', fin: 'Financing suggested', live: 'Live', guest: 'Guest', nodata: 'No data yet',
-      notsigned: 'Not signed in yet', steps: 'Step {a}/{b}', ai: 'What the AI did', score: 'Scorecard', ladder: 'Amount and approval tier', req: 'Requested', lim: 'Suggested limit',
+      notsigned: 'Not signed in yet', steps: 'Step {a}/{b}', ai: 'AI activity log', score: 'Scorecard', ladder: 'Amount and approval tier', req: 'Requested', lim: 'Suggested limit',
       approve: 'Approve', edit: 'Edit', reject: 'Reject', decide: 'Your decision', will: 'If approved: {w}', signoff: 'Sign-off', demo: 'Demo',
       recApprove: 'Approve', recLower: 'Approve at NT${l}', recMore: 'Ask for documents or collateral', recNo: 'No unsecured lending', grade: 'Grade {g}', limit: 'Suggested limit NT${l}',
       jcicPending: 'Awaiting authorisation', pick: 'Pick a customer on the left', loanAsk: 'Working capital NT${a} · guaranteed', wait: 'Waiting for the customer to sign or release in the app', done: 'Completed', waitStaffNone: 'Nothing needs you',
