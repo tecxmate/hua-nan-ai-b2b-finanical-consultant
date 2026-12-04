@@ -516,9 +516,9 @@ window.addEventListener('langchange', () => {
     return send(text, 'text');
   }
   // Click what a person would click: consent in the workspace, then any 簽署 / 放行 card the turn produced.
-  const clickable = () => [...document.querySelectorAll('.gcard.appr .row.btns .primary.yes:not([disabled])')].filter(b => !b.dataset.simDone && b.offsetParent !== null || (!b.dataset.simDone && document.body.classList.contains('simple')));
+  const clickable = () => [...document.querySelectorAll('.gcard.appr .row.btns .primary.yes:not([disabled])')].filter(b => !b.dataset.simDone);
   async function pressCards() {
-    for (const b of clickable()) { if (!running) return; b.dataset.simDone = '1'; b.scrollIntoView({ block: 'center' }); await pause(1200); b.click(); await pause(1500); }
+    for (const b of clickable()) { if (!running) return; b.dataset.simDone = '1'; if (b.offsetParent) b.scrollIntoView({ block: 'center' }); await pause(1200); b.click(); await pause(1500); }
   }
   async function consentFirst() {
     const box = document.getElementById('ws-agree'), go = document.getElementById('ws-consent-btn');
@@ -533,6 +533,10 @@ window.addEventListener('langchange', () => {
       // Not signed in yet: read the simulated SMS code and send it, then carry on.
       const code = j && j.demo_sms && String(j.demo_sms).match(/(\d{6})/);
       if (running && code && !j.verified) j = await typeAndSend((LANG === 'en' ? 'Code ' : '驗證碼 ') + code[1]);
+      // The AI asks for data consent before the check-up: say yes, as the customer would.
+      for (let k = 0; k < 2 && running && j && /同意嗎|同意.*[？?]|do you (agree|consent)|may I|shall I/i.test(String(j.reply || '')); k++) {
+        await pause(2500); j = await typeAndSend(LANG === 'en' ? 'Yes, I agree.' : '同意。');
+      }
       // Reading time for the viewer, from the reply length (about 3 minutes for the whole SME story).
       await pause(Math.min(9000, 2500 + 45 * String((j && j.reply) || '').length));
       await pause(1200); // pending 簽署 / 放行 cards arrive by poll
