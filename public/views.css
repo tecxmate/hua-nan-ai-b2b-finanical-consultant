@@ -97,3 +97,8 @@
 .admin .roles { scroll-margin-top:150px; }
 .roles-t { max-width:900px; }
 .admin .roles { grid-column:1 / -1; scroll-margin-top:110px; }
+
+/* breathing room between the workspace title and the first section */
+.ws-title { margin:8px 0 28px !important; }
+.ws-sec + .ws-sec { padding-top:20px; }
+.ws-h { margin-bottom:12px !important; }
