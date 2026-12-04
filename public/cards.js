@@ -163,7 +163,7 @@
     const steps = arr(d.steps);
     const done = steps.filter(s => s.status === 'done').length;
     const pill = { done:'on', current:'warn', blocked:'bad' };
-    const li = steps.map((s, i) => `<li class="sme-step ${esc(s.status)}"><span class="sme-k">${i + 1}</span><span class="txt"><span class="t">${esc(t('d.' + s.key))}</span><span class="s">${esc(t('d.' + s.key + '.s'))}</span></span><span class="pill status ${pill[s.status] || 'off'}"><i class="dot"></i>${esc(t('d.' + s.status))}</span></li>`).join('');
+    const li = steps.map((s, i) => `<li class="sme-step ${esc(s.status)}"><span class="sme-k">${i + 1}</span><span class="txt"><span class="t">${esc(t('d.' + s.key))}</span></span><span class="pill status ${pill[s.status] || 'off'}"><i class="dot"></i>${esc(t('d.' + s.status))}</span></li>`).join('');
     const rows = arr(d.rows).map(r => `<tr><td class="num mut">${esc(String(r.time || '').slice(5, 16).replace('T', ' '))}</td><td>${esc(r.merchant || '')}</td><td class="num">${esc(ntd(Math.abs(num(r.amount) || 0)))}</td></tr>`).join('');
     return `<div class="row hd"><span class="txt"><span class="t b">${esc(t('c.disp'))}</span><span class="s">${esc(t('c.caseno', { n: d.case_no }))}</span></span><span class="end sme-prog">${done}/${steps.length}</span></div>
       <div class="tc-body"><table class="tc-tbl"><tbody>${rows}</tbody></table><ol class="sme-steps">${li}</ol></div>` + foot(null, t('c.disp.foot'));
