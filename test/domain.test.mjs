@@ -7,6 +7,7 @@ import { addBusinessDays } from "../src/domain/util.ts";
 import { qaSampled } from "../src/domain/review.ts";
 import { ageOn } from "../src/domain/gateway.ts";
 import { fullMonths } from "../src/domain/retail.ts";
+import * as journey from "../src/domain/journey.ts";
 
 const R = {
   injection: "指令疑似來自交易備註等第三方內容",
@@ -71,9 +72,9 @@ const verifyAs = (db, sid, cid) => {
 
 // ---------------------------------------------------------------- module surface
 
-test("TOOL_DEFS: 42 tools, Anthropic format, all runnable", () => {
-  assert.equal(rt.TOOL_DEFS.length, 42);
-  assert.equal(new Set(rt.TOOL_DEFS.map((t) => t.name)).size, 42);
+test("TOOL_DEFS: 43 tools, Anthropic format, all runnable", () => {
+  assert.equal(rt.TOOL_DEFS.length, 43);
+  assert.equal(new Set(rt.TOOL_DEFS.map((t) => t.name)).size, 43);
   assert.deepEqual(new Set(rt.TOOL_DEFS.map((t) => t.name)), new Set(rt.TOOL_NAMES));
   for (const t of rt.TOOL_DEFS) {
     assert.equal(typeof t.description, "string");
@@ -1064,7 +1065,7 @@ const VALID = {
   start_securities_account_opening: { purpose: "投資" }, submit_risk_profile: { answers: ["a", "b", "c", "b", "a"] },
   choose_settlement_account: { account_id: "4455" }, confirm_securities_application: {}, get_securities_application: {},
   start_business_checkup: { consent_confirmed: true, goal: "付日本貨款" }, create_service_plan: { goal: "付日本貨款" },
-  get_service_plan: {}, prepare_fx_remittance: { invoice_id: 1 }, precheck_sme_loan: { amount: 600000 },
+  get_service_plan: {}, business_health_report: {}, prepare_fx_remittance: { invoice_id: 1 }, precheck_sme_loan: { amount: 600000 },
   apply_sme_loan: { amount: 600000 }, start_corporate_account_opening: { owner_confirmed: true }, request_rm: { note: "請來電" },
 };
 const GARBAGE = [null, 0, -1, 1e308, NaN, "", "abc", [], [null], {}, { x: { y: 1 } }, true];
@@ -1097,7 +1098,7 @@ function userText(r) {
     replacement: o.replacement, next_steps: o.next_steps, reason: o.error === "NEEDS_CONSENT" ? o.reason : undefined };
 }
 
-test("sweep: all 42 tools × C001–C007 × valid/garbage/extra args, verified and unverified — clean errors, never a throw", () => {
+test("sweep: all 43 tools × C001–C007 × valid/garbage/extra args, verified and unverified — clean errors, never a throw", () => {
   let calls = 0;
   for (const cid of CUSTOMERS) {
     const db = fresh();
@@ -1563,8 +1564,10 @@ test("journey: check-up is deterministic: negative day, gap, overdue AR, FX need
   assert.equal(ck.fx_needs[0].currency, "JPY");
   assert.equal(ck.fx_needs[0].amount, 3_000_000);
   assert.equal(ck.fx_needs[0].twd_estimate, 636_300);
-  assert.equal(r.output.consent.active, true);
-  assert.deepEqual(r.output.consent.scopes, ["balances", "transactions"]);
+  const ob = r.output.consents.find((c) => c.source === "other_bank_a");
+  assert.equal(ob.active, true);
+  assert.deepEqual(ob.scopes, ["balances", "transactions"]);
+  assert.ok(r.output.consents.some((c) => c.source === "sme_platform" && c.active));
   // the consent is revocable (staff-reviewed revoke, as for every consent change)
   const rv = ex(db, sid, "revoke_consent", { source: "other_bank_a" });
   assert.equal(rv.output.status, "PENDING_STAFF_REVIEW");
@@ -1590,7 +1593,10 @@ test("journey: full SME acquisition: plan → account (e-sign + KYC) → loan (e
   assert.equal(fx.output.status, "PREPARED");
   assert.equal(fx.approval, null);
   assert.match(fx.output.form.匯款性質, /進口貨款/);
-  assert.match(fx.output.form.性質別代碼, /示範/);
+  assert.equal(fx.output.form.性質別代碼, "70A");
+  assert.deepEqual(fx.output.form.手續費估算 && [fx.output.form.手續費估算.handling, fx.output.form.手續費估算.cable], [318, 300]);
+  assert.equal(fx.output.form.門檻檢核[0].hit, true);  // ≥ NT$500k: declaration form
+  assert.equal(fx.output.form.門檻檢核[1].hit, false); // < US$1M: no document check
   assert.equal(fx.output.form.統一編號, "90070071");
   assert.equal(fx.output.form.結購金額, 3_000_000);
   assert.match(fx.output.form.性質別依據, /YS-2026-1187/);
@@ -1618,7 +1624,10 @@ test("journey: full SME acquisition: plan → account (e-sign + KYC) → loan (e
   // (c) loan pre-check: indicative, documents pre-filled, missing flagged
   const pc = ex(db, sid, "precheck_sme_loan", {});
   assert.equal(pc.gateway.decision, "allow");
-  assert.equal(pc.output.amount, 600_000); // ceil(461,300 × 1.2 / 100k) × 100k
+  assert.equal(pc.output.amount, 600_000); // min(ceil(461,300 × 1.2 / 100k) × 100k, DSCR-affordable 690k, 即時保 1M)
+  assert.equal(pc.output.monthly_payment, 17_317);
+  assert.equal(pc.output.dscr_after, 1.36);
+  assert.equal(pc.output.stages.length, 8);
   assert.equal(pc.output.indicative, true);
   assert.match(pc.output.program, /即時保/);
   assert.ok(pc.output.documents.some((d) => d.status === "prefilled"));
@@ -1636,7 +1645,14 @@ test("journey: full SME acquisition: plan → account (e-sign + KYC) → loan (e
   assert.equal(step(rt.caseForSession(db, sid, T0), "loan_precheck").status, "waiting_staff");
   // the AI cannot approve credit: no tool does it, and the domain refuses to approve twice
   assert.ok(!rt.TOOL_NAMES.includes("sme_credit_review"));
-  assert.equal(accept(db, credit.id).status, "executed");
+  assert.match(credit.params.credit_memo, /^【AI 草擬徵信摘要/);
+  assert.match(credit.params.credit_memo, /DSCR 3\.33/);
+  // the officer edits the AI draft and the amount; only those two fields may change
+  assert.equal(accept(db, credit.id, { case_id: 99 }).error, "EDIT_NOT_ALLOWED");
+  const ok = accept(db, credit.id, { amount: 500000, credit_memo: "行員修訂：核貸 50 萬" });
+  assert.equal(ok.status, "executed", JSON.stringify(ok));
+  assert.equal(ok.outcome, "accepted_with_edits");
+  assert.equal(ok.result.amount, 500000);
   assert.equal(step(rt.caseForSession(db, sid, T0), "loan_precheck").status, "done");
 
   // (b) FX again: now a 放行 card, scheduled on release
@@ -1660,6 +1676,46 @@ test("journey: full SME acquisition: plan → account (e-sign + KYC) → loan (e
   const con = rt.consoleSnapshot(db, T0);
   assert.equal(con.sme_cases[0].case_no, "SME-20261204-001");
   assert.ok(con.tickets.some((t) => t.kind === "sme_rm_handoff"));
+});
+
+test("journey: health report maths: revenue, margins, DSCR, affordable loan, VAT, 營所稅, runway, benchmark, valuation", () => {
+  const db = fresh();
+  const sid = verify(db, "j4", "0922555777", "1983-09-17");
+  assert.equal(ex(db, sid, "business_health_report").output.error, "NEEDS_PLATFORM_AUTHORISATION");
+  const ck = ex(db, sid, "start_business_checkup", { consent_confirmed: true }).output;
+  assert.deepEqual(ck.consents.map((c) => c.source).sort(), ["other_bank_a", "sme_platform"]);
+  assert.ok(ck.checkup.sources_used.includes("einv") && ck.checkup.sources_used.includes("ob"));
+  assert.ok(!ck.checkup.sources_used.includes("jcic"));
+  const r = ex(db, sid, "business_health_report");
+  assert.equal(r.gateway.decision, "allow");
+  const v = Object.fromEntries(r.output.rows.map((x) => [x.key, x.value]));
+  assert.equal(r.output.rows.length, 6);
+  assert.ok(r.output.rows.every((x) => x.src.length > 0 && x.text_zh && x.text_en));
+  assert.equal(v.financials.revenue_12m, 24_000_000);
+  assert.equal(v.financials.gross_margin, 0.3);          // (24.0M − 16.8M) / 24.0M
+  assert.equal(v.financials.net_margin, 0.02);            // (7.2M − (420k+120k+20k)×12) / 24.0M
+  assert.equal(v.ability_to_pay.nocf_monthly, 40_000);   // 480k / 12
+  assert.equal(v.ability_to_pay.dscr, 3.33);              // 40,000 / 12,000
+  assert.equal(v.ability_to_pay.max_new_payment, 20_000); // 40,000 / 1.25 − 12,000
+  assert.equal(v.ability_to_pay.affordable_loan, 690_000); // PV of 20k × 36 at 2.5%, floored to 10k
+  assert.equal(v.tax.vat_last_period, 66_000);            // 5% × (4.4M − 3.08M)
+  assert.equal(v.tax.cit_estimate, 96_000);               // 20% × 480k
+  assert.match(r.output.rows.find((x) => x.key === "tax").text_zh, /請與記帳士確認/);
+  assert.equal(v.runway.monthly_net_burn, 790_650);       // (1,150,000 − (−431,300)) / 2 months
+  assert.equal(v.runway.runway_months, 1.5);
+  assert.equal(v.runway.first_negative_date, "2027-01-01");
+  assert.equal(v.benchmark.industry_net_margin, 0.04);
+  assert.deepEqual([v.valuation.low, v.valuation.high], [4_800_000, 9_600_000]);
+  assert.match(r.output.rows.find((x) => x.key === "valuation").text_zh, /非鑑價或投資建議/);
+  // helpers
+  const { dscr, annuityPayment, fxFees } = journey;
+  assert.equal(dscr(100, 0), null);
+  assert.equal(Math.round(annuityPayment(600_000, 0.025, 36)), 17_317);
+  assert.deepEqual(fxFees(100_000), { handling: 100, cable: 300, total: 400 });
+  assert.deepEqual(fxFees(5_000_000), { handling: 800, cable: 300, total: 1100 });
+  // revoking the platform authorisation is supported (staff-reviewed like every consent change)
+  const rv = ex(db, sid, "revoke_consent", { source: "sme_platform" });
+  assert.equal(rv.output.status, "PENDING_STAFF_REVIEW");
 });
 
 test("journey: rejected e-sign and declined credit show truthfully on the tracker", () => {

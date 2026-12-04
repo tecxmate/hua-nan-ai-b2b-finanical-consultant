@@ -18,25 +18,58 @@ export const PROSPECT_PHONE = "0922555777";
 export const PROSPECT_BIRTHDAY = "1983-09-17";
 export const PROSPECT_OTHER_BANK = "6611-2020-3388";
 export const HORIZON_DAYS = 60;
-export const NO_ADVICE = "僅提供營運與現金流建議，不提供投資建議。Business and cash-flow guidance only, never investment advice.";
+export const NO_ADVICE = "僅提供營運與財務分析，不提供投資建議；本行不代記帳，帳務由貴公司記帳士或會計軟體處理。" +
+  "Business and financial analysis only, never investment advice. We read your data; we do not keep your books.";
 export const CREDIT_NOTE = "初步評估，非核貸承諾；授信由本行授信專員審核決定，AI 不做授信決定。" +
   "Indicative only, not an offer: a credit officer decides; the AI makes no credit decision.";
 export const CHECKUP_PURPOSE = "免費企業財務健檢（現金流預測）";
 export const CHECKUP_CONSENT_DAYS = 90;
-/** 即時保 first-time cap per our research (信保, [S]); shown as 示範. */
+/** 信保「即時保」(示範, per research): first-time cases up to NT$1M, 95% coverage, same-day approval. */
 export const INSTANT_GUARANTEE_CAP = 1_000_000;
+export const LOAN_RATE = 0.025; // 示範
+export const LOAN_TERM_MONTHS = 36; // 示範
+export const MIN_DSCR = 1.25;
+export const CIT_RATE = 0.2; // 營所稅 20%
+export const VAT_RATE = 0.05;
+
+/** One authorisation on the 經濟部 中小企業融資服務平台 (JCIC Q&A rev. 2026-07-22; 示範): the items the bank may pull. */
+export const PLATFORM_SOURCE = "sme_platform";
+export const PLATFORM_ITEMS = ["401 營業稅申報（近 12 個月）", "電子發票查核", "前 20 大交易對象發票", "勞保投保人數", "水電費繳納"];
+export const PLATFORM_SCOPES = ["401", "einvoice", "top20_invoices", "labor_insurance", "utilities"];
+export const PLATFORM_AUTH = "中小企業融資服務平台 資料查詢授權（示範）";
+
+/** Source keys: every number in the check-up and health report names where it came from. Labels live in the UI. */
+export const SRC = {
+  own: "本行交易", ob: "他行（開放銀行 示範）", einv: "電子發票（融資服務平台 示範）", f401: "401 營業稅申報（融資服務平台 示範）",
+  labor: "勞保投保（融資服務平台 示範）", jcic: "聯徵 JCIC（行員查詢，AI 不讀取）", reg: "商工登記公示資料（示範）",
+  invoice: "供應商發票（客戶提供）", fx: "本行牌告匯率（示範）", calc: "本行計算（程式，非 AI）",
+  bench: "財政部 營利事業各業所得額及同業利潤標準（示範）", stat: "財政部統計處 營業稅 銷售額統計（示範）",
+} as const;
+export type SrcKey = keyof typeof SRC;
+
+/** Industry reference table, seeded for the demo (示範). */
+export const INDUSTRY: Record<string, { name: string; net_margin: number; growth: number; multiple: [number, number] }> = {
+  F102170: { name: "食品什貨批發業", net_margin: 0.04, growth: 0.031, multiple: [0.2, 0.4] },
+  F401010: { name: "國際貿易業", net_margin: 0.05, growth: 0.018, multiple: [0.2, 0.5] },
+  CB01010: { name: "機械設備製造業", net_margin: 0.08, growth: 0.024, multiple: [0.4, 0.8] },
+};
 
 export const SCHEMA: string[] = [
   "DROP TABLE IF EXISTS company_profiles", "DROP TABLE IF EXISTS fx_invoices", "DROP TABLE IF EXISTS sme_cases",
+  "DROP TABLE IF EXISTS sme_401", "DROP TABLE IF EXISTS einvoice_summary",
   `CREATE TABLE company_profiles (customer_id TEXT PRIMARY KEY, company TEXT, tax_id TEXT, org_type TEXT, founded TEXT,
     capital REAL, representative TEXT, address TEXT, business_items TEXT, employees INTEGER, shareholders TEXT,
-    registry TEXT, recurring TEXT)`,
+    registry TEXT, recurring TEXT, industry_code TEXT, opex_other_monthly REAL, debt_service_monthly REAL)`,
   `CREATE TABLE fx_invoices (id INTEGER PRIMARY KEY, customer_id TEXT, invoice_no TEXT, supplier TEXT, country TEXT,
     currency TEXT, amount REAL, goods TEXT, terms TEXT, shipped TEXT, due TEXT, beneficiary_bank TEXT, swift TEXT,
-    beneficiary_account TEXT, status TEXT)`,
+    beneficiary_account TEXT, customs TEXT, status TEXT)`,
   `CREATE TABLE sme_cases (id INTEGER PRIMARY KEY, case_no TEXT, customer_id TEXT, session TEXT, goal TEXT, checkup TEXT,
     plan_created TEXT, fx TEXT, fx_status TEXT, loan TEXT, loan_status TEXT, loan_cr INTEGER, acct TEXT, acct_status TEXT,
     acct_cr INTEGER, acct_no TEXT, rm_ticket INTEGER, created TEXT, updated TEXT)`,
+  // Already-parsed fields of the bi-monthly 401 (營業人銷售額與稅額申報書), as pulled through the platform (示範).
+  "CREATE TABLE sme_401 (customer_id TEXT, period TEXT, sales REAL, output_tax REAL, purchases REAL, input_tax REAL)",
+  `CREATE TABLE einvoice_summary (customer_id TEXT PRIMARY KEY, months INTEGER, sales_total REAL, cogs_total REAL,
+    top_buyer TEXT, top_buyer_share REAL)`,
 ];
 
 type Recurring = { label: string; amount: number; days: number[] };
@@ -63,32 +96,41 @@ export function seed(ctx: Ctx): void {
     run(ctx, "INSERT INTO invoices (customer_id, kind, counterparty, amount, issued, due, status) VALUES (?,?,?,?,?,?,?)", PROSPECT_ID, ...r);
   }
   run(ctx, `INSERT INTO fx_invoices (customer_id, invoice_no, supplier, country, currency, amount, goods, terms, shipped, due,
-    beneficiary_bank, swift, beneficiary_account, status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    beneficiary_bank, swift, beneficiary_account, customs, status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     PROSPECT_ID, "YS-2026-1187", "山田水産株式会社", "日本 JP", "JPY", 3_000_000, "冷凍干貝（北海道產）",
-    "T/T 提單日後 45 天（貨到後付款）", d(-17), d(28), "Demo Bank of Hokkaido（示範）", "DEMOJPJT", "0012345678", "open");
+    "T/T 提單日後 45 天（貨到後付款）", d(-17), d(28), "Demo Bank of Hokkaido（示範）", "DEMOJPJT", "0012345678",
+    "進口報關：本公司自行報關（進口報單 示範）", "open");
   // 近 6 個月他行往來 (monthly aggregates; only visible under consent)
   for (let m = 6; m >= 1; m--) {
     const ts = `${addDays(T, -30 * m)}T10:00:00`;
     run(ctx, "INSERT INTO txns (account_no, ts, amount, currency, merchant, channel, memo) VALUES (?,?,?,?,?,?,?)",
-      PROSPECT_OTHER_BANK, ts, 1_820_000 - m * 15_000, "TWD", "月營收入帳（彙總）", "other-bank", "開放銀行 示範");
+      PROSPECT_OTHER_BANK, ts, 2_000_000 - m * 15_000, "TWD", "月營收入帳（彙總）", "other-bank", "開放銀行 示範");
     run(ctx, "INSERT INTO txns (account_no, ts, amount, currency, merchant, channel, memo) VALUES (?,?,?,?,?,?,?)",
-      PROSPECT_OTHER_BANK, ts, -1_760_000 + m * 9_000, "TWD", "月支出（薪資、貨款、租金彙總）", "other-bank", "開放銀行 示範");
+      PROSPECT_OTHER_BANK, ts, -1_960_000 + m * 9_000, "TWD", "月支出（薪資、貨款、租金、他行貸款彙總）", "other-bank", "開放銀行 示範");
   }
+  // 401: six bi-monthly periods (12 months); input = 70% of sales.
+  const periods = ["2025-11/12", "2026-01/02", "2026-03/04", "2026-05/06", "2026-07/08", "2026-09/10"];
+  const sales = [3_700_000, 3_800_000, 3_900_000, 4_000_000, 4_200_000, 4_400_000];
+  periods.forEach((p, i) => {
+    const purch = Math.round(sales[i] * 0.7);
+    run(ctx, "INSERT INTO sme_401 VALUES (?,?,?,?,?,?)", PROSPECT_ID, p, sales[i], Math.round(sales[i] * VAT_RATE), purch, Math.round(purch * VAT_RATE));
+  });
+  run(ctx, "INSERT INTO einvoice_summary VALUES (?,?,?,?,?,?)", PROSPECT_ID, 12, 24_000_000, 16_800_000, "好鮮連鎖超市股份有限公司", 0.22);
   const recurring: Recurring[] = [
     { label: "薪資（18 人）", amount: 420_000, days: [1, 31] },
     { label: "倉庫租金", amount: 120_000, days: [27, 57] },
   ];
   // 商工登記-style public company data (示範, fictional).
-  run(ctx, "INSERT INTO company_profiles VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+  run(ctx, "INSERT INTO company_profiles VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
     PROSPECT_ID, "旭日食品貿易有限公司", "90070071", "有限公司", "2016-03-10", 5_000_000, "陳雅婷",
     "新北市板橋區示範路 7 號（示範）", pyDumps(["F102170 食品什貨批發業", "F401010 國際貿易業"]), 18,
     pyDumps([{ name: "陳雅婷", role: "董事（代表人）", share: 0.7 }, { name: "林志明", role: "股東", share: 0.3 }]),
-    "經濟部商工登記公示資料（示範）", pyDumps(recurring));
-  run(ctx, "INSERT INTO company_profiles VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+    "經濟部商工登記公示資料（示範）", pyDumps(recurring), "F102170", 20_000, 12_000);
+  run(ctx, "INSERT INTO company_profiles VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
     "C004", "福爾摩沙精密有限公司", "90040044", "有限公司", "2009-08-01", 10_000_000, "王大明",
     "新竹縣竹北市示範路 4 號（示範）", pyDumps(["CB01010 機械設備製造業"]), 35,
     pyDumps([{ name: "王大明", role: "董事（代表人）", share: 1 }]), "經濟部商工登記公示資料（示範）",
-    pyDumps([{ label: "薪資", amount: 600_000, days: [1, 31] }]));
+    pyDumps([{ label: "薪資", amount: 600_000, days: [1, 31] }]), "CB01010", 50_000, 0);
 }
 
 // ---------------------------------------------------------------- helpers
@@ -125,7 +167,7 @@ function touch(ctx: Ctx, id: unknown, sets: Record<string, unknown>): void {
     ...keys.map((k) => { const v = sets[k]; return v !== null && typeof v === "object" ? pyDumps(v) : v; }), nowIso(ctx), id);
 }
 
-function jpySell(ctx: Ctx, currency: string): number | null {
+function boardSell(ctx: Ctx, currency: string): number | null {
   const r = one(ctx, "SELECT spot_sell FROM fx WHERE currency=?", currency);
   return r && r.spot_sell != null ? Number(r.spot_sell) : null;
 }
@@ -146,40 +188,63 @@ function crStatus(ctx: Ctx, id: unknown): string | null {
 
 // ---------------------------------------------------------------- the check-up (deterministic)
 
+type Ev = { day: number; date: string; label: string; amount: number; kind: string; src: SrcKey };
+
+/** Balance series for a list of events: [{day, balance}] at day 0, each event day, and the horizon. */
+function series(start: number, events: Ev[]): Row[] {
+  const pts: Row[] = [{ day: 0, balance: start }];
+  let bal = start;
+  for (const e of [...events].sort((a, b) => a.day - b.day)) {
+    bal += e.amount;
+    const last = pts[pts.length - 1];
+    if (last.day === e.day) last.balance = bal;
+    else pts.push({ day: e.day, balance: bal });
+  }
+  if (pts[pts.length - 1].day !== HORIZON_DAYS) pts.push({ day: HORIZON_DAYS, balance: bal });
+  return pts;
+}
+
 export function computeCheckup(ctx: Ctx, cid: string | null): Row {
   const p = profile(ctx, cid) as Row;
   const T = today(ctx);
-  const okConsent = consentValid(ctx, cid, OTHER_BANK_A_SOURCE, "balances");
+  const okOb = consentValid(ctx, cid, OTHER_BANK_A_SOURCE, "balances");
+  const okPlatform = consentValid(ctx, cid, PLATFORM_SOURCE, "einvoice");
   const accts = all(ctx, "SELECT * FROM accounts WHERE customer_id=? AND currency='TWD' ORDER BY no", cid)
-    .filter((a) => okConsent || !isExternal(a));
+    .filter((a) => okOb || !isExternal(a));
   const start = accts.reduce((t, a) => t + Number(a.balance), 0);
-  type Ev = { day: number; date: string; label: string; amount: number; kind: string };
+  const startSrc: SrcKey[] = [...new Set(accts.map((a): SrcKey => (isExternal(a) ? "ob" : "own")))];
   const events: Ev[] = [];
   const overdue: Row[] = [];
-  for (const r of all(ctx, "SELECT * FROM invoices WHERE customer_id=? AND status='open' ORDER BY due", cid)) {
+  // Receivables and payables: e-invoices via the platform (a prospect) or our own records (an existing customer).
+  const invSrc: SrcKey = cid === PROSPECT_ID ? "einv" : "own";
+  const invOk = invSrc === "own" || okPlatform;
+  for (const r of invOk ? all(ctx, "SELECT * FROM invoices WHERE customer_id=? AND status='open' ORDER BY due", cid) : []) {
     const day = daysBetween(T, String(r.due));
     if (r.kind === "ar" && day < 0) {
-      overdue.push({ invoice_id: r.id, counterparty: r.counterparty, amount: r.amount, due: r.due, days_overdue: -day });
+      overdue.push({ invoice_id: r.id, counterparty: r.counterparty, amount: r.amount, due: r.due, days_overdue: -day, src: invSrc });
       continue; // not assumed collected
     }
     const dd = Math.max(0, day);
     if (dd > HORIZON_DAYS) continue;
     events.push({ day: dd, date: addDays(T, dd), label: `${r.kind === "ar" ? "應收" : "應付"}｜${String(r.counterparty)}`,
-      amount: r.kind === "ar" ? Number(r.amount) : -Number(r.amount), kind: String(r.kind) });
+      amount: r.kind === "ar" ? Number(r.amount) : -Number(r.amount), kind: String(r.kind), src: invSrc });
   }
   const fxNeeds: Row[] = [];
   for (const f of all(ctx, "SELECT * FROM fx_invoices WHERE customer_id=? AND status='open' ORDER BY due", cid)) {
-    const rate = jpySell(ctx, String(f.currency));
+    const rate = boardSell(ctx, String(f.currency));
     const twd = rate === null ? null : Math.round(Number(f.amount) * rate);
     const day = Math.max(0, daysBetween(T, String(f.due)));
     fxNeeds.push({ invoice_id: f.id, invoice_no: f.invoice_no, supplier: f.supplier, country: f.country, currency: f.currency,
-      amount: f.amount, due: f.due, board_rate_spot_sell: rate, twd_estimate: twd, goods: f.goods, terms: f.terms });
+      amount: f.amount, due: f.due, board_rate_spot_sell: rate, twd_estimate: twd, goods: f.goods, terms: f.terms, src: ["invoice", "fx"] });
     if (twd !== null && day <= HORIZON_DAYS) {
-      events.push({ day, date: addDays(T, day), label: `外匯匯出｜${String(f.supplier)} ${String(f.currency)} ${fmt0(Number(f.amount))}`, amount: -twd, kind: "fx" });
+      events.push({ day, date: addDays(T, day), label: `外匯匯出｜${String(f.supplier)} ${String(f.currency)} ${fmt0(Number(f.amount))}`, amount: -twd, kind: "fx", src: "invoice" });
     }
   }
-  for (const rc of (p.recurring as Recurring[]) ?? []) {
-    for (const day of rc.days) if (day <= HORIZON_DAYS) events.push({ day, date: addDays(T, day), label: rc.label, amount: -rc.amount, kind: "recurring" });
+  const recSrc: SrcKey = cid === PROSPECT_ID ? "ob" : "own";
+  if (recSrc === "own" || okOb) {
+    for (const rc of (p.recurring as Recurring[]) ?? []) {
+      for (const day of rc.days) if (day <= HORIZON_DAYS) events.push({ day, date: addDays(T, day), label: rc.label, amount: -rc.amount, kind: "recurring", src: recSrc });
+    }
   }
   events.sort((a, b) => a.day - b.day || b.amount - a.amount);
   let bal = start;
@@ -196,25 +261,126 @@ export function computeCheckup(ctx: Ctx, cid: string | null): Row {
       minDay = e.day;
     }
   }
+  // Delay scenario: receivables due in the horizon arrive 30 days late (those pushed past day 60 drop out).
+  const delayed = events.flatMap((e) => (e.kind === "ar" ? (e.day + 30 <= HORIZON_DAYS ? [{ ...e, day: e.day + 30 }] : []) : [e]));
   const gap = Math.max(0, -minBal);
   const overdueTotal = overdue.reduce((t, x) => t + Number(x.amount), 0);
+  const netFlow = events.reduce((t, e) => t + e.amount, 0);
+  const burn = Math.max(0, -netFlow) / (HORIZON_DAYS / 30); // average monthly net outflow over the horizon
+  const used = new Set<SrcKey>([...startSrc, ...events.map((e) => e.src), ...overdue.map((x) => x.src as SrcKey), ...(fxNeeds.length ? (["fx"] as SrcKey[]) : []), "calc"]);
   return {
     company: p.company, as_of: T, horizon_days: HORIZON_DAYS, start_cash: start,
-    sources: okConsent ? ["他行（開放銀行 第二階段 示範）"] : [],
-    consent_valid: okConsent,
+    sources_used: [...used], source_labels: [...used].map((k) => SRC[k]),
+    consents: { other_bank: okOb, sme_platform: okPlatform },
+    jcic: "聯徵 JCIC：授權後由行員查詢，AI 不讀取 (staff only)",
     first_negative_day: firstNeg ? firstNeg.day : null, first_negative_date: firstNeg ? firstNeg.date : null,
     first_negative_trigger: firstNeg ? firstNeg.label : null,
     lowest_balance: minBal, lowest_day: minDay, lowest_date: addDays(T, minDay), cash_gap: gap,
+    monthly_net_burn: Math.round(burn), runway_months: burn > 0 ? Math.round((start / burn) * 10) / 10 : null,
     overdue_receivables: overdue, overdue_total: overdueTotal,
     fx_needs: fxNeeds, timeline,
+    scenarios: { base: series(start, events), delay: series(start, delayed) },
+    field_sources: { start_cash: startSrc, receivables_payables: [invSrc], recurring: [recSrc], fx_need: ["invoice", "fx"], cash_gap: ["calc"] },
     assumptions: [
-      `起始現金＝經授權之他行活存餘額 NT$${fmt0(start)}`,
-      "應收帳款於到期日入帳；已逾期應收不列入（收回可縮小缺口）",
-      "應付帳款、薪資、租金於到期日支出；外幣以今日牌告即期賣出匯率估算（示範）",
+      `起始現金＝經授權之帳戶餘額 NT$${fmt0(start)}（${startSrc.map((k) => SRC[k]).join("、")}）`,
+      `應收／應付依${SRC[invSrc]}之到期日；已逾期應收不列入（收回可縮小缺口）`,
+      `薪資、租金依${SRC[recSrc]}之固定支出；外幣以${SRC.fx}即期賣出估算`,
+      "延遲情境：未逾期應收延後 30 天入帳",
     ],
     computed_by: "deterministic rules in code, not the LLM",
     note: NO_ADVICE,
   };
+}
+
+// ---------------------------------------------------------------- business health report (deterministic)
+
+/** Monthly payment of an annuity loan. */
+export function annuityPayment(principal: number, annualRate: number, months: number): number {
+  const r = annualRate / 12;
+  return r === 0 ? principal / months : (principal * r) / (1 - (1 + r) ** -months);
+}
+/** Principal a monthly payment can carry. */
+export function annuityPrincipal(payment: number, annualRate: number, months: number): number {
+  const r = annualRate / 12;
+  return r === 0 ? payment * months : (payment * (1 - (1 + r) ** -months)) / r;
+}
+export function dscr(netOperatingCashFlow: number, debtService: number): number | null {
+  return debtService > 0 ? Math.round((netOperatingCashFlow / debtService) * 100) / 100 : null;
+}
+
+export function healthReport(ctx: Ctx, cid: string | null): Row {
+  const p = profile(ctx, cid) as Row;
+  if (!consentValid(ctx, cid, PLATFORM_SOURCE, "401")) {
+    return { error: "NEEDS_PLATFORM_AUTHORISATION", message: `需先取得「${PLATFORM_AUTH}」：start_business_checkup with consent_confirmed=true.` };
+  }
+  const rows = all(ctx, "SELECT * FROM sme_401 WHERE customer_id=? ORDER BY period", cid);
+  const ei = one(ctx, "SELECT * FROM einvoice_summary WHERE customer_id=?", cid);
+  if (!rows.length || !ei) return { error: "NO_PLATFORM_DATA", message: "融資服務平台查無 401／電子發票資料（示範）。" };
+  const revenue = rows.reduce((t, r) => t + Number(r.sales), 0);
+  const first = Number(rows[0].sales), last = Number(rows[rows.length - 1].sales);
+  const growth = first > 0 ? last / first - 1 : 0;
+  const sales = Number(ei.sales_total), cogs = Number(ei.cogs_total);
+  const gross = sales - cogs;
+  const rec = ((p.recurring as Recurring[]) ?? []).reduce((t, r) => t + r.amount, 0); // per month
+  const opexAnnual = (rec + Number(p.opex_other_monthly ?? 0)) * 12;
+  const profit = gross - opexAnnual;
+  const r1 = (x: number) => Math.round(x * 1000) / 1000;
+  const grossMargin = r1(gross / sales), netMargin = r1(profit / sales);
+  // Ability to pay
+  const nocfMonthly = Math.round(profit / 12); // no D&A data for a trading firm (示範 simplification)
+  const debt = Number(p.debt_service_monthly ?? 0);
+  const dscrNow = dscr(nocfMonthly, debt);
+  const maxNewPayment = Math.max(0, Math.floor(nocfMonthly / MIN_DSCR - debt));
+  const affordable = Math.floor(annuityPrincipal(maxNewPayment, LOAN_RATE, LOAN_TERM_MONTHS) / 10_000) * 10_000;
+  // Tax
+  const lastP = rows[rows.length - 1];
+  const vatLast = Number(lastP.output_tax) - Number(lastP.input_tax);
+  const vatYear = rows.reduce((t, r) => t + Number(r.output_tax) - Number(r.input_tax), 0);
+  const cit = Math.round(Math.max(0, profit) * CIT_RATE);
+  // Runway (ties to the check-up's 60-day forecast)
+  const ck = computeCheckup(ctx, cid);
+  // Industry
+  const code = String(p.industry_code ?? "");
+  const ind = INDUSTRY[code];
+  const val = ind ? [Math.round(revenue * ind.multiple[0]), Math.round(revenue * ind.multiple[1])] : null;
+  const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
+  const rowsOut: Row[] = [
+    { key: "financials", label_zh: "財務摘要", label_en: "Financial summary",
+      value: { revenue_12m: revenue, growth: r1(growth), gross_margin: grossMargin, net_margin: netMargin,
+        periods: rows.map((r) => ({ period: r.period, sales: r.sales })) },
+      text_zh: `近 12 個月營收 NT$${fmt0(revenue)}，近 6 期成長 ${pct(growth)}；毛利率 ${pct(grossMargin)}、淨利率約 ${pct(netMargin)}。`,
+      text_en: `Revenue NT$${fmt0(revenue)} over 12 months, up ${pct(growth)} across six periods; gross margin ${pct(grossMargin)}, net margin about ${pct(netMargin)}.`,
+      src: ["f401", "einv", "ob"] },
+    { key: "ability_to_pay", label_zh: "還款能力", label_en: "Ability to pay",
+      value: { dscr: dscrNow, nocf_monthly: nocfMonthly, debt_service_monthly: debt, max_new_payment: maxNewPayment,
+        affordable_loan: affordable, rate: LOAN_RATE, term_months: LOAN_TERM_MONTHS, min_dscr: MIN_DSCR },
+      text_zh: `DSCR ${dscrNow ?? "—"}；維持 DSCR ≥ ${MIN_DSCR}，每月可再負擔約 NT$${fmt0(maxNewPayment)}，約可承作 NT$${fmt0(affordable)}（年利率 ${LOAN_RATE * 100}%、${LOAN_TERM_MONTHS} 期，示範）。僅為預審，授信由本行決定。`,
+      text_en: `DSCR ${dscrNow ?? "—"}. Keeping DSCR ≥ ${MIN_DSCR}, about NT$${fmt0(maxNewPayment)} a month more is affordable, roughly NT$${fmt0(affordable)} of loan (${LOAN_RATE * 100}%, ${LOAN_TERM_MONTHS} months, 示範). A pre-check only; the bank decides.`,
+      src: ["einv", "ob", "calc"] },
+    { key: "tax", label_zh: "稅務", label_en: "Tax",
+      value: { vat_last_period: vatLast, vat_period: lastP.period, vat_12m: vatYear, cit_estimate: cit, cit_rate: CIT_RATE },
+      text_zh: `最近一期（${String(lastP.period)}）應納營業稅 NT$${fmt0(vatLast)}；營所稅估算 NT$${fmt0(cit)}（20%，估算（示範），請與記帳士確認）。`,
+      text_en: `VAT payable for ${String(lastP.period)}: NT$${fmt0(vatLast)}. Estimated income tax NT$${fmt0(cit)} (20%; an estimate (示範), check with your 記帳士).`,
+      src: ["f401", "calc"] },
+    { key: "runway", label_zh: "現金跑道", label_en: "Runway",
+      value: { runway_months: ck.runway_months, monthly_net_burn: ck.monthly_net_burn, first_negative_date: ck.first_negative_date, cash: ck.start_cash },
+      text_zh: `平均每月淨流出 NT$${fmt0(Number(ck.monthly_net_burn))}，現金約可支撐 ${String(ck.runway_months ?? "—")} 個月；但 ${String(ck.first_negative_date ?? "—")} 付日本貨款當天即轉負。`,
+      text_en: `Average net outflow NT$${fmt0(Number(ck.monthly_net_burn))} a month: about ${String(ck.runway_months ?? "—")} months of cash, but the balance turns negative on ${String(ck.first_negative_date ?? "—")}, the day the Japanese invoice is paid.`,
+      src: ["ob", "einv", "invoice", "calc"] },
+    { key: "benchmark", label_zh: "同業比較", label_en: "Industry benchmark",
+      value: ind ? { industry_code: code, industry: ind.name, net_margin: netMargin, industry_net_margin: ind.net_margin, industry_growth: ind.growth } : null,
+      text_zh: ind ? `淨利率 ${pct(netMargin)}，低於${ind.name}同業利潤標準 ${pct(ind.net_margin)}；同業銷售額年增 ${pct(ind.growth)}。` : "查無同業資料。",
+      text_en: ind ? `Net margin ${pct(netMargin)} vs the ${ind.name} benchmark of ${pct(ind.net_margin)}; industry sales grew ${pct(ind.growth)} a year.` : "No industry data.",
+      src: ["bench", "stat"] },
+    { key: "valuation", label_zh: "估值參考", label_en: "Indicative valuation",
+      value: val ? { low: val[0], high: val[1], multiple: ind?.multiple } : null,
+      text_zh: val ? `營收 × ${ind?.multiple[0]}–${ind?.multiple[1]} 倍：NT$${fmt0(val[0])}–${fmt0(val[1])}。僅供融資討論參考，非鑑價或投資建議。` : "—",
+      text_en: val ? `Revenue × ${ind?.multiple[0]}–${ind?.multiple[1]}: NT$${fmt0(val[0])}–${fmt0(val[1])}. For financing discussions only; not a valuation or investment advice.` : "—",
+      src: ["f401", "bench"] },
+  ];
+  return { company: p.company, as_of: today(ctx), rows: rowsOut, profit_estimate: profit,
+    sources_used: [...new Set(rowsOut.flatMap((r) => r.src as string[]))], jcic: "聯徵 JCIC 由行員查詢，未納入本報告",
+    note: NO_ADVICE, computed_by: "deterministic rules in code, not the LLM" };
 }
 
 // ---------------------------------------------------------------- case view (derived on every read)
@@ -299,15 +465,23 @@ function startBusinessCheckup(ctx: Ctx, s: Session, a: A): Row {
   const e = needCompany(ctx, s);
   if (e) return e;
   const cid = s.customer_id;
-  let consent: Row | null = null;
-  if (!consentValid(ctx, cid, OTHER_BANK_A_SOURCE, "transactions")) {
+  const granted: Row[] = [];
+  const prospect = cid === PROSPECT_ID;
+  const needOb = !consentValid(ctx, cid, OTHER_BANK_A_SOURCE, "transactions");
+  const needPlatform = prospect && !consentValid(ctx, cid, PLATFORM_SOURCE, "einvoice");
+  if (needOb || needPlatform) {
     if (a.consent_confirmed !== true) {
       return { status: "NEEDS_CONSENT", needs_consent: true,
-        will_read: ["他行帳戶餘額", "近 6 個月往來明細", "應收／應付帳款"], scope: ["balances", "transactions"],
+        authorisations: [
+          ...(needPlatform ? [{ name: PLATFORM_AUTH, items: PLATFORM_ITEMS, signed_with: "工商憑證／金融憑證／負責人自然人憑證（示範）" }] : []),
+          ...(needOb ? [{ name: "他行資料（開放銀行 示範）", items: ["帳戶餘額", "近 6 個月往來明細"] }] : []),
+        ],
+        not_read: ["聯徵 JCIC：僅行員於授權後查詢", "本行不代記帳；帳務仍由記帳士或貴公司軟體處理"],
         purpose: CHECKUP_PURPOSE, validity: `${CHECKUP_CONSENT_DAYS} 天，可隨時撤回`,
-        message: "需負責人本人同意才能讀取他行資料（開放銀行 示範）。請先詢問；同意後以 consent_confirmed=true 再呼叫。" };
+        message: "需負責人本人同意才能讀取上列資料。請先說明並詢問；同意後以 consent_confirmed=true 再呼叫。" };
     }
-    consent = grantConsent(ctx, cid, OTHER_BANK_A_SOURCE, ["balances", "transactions"], CHECKUP_PURPOSE, CHECKUP_CONSENT_DAYS);
+    if (needPlatform) granted.push(grantConsent(ctx, cid, PLATFORM_SOURCE, PLATFORM_SCOPES, `${PLATFORM_AUTH}：${CHECKUP_PURPOSE}`, CHECKUP_CONSENT_DAYS));
+    if (needOb) granted.push(grantConsent(ctx, cid, OTHER_BANK_A_SOURCE, ["balances", "transactions"], CHECKUP_PURPOSE, CHECKUP_CONSENT_DAYS));
   }
   const ck = computeCheckup(ctx, cid);
   let c = latestCase(ctx, cid);
@@ -319,15 +493,21 @@ function startBusinessCheckup(ctx: Ctx, s: Session, a: A): Row {
     c = one(ctx, "SELECT * FROM sme_cases WHERE id=?", lastId) as Row;
   }
   touch(ctx, c.id, { checkup: ck });
-  const { timeline: _t, ...brief } = ck;
+  const { timeline: _t, scenarios: _s, ...brief } = ck;
   return { case_no: c.case_no, checkup: { ...brief, key_events: (ck.timeline as Row[]).slice(0, 8) },
-    consent: consent ?? listActiveConsent(ctx, cid),
-    next: "create_service_plan" };
+    consents: granted.length ? granted : activeConsents(ctx, cid),
+    next: "business_health_report, then create_service_plan" };
 }
 
-function listActiveConsent(ctx: Ctx, cid: string | null): Row | null {
-  const r = one(ctx, "SELECT * FROM consents WHERE customer_id=? AND source=? AND revoked IS NULL ORDER BY id DESC LIMIT 1", cid, OTHER_BANK_A_SOURCE);
-  return r ? consentRow(ctx, r) : null;
+function activeConsents(ctx: Ctx, cid: string | null): Row[] {
+  return all(ctx, "SELECT * FROM consents WHERE customer_id=? AND revoked IS NULL ORDER BY id", cid).map((r) => consentRow(ctx, r))
+    .filter((r) => r.active === true);
+}
+
+function businessHealthReport(ctx: Ctx, s: Session): Row {
+  const e = needCompany(ctx, s);
+  if (e) return e;
+  return healthReport(ctx, s.customer_id);
 }
 
 function needCase(ctx: Ctx, s: Session): Row {
@@ -357,18 +537,43 @@ function getServicePlan(ctx: Ctx, s: Session): Row {
 
 const ACCT_READY = new Set(["kyc_review", "opened"]);
 
+/** 外匯收支或交易申報辦法 thresholds for a company (see docs/research/sme-crossborder-onboarding.md). */
+export const FX_RULES = {
+  declare_twd: 500_000, // Art. 2: a declaration form from NT$500k
+  doc_usd: 1_000_000, // Art. 5: contract/invoice check from US$1M per transaction
+  annual_free_usd: 50_000_000, // Art. 4/6: free settlement up to US$50M a year; CBC approval above
+  fee_rate: 0.0005, fee_min: 100, fee_max: 800, cable: 300, // 示範 (digital channel)
+  cutoff: "15:30",
+};
+
+export function fxFees(twd: number): { handling: number; cable: number; total: number } {
+  const handling = Math.round(Math.min(FX_RULES.fee_max, Math.max(FX_RULES.fee_min, twd * FX_RULES.fee_rate)));
+  return { handling, cable: FX_RULES.cable, total: handling + FX_RULES.cable };
+}
+
 /** 外匯收支或交易申報書 fields, pre-filled from the supplier invoice and company data (示範). */
 function fxForm(ctx: Ctx, p: Row, f: Row, rate: number | null): Row {
+  const twd = rate === null ? null : Math.round(Number(f.amount) * rate);
+  const usdRate = boardSell(ctx, "USD");
+  const usd = twd !== null && usdRate ? Math.round(twd / usdRate) : null;
+  const fees = twd === null ? null : fxFees(twd);
   return {
     form: "外匯收支或交易申報書（結購外匯專用）（示範）",
     申報日期: today(ctx), 申報義務人: p.company, 統一編號: p.tax_id, 負責人: p.representative,
-    結購幣別: f.currency, 結購金額: f.amount, 等值新臺幣估算: rate === null ? null : Math.round(Number(f.amount) * rate),
-    參考匯率: rate === null ? null : `${rate}（今日牌告即期賣出，示範）`,
-    匯款性質: "進口貨款（貨品已進口，貨到後付款）", 性質別代碼: "190（示範，以中央銀行最新代碼表為準）",
-    性質別依據: `供應商發票 ${String(f.invoice_no)}：${String(f.goods)}；付款條件 ${String(f.terms)}；裝船日 ${String(f.shipped)}`,
+    結購幣別: f.currency, 結購金額: f.amount, 等值新臺幣估算: twd, 約當美元: usd,
+    參考匯率: rate === null ? null : `${rate}（本行牌告即期賣出，示範）`,
+    匯款性質: "進口貨款（貨品已進口，由付款人報關）", 性質別代碼: "70A",
+    性質別依據: `供應商發票 ${String(f.invoice_no)}：${String(f.goods)}；${String(f.terms)}；${String(f.customs ?? "")}；裝船日 ${String(f.shipped)}`,
     受款人: f.supplier, 受款地區國別: f.country, 受款銀行: f.beneficiary_bank, SWIFT: f.swift,
-    受款帳號: maskAcct(String(f.beneficiary_account)), 預定匯出日: f.due,
-    備註: "公司、行號全年累積結購未達 5,000 萬美元者，免經中央銀行核准（示範，送出前由行員確認）",
+    受款帳號: maskAcct(String(f.beneficiary_account)), 費用負擔: "SHA（各自負擔）", 預定匯出日: f.due,
+    門檻檢核: [
+      { rule: "外匯收支或交易申報辦法 §2：等值 NT$50 萬以上應填申報書", hit: twd !== null && twd >= FX_RULES.declare_twd },
+      { rule: "§5：單筆 US$100 萬以上須檢附交易文件，由行員確認", hit: usd !== null && usd >= FX_RULES.doc_usd },
+      { rule: "§4/§6：公司全年累積結購 US$5,000 萬以內免經央行核准（本筆後仍在額度內，示範）", hit: false },
+    ],
+    手續費估算: fees ? { ...fees, note: "手續費 0.05%（網銀 NT$100–800）＋郵電費 NT$300；國外銀行費用另計（示範）" } : null,
+    截止時間: `營業日 ${FX_RULES.cutoff} 前放行當日處理；逾時順延次一營業日（示範）`,
+    sources: ["invoice", "reg", "fx", "calc"],
   };
 }
 
@@ -381,12 +586,12 @@ function prepareFxRemittance(ctx: Ctx, s: Session, a: A): Row {
     ? one(ctx, "SELECT * FROM fx_invoices WHERE customer_id=? AND status='open' ORDER BY due LIMIT 1", cid)
     : one(ctx, "SELECT * FROM fx_invoices WHERE customer_id=? AND id=? AND status='open'", cid, id);
   if (!f) return { error: "NO_OPEN_FX_INVOICE", message: "找不到待付的外幣供應商發票。" };
+  if (c.fx_status === "scheduled") return { error: "ALREADY_SCHEDULED", message: "這筆外匯匯款已放行並預約匯出。" };
   const p = profile(ctx, cid) as Row;
-  const rate = jpySell(ctx, String(f.currency));
+  const rate = boardSell(ctx, String(f.currency));
   const form = fxForm(ctx, p, f, rate);
   const twd = form.等值新臺幣估算 as number | null;
-  if (c.fx_status !== "scheduled") touch(ctx, c.id, { fx: { invoice_id: f.id, form }, fx_status: "prepared" });
-  else return { error: "ALREADY_SCHEDULED", message: "這筆外匯匯款已放行並預約匯出。" };
+  touch(ctx, c.id, { fx: { invoice_id: f.id, form }, fx_status: "prepared" });
   if (!ACCT_READY.has(String(effective(ctx, c).acct))) {
     return { status: "PREPARED", status_zh: "申報書已預填", form,
       message: "申報書已預填。外匯匯出需從本行法人帳戶扣款：請先完成線上法人開戶（start_corporate_account_opening），再送出放行。" };
@@ -397,7 +602,7 @@ function prepareFxRemittance(ctx: Ctx, s: Session, a: A): Row {
     needs: "gateway", action: "prepare_fx_remittance", params,
     card: {
       summary: `外匯匯出 ${String(f.currency)} ${fmt0(Number(f.amount))} → ${String(f.supplier)}（${String(f.country)}）｜約 NT$${fmt0(twd ?? 0)}` +
-        `｜性質別 進口貨款 190（示範）｜預約匯出日 ${String(f.due)}`,
+        `｜性質別 70A 進口貨款｜預約匯出日 ${String(f.due)}`,
       payee_type: null, status_zh: "待放行",
       output: { form, value_date: f.due },
       message: "外匯匯款已由 AI 經辦建立並預填申報書，狀態「待放行」。請負責人在 App 核對申報書與金額後放行；AI 無法放行。",
@@ -415,18 +620,37 @@ function executeFx(ctx: Ctx, ap: Row): Row {
 }
 
 function loanDocs(ctx: Ctx, cid: string | null, p: Row, acct: string | null): Row[] {
-  const consent = consentValid(ctx, cid, OTHER_BANK_A_SOURCE, "transactions");
+  const platform = consentValid(ctx, cid, PLATFORM_SOURCE, "401");
+  const ob = consentValid(ctx, cid, OTHER_BANK_A_SOURCE, "transactions");
   const fx = one(ctx, "SELECT invoice_no, supplier FROM fx_invoices WHERE customer_id=? AND status='open' ORDER BY due LIMIT 1", cid);
-  const d = (doc: string, status: "prefilled" | "from_other_bank" | "missing" | "pending", source: string) => ({ doc, status, source });
+  const d = (doc: string, status: "prefilled" | "from_platform" | "from_other_bank" | "missing" | "pending", src: string) => ({ doc, status, source: src });
   return [
-    d("公司登記資料（統編、設立日期、資本額、代表人）", "prefilled", `${String(p.registry)}：統編 ${String(p.tax_id)}、設立 ${String(p.founded)}、資本額 NT$${fmt0(Number(p.capital))}`),
-    d("負責人身分證明", ACCT_READY.has(String(acct)) ? "prefilled" : "pending", "法人開戶時一併提供"),
-    d("近 6 個月銀行往來明細", consent ? "from_other_bank" : "missing", consent ? "他行（開放銀行 示範，已授權）" : "需他行資料授權"),
-    d("應收／應付帳款明細", consent ? "from_other_bank" : "missing", "健檢資料"),
+    d("公司變更登記表", "prefilled", `${SRC.reg}：統編 ${String(p.tax_id)}、設立 ${String(p.founded)}、資本額 NT$${fmt0(Number(p.capital))}`),
+    d("401／403／405 營業稅申報（近 12 個月）", platform ? "from_platform" : "missing", platform ? SRC.f401 : "需平台授權"),
+    d("電子發票查核、前 20 大交易對象", platform ? "from_platform" : "missing", platform ? SRC.einv : "需平台授權"),
+    d("近 3 個月存摺（往來明細）", ob ? "from_other_bank" : "missing", ob ? SRC.ob : "需他行授權"),
     d("借款用途證明（供應商發票）", fx ? "prefilled" : "missing", fx ? `${String(fx.supplier)} ${String(fx.invoice_no)}` : "—"),
-    d("最近一年 營利事業所得稅結算申報書", "missing", "請上傳"),
-    d("最近 2 期 營業人銷售額與稅額申報書（401）", "missing", "請上傳"),
-    d("最近年度財務報表", "missing", "請上傳"),
+    d("負責人身分證明", ACCT_READY.has(String(acct)) ? "prefilled" : "pending", "法人開戶時一併提供"),
+    d("近 3 年財務報表", "missing", "請上傳（記帳士提供）"),
+    d("近 3 年營利事業所得稅結算申報書", "missing", "請上傳（記帳士提供）"),
+    d("聯徵查詢同意書（公司、負責人、配偶）", "missing", "電子簽署（行員查詢，AI 不讀取）"),
+  ];
+}
+
+/** 預審 → 文件 → 聯徵＋平台資料 → 徵信 → 核貸 → 信保送保 → 對保 → 撥款, with statuses derived from the loan state. */
+export function loanStages(loanStatus: string | null, missing: number): Row[] {
+  const S = (key: string, zh: string, en: string, who: string, status: string) => ({ key, title_zh: zh, title_en: en, who, status });
+  const st = loanStatus ?? "";
+  const after = (s: string[]) => s.includes(st);
+  return [
+    S("precheck", "預審", "Pre-check", "AI", st ? "done" : "todo"),
+    S("documents", "文件", "Documents", "客戶", after(["under_review", "approved"]) ? (missing ? "in_progress" : "done") : st ? "in_progress" : "todo"),
+    S("jcic", "聯徵＋平台資料", "JCIC + platform data", "行員", after(["approved"]) ? "done" : after(["under_review"]) ? "waiting_staff" : "todo"),
+    S("credit_memo", "徵信（AI 草擬報告）", "Credit memo (AI draft)", "AI → 行員", after(["approved"]) ? "done" : after(["under_review"]) ? "waiting_staff" : "todo"),
+    S("approval", "核貸", "Credit decision", "行員", st === "approved" ? "done" : st === "declined" ? "blocked" : after(["under_review"]) ? "waiting_staff" : "todo"),
+    S("guarantee", "信保送保（7 個營業日內）", "SMEG filing (within 7 business days)", "行員", st === "approved" ? "in_progress" : "todo"),
+    S("signing", "對保（電子簽署）", "Loan signing (e-sign)", "客戶", "todo"),
+    S("disbursement", "撥款", "Disbursement", "行員", "todo"),
   ];
 }
 
@@ -437,24 +661,36 @@ function precheckSmeLoan(ctx: Ctx, s: Session, a: A): Row {
   const p = profile(ctx, cid) as Row;
   const ck = parse(c.checkup) as Row;
   const gap = Number(ck.cash_gap ?? 0);
-  const suggested = Math.max(100_000, Math.ceil((gap * 1.2) / 100_000) * 100_000);
+  const hr = healthReport(ctx, cid);
+  const atp = "error" in hr ? null : ((hr.rows as Row[]).find((r) => r.key === "ability_to_pay")?.value as Row);
+  const gapBased = Math.max(100_000, Math.ceil((gap * 1.2) / 100_000) * 100_000);
+  const affordable = atp ? Number(atp.affordable_loan) : null;
+  const suggested = Math.min(gapBased, affordable ?? gapBased, INSTANT_GUARANTEE_CAP);
   const asked = a.amount == null ? null : pyFloat(a.amount);
   if (asked !== null && !(asked > 0)) return { error: "BAD_ARGUMENTS", message: "amount must be a positive number" };
   const amount = asked ?? suggested;
+  const payment = Math.round(annuityPayment(amount, LOAN_RATE, LOAN_TERM_MONTHS));
+  const nocf = atp ? Number(atp.nocf_monthly) : null;
+  const debt = atp ? Number(atp.debt_service_monthly) : null;
   const years = daysBetween(String(p.founded), today(ctx)) / 365;
+  const dscrAfter = nocf !== null && debt !== null ? dscr(nocf, debt + payment) : null;
   const checks = [
     { item: "中小企業認定（資本額 ≤ NT$1 億 或 員工 < 200 人，示範）", pass: Number(p.capital) <= 100_000_000 || Number(p.employees) < 200,
-      detail: `資本額 NT$${fmt0(Number(p.capital))}；員工 ${String(p.employees)} 人` },
-    { item: "設立滿 1 年", pass: years >= 1, detail: `設立 ${String(p.founded)}` },
-    { item: "他行往來無退票紀錄（示範）", pass: true, detail: "近 6 個月他行明細" },
-    { item: "負責人與企業聯徵信用", pass: null, detail: "由授信專員查詢，AI 不查詢" },
+      detail: `資本額 NT$${fmt0(Number(p.capital))}；員工 ${String(p.employees)} 人`, src: "reg" },
+    { item: "設立滿 1 年", pass: years >= 1, detail: `設立 ${String(p.founded)}`, src: "reg" },
+    { item: `貸後 DSCR ≥ ${MIN_DSCR}`, pass: dscrAfter === null ? null : dscrAfter >= MIN_DSCR, detail: `貸後 DSCR ${dscrAfter ?? "—"}`, src: "calc" },
+    { item: "負責人與企業聯徵信用", pass: null, detail: "授權後由授信專員查詢，AI 不查詢", src: "jcic" },
   ];
   const program = amount <= INSTANT_GUARANTEE_CAP
-    ? "信保「即時保」路徑（首次送保 NT$100 萬以內，可望當日核保；示範）"
+    ? "信保「即時保」（首次送保 NT$100 萬以內、保證成數 95%、當日核保；示範）"
     : "信保一般送保（示範）";
   const documents = loanDocs(ctx, cid, p, effective(ctx, c).acct);
-  const loan = { product: "週轉金貸款（信保保證，示範）", amount, suggested_amount: suggested, basis: `現金缺口 NT$${fmt0(gap)} × 1.2，取整至 10 萬`,
-    term: "1 年以內", program, eligibility: checks, documents, use_of_funds: "支付日本供應商進口貨款及營運週轉" };
+  const missing = documents.filter((x) => x.status === "missing").length;
+  const loan = { product: "週轉金貸款（信保保證，示範）", amount, suggested_amount: suggested,
+    basis: `取低者：現金缺口 NT$${fmt0(gap)} × 1.2（${fmt0(gapBased)}）、DSCR ≥ ${MIN_DSCR} 可負擔額（${affordable === null ? "—" : fmt0(affordable)}）、即時保上限 NT$100 萬`,
+    rate: LOAN_RATE, term_months: LOAN_TERM_MONTHS, monthly_payment: payment, dscr_before: atp?.dscr ?? null, dscr_after: dscrAfter,
+    program, eligibility: checks, documents, stages: loanStages("prechecked", missing), use_of_funds: "支付日本供應商進口貨款及營運週轉",
+    sources: ["calc", "f401", "einv", "ob", "reg"] };
   if (!["under_review", "approved"].includes(String(c.loan_status))) touch(ctx, c.id, { loan, loan_status: "prechecked" });
   return { ...loan, missing: documents.filter((x) => x.status === "missing").map((x) => x.doc), indicative: true, note: CREDIT_NOTE };
 }
@@ -473,12 +709,32 @@ function applySmeLoan(ctx: Ctx, s: Session, a: A): Row {
   return {
     needs: "gateway", action: "apply_sme_loan", params,
     card: {
-      summary: `週轉金貸款申請（信保，示範）${String(p.company)} NT$${fmt0(amount)}｜案件 ${String(c.case_no)}｜本人電子簽署`,
+      summary: `週轉金貸款申請（信保，示範）${String(p.company)} NT$${fmt0(amount)}｜案件 ${String(c.case_no)}｜本人電子簽署（含聯徵查詢同意）`,
       payee_type: null, status_zh: "待本人電子簽署",
       output: { amount, missing_documents: missing, note: CREDIT_NOTE },
-      message: "貸款申請已預填，請負責人於 App 以交易確認碼完成電子簽署；簽署後送授信專員審核。AI 無法簽署，也不做授信決定。",
+      message: "貸款申請已預填，請負責人於 App 以交易確認碼完成電子簽署（含聯徵查詢同意）；簽署後由授信專員查詢聯徵並審核。AI 無法簽署，也不做授信決定。",
     },
   };
+}
+
+/** The AI-drafted 徵信摘要 the credit officer accepts or edits. Built from the consented data, deterministically. */
+function creditMemo(ctx: Ctx, c: Row, amount: number): string {
+  const ck = parse(c.checkup) as Row;
+  const hr = healthReport(ctx, c.customer_id as string);
+  const v = (k: string) => ("error" in hr ? null : ((hr.rows as Row[]).find((r) => r.key === k)?.value as Row | null));
+  const fin = v("financials"), atp = v("ability_to_pay"), bm = v("benchmark");
+  const loan = parse(c.loan) as Row;
+  const missing = ((loan?.documents as Row[]) ?? []).filter((x) => x.status === "missing").map((x) => String(x.doc));
+  const pct = (x: unknown) => (x == null ? "—" : `${(Number(x) * 100).toFixed(1)}%`);
+  return [
+    `【AI 草擬徵信摘要，請行員核閱修改】${String(ck.company)}（案件 ${String(c.case_no)}）`,
+    `申貸：週轉金 NT$${fmt0(amount)}，${LOAN_TERM_MONTHS} 期，信保即時保（示範）；用途：支付日本供應商進口貨款。`,
+    fin ? `營收：近 12 月 NT$${fmt0(Number(fin.revenue_12m))}（401），成長 ${pct(fin.growth)}；毛利率 ${pct(fin.gross_margin)}、淨利率 ${pct(fin.net_margin)}（電子發票、他行）。` : "營收：無平台資料。",
+    atp ? `還款能力：DSCR ${String(atp.dscr)}，貸後約 ${String(loan?.dscr_after ?? "—")}（門檻 ${MIN_DSCR}）。` : "",
+    `現金流：${String(ck.first_negative_date ?? "—")} 轉負，最大缺口 NT$${fmt0(Number(ck.cash_gap))}；逾期應收 NT$${fmt0(Number(ck.overdue_total))}。`,
+    bm ? `同業：淨利率低於同業標準 ${pct(bm.industry_net_margin)}（示範）。` : "",
+    `待辦：聯徵查詢（公司、負責人、配偶）；缺件：${missing.join("、") || "無"}。`,
+  ].filter(Boolean).join("\n");
 }
 
 function executeLoanEsign(ctx: Ctx, ap: Row): Row {
@@ -488,25 +744,30 @@ function executeLoanEsign(ctx: Ctx, ap: Row): Row {
   const loan: Row = { ...(parse(c.loan) as Row), amount: Number(p.amount) };
   const missing = ((loan.documents as Row[]) ?? []).filter((x) => x.status === "missing").map((x) => String(x.doc));
   const ck = parse(c.checkup) as Row;
+  const memo = creditMemo(ctx, c, Number(p.amount));
   const crId = createChangeRequest(ctx, {
     session: String(ap.session), customer_id: ap.customer_id as string, action: "sme_credit_review",
-    params: { case_id: c.id, amount: Number(p.amount) },
+    params: { case_id: c.id, amount: Number(p.amount), credit_memo: memo },
     summary: `授信審核 · 專員｜${String(ck.company)} 週轉金（信保，示範）NT$${fmt0(Number(p.amount))}｜案件 ${String(c.case_no)}` +
       `｜現金缺口 NT$${fmt0(Number(ck.cash_gap))}（${String(ck.first_negative_date)} 轉負）｜缺件：${missing.join("、") || "無"}`,
-    before: { status: "授信審核中" }, after: { status: "核准（由專員決定）" }, source: "staff_required",
+    before: { status: "授信審核中" }, after: { status: "核准（由專員決定）", 徵信摘要: "AI 草擬，行員核閱" }, source: "staff_required",
   });
-  touch(ctx, c.id, { loan, loan_status: "under_review", loan_cr: crId });
+  touch(ctx, c.id, { loan: { ...loan, stages: loanStages("under_review", missing.length) }, loan_status: "under_review", loan_cr: crId });
   return { status: "under_review", status_zh: "授信審核中", change_request_id: crId, queue: "授信審核 · 專員",
-    message: "已完成本人電子簽署，送授信專員審核；結果會通知您。" };
+    message: "已完成本人電子簽署，送授信專員查詢聯徵並審核；AI 已草擬徵信摘要供專員核閱。結果會通知您。" };
 }
 
-/** Staff (授信專員) approved the credit request. The decision is theirs; this only records it. */
+/** Staff (授信專員) approved the credit request, possibly after editing the amount or the memo. The decision is theirs. */
 export function creditApprove(ctx: Ctx, params: Row, customerId: string | null): Row {
   const c = one(ctx, "SELECT * FROM sme_cases WHERE id=? AND customer_id=?", Number(params.case_id), customerId);
   if (!c || c.loan_status !== "under_review") return { error: "LOAN_NOT_UNDER_REVIEW" };
-  touch(ctx, c.id, { loan_status: "approved" });
-  return { status: "approved", status_zh: "授信專員已核准（示範）", case_no: c.case_no, amount: params.amount,
-    note: "撥款前仍需補齊缺件並完成對保（示範）。" };
+  const amount = pyFloat(params.amount);
+  if (amount === null || !(amount > 0)) return { error: "BAD_AMOUNT" };
+  const loan = parse(c.loan) as Row;
+  touch(ctx, c.id, { loan_status: "approved", loan: { ...loan, amount, approved_amount: amount, credit_memo: String(params.credit_memo ?? ""),
+    stages: loanStages("approved", 0) } });
+  return { status: "approved", status_zh: "授信專員已核准（示範）", case_no: c.case_no, amount,
+    next: "信保送保（7 個營業日內）→ 對保（電子簽署）→ 撥款", note: "撥款前仍需補齊缺件並完成對保（示範）。" };
 }
 
 function ubos(p: Row): Row[] {
@@ -594,6 +855,7 @@ function requestRm(ctx: Ctx, s: Session, a: A): Row {
 
 export const TOOLS: Record<string, Tool> = {
   start_business_checkup: { fn: startBusinessCheckup, required: [], optional: ["consent_confirmed", "goal"] },
+  business_health_report: { fn: (ctx, s) => businessHealthReport(ctx, s), required: [], optional: [] },
   create_service_plan: { fn: createServicePlan, required: [], optional: ["goal"] },
   get_service_plan: { fn: (ctx, s) => getServicePlan(ctx, s), required: [], optional: [] },
   prepare_fx_remittance: { fn: prepareFxRemittance, required: [], optional: ["invoice_id"] },

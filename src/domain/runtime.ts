@@ -152,7 +152,9 @@ function preview(ctx: Ctx, s: bank.Session, name: string, a: A): { before: unkno
   }
   if (name === "grant_consent" || name === "revoke_consent") {
     const src = text(a.source);
-    if (src !== sme.OTHER_BANK_A_SOURCE) return { error: "UNKNOWN_SOURCE", allowed: [sme.OTHER_BANK_A_SOURCE] };
+    if (src !== sme.OTHER_BANK_A_SOURCE && !(name === "revoke_consent" && src === jr.PLATFORM_SOURCE)) {
+      return { error: "UNKNOWN_SOURCE", allowed: name === "revoke_consent" ? [sme.OTHER_BANK_A_SOURCE, jr.PLATFORM_SOURCE] : [sme.OTHER_BANK_A_SOURCE] };
+    }
     const active = all(ctx, "SELECT id, scopes, purpose, granted, expires FROM consents WHERE customer_id=? AND source=? AND revoked IS NULL", cid, src);
     if (name === "revoke_consent") return { before: active, after: [] };
     const scopes = Array.isArray(a.scopes) ? a.scopes.map(String) : [];
@@ -286,6 +288,9 @@ export function correctionStats(db: Db): Row[] {
   return rv.correctionStats(ctxOf(db));
 }
 
+/** Fields a reviewer may correct on an internal step (the credit officer edits the AI-drafted 徵信摘要 and the amount). */
+const INTERNAL_EDITABLE: Record<string, string[]> = { sme_credit_review: ["amount", "credit_memo"] };
+
 const INTERNAL_EXECUTORS: Record<string, (ctx: Ctx, params: Row, customerId: string | null) => Row> = {
   securities_final_approval: (ctx, p, cid) => sec.finalApprove(ctx, p, cid),
   sme_credit_review: (ctx, p, cid) => jr.creditApprove(ctx, p, cid),
@@ -336,7 +341,7 @@ export function decideChangeRequest(db: Db, id: number, accept: boolean, reviewe
   if (hasEdits) {
     // Only the action's own parameters may be corrected; internal steps (e.g. securities final approval) take none.
     const t = Object.prototype.hasOwnProperty.call(TOOLS, action) ? TOOLS[action] : undefined;
-    const allowed = t && !internal ? [...t.required, ...t.optional] : [];
+    const allowed = internal ? (INTERNAL_EDITABLE[action] ?? []) : t ? [...t.required, ...t.optional] : [];
     const bad = Object.keys(edits as A).filter((k) => !allowed.includes(k));
     if (bad.length) return { change_request_id: id, status: "pending", error: "EDIT_NOT_ALLOWED", fields: bad };
     params = { ...params, ...(edits as A) };

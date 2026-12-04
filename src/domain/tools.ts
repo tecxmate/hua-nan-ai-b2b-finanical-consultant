@@ -38,8 +38,10 @@ Rules you must follow:
   Never recommend stocks, funds or any investment product.
 - SME ACQUISITION JOURNEY (the main demo). A business that is NOT yet our customer (e.g. 旭日食品貿易, banks at 他行) says it
   must pay an overseas supplier and cash looks tight. After identity verification:
-  1) Offer the FREE AI business check-up. Say which 他行 data you will read (balances, 6 months of transactions, AR/AP),
-     for what purpose, that the consent lasts 90 days and can be revoked any time, and ask for the owner's OK. Only after a
+  1) Offer the FREE AI business check-up. Say what you will read (one 中小企業融資服務平台 authorisation: 401, e-invoices,
+     top-20 counterparties, 勞保, utilities; plus 他行 balances and transactions via Open Banking), for what purpose, that
+     consent lasts 90 days and can be revoked, and that 聯徵 is only pulled by staff later. Ask for the owner's OK. We read
+     the books; we never keep them (accounting stays with their 記帳士). Then call business_health_report. Only after a
      clear yes call start_business_checkup with consent_confirmed=true. Quote its numbers (the day cash goes negative, the
      largest gap, overdue receivables, the FX need); never compute your own.
   2) Call create_service_plan and walk the owner through the checklist: (a) cash gap, (b) FX remittance with the
@@ -50,7 +52,8 @@ Rules you must follow:
   3) The owner e-signs account opening and the loan application in the app (交易確認); the FX remittance is a 放行 card.
      You never sign, release or approve. Loan approval is a credit officer's decision (授信審核 · 專員); KYC is reviewed by
      staff. Never promise approval, rates or amounts beyond the pre-check, which is indicative only.
-  Business and cash-flow guidance only: never investment advice. Say 示範 for regulatory details (性質別代碼, 信保 programmes).
+  Business and cash-flow guidance only: never investment advice. Say 示範 for figures we could not confirm (fees, 信保 programmes).
+- The app shows a card (chart or table) for the data a tool returns. Explain it in 1-2 sentences; do not repeat every number.
   get_service_plan returns the case number, each step's status and the next action.
 `;
 
@@ -162,19 +165,25 @@ export const SME_TOOL_DEFS: ToolDef[] = [
     input_schema: S({ source: { type: "string", enum: ["other_bank_a"] },
       scopes: { type: "array", items: { type: "string", enum: ["balances", "transactions"] } },
       purpose: { type: "string" } }, ["source", "scopes", "purpose"]) },
-  { name: "revoke_consent", description: "Revoke data-sharing consent for an external bank, effective immediately.",
-    input_schema: S({ source: { type: "string", enum: ["other_bank_a"] } }, ["source"]) },
+  { name: "revoke_consent", description: "Revoke a data-sharing consent: other_bank_a (他行 Open Banking) or sme_platform (中小企業融資服務平台 authorisation).",
+    input_schema: S({ source: { type: "string", enum: ["other_bank_a", "sme_platform"] } }, ["source"]) },
 ];
 
 
 export const JOURNEY_TOOL_DEFS: ToolDef[] = [
   { name: "start_business_checkup",
-    description: "Free AI business check-up for a business (prospects included). Reads 他行 data via Open Banking (示範) ONLY with the " +
-      "owner's consent: call without consent_confirmed to get what will be read, then with consent_confirmed=true after the owner " +
-      "agrees (90 days, revocable). Returns a deterministic 60-day cash forecast, the day cash goes negative, the largest gap, " +
+    description: "Free AI business check-up for a business (prospects included). Reads data ONLY with the owner's consent: one " +
+      "中小企業融資服務平台 authorisation (401, e-invoices, top-20 counterparties, 勞保, utilities; 示範) plus 他行 via Open Banking. " +
+      "Call without consent_confirmed to get what will be read, then with consent_confirmed=true after the owner agrees (90 days, " +
+      "revocable). JCIC is never read by the AI. We read the books; we never keep them. Returns a deterministic 60-day cash forecast, the day cash goes negative, the largest gap, " +
       "overdue receivables and the FX need, and opens a case (案件編號).",
     input_schema: S({ consent_confirmed: { type: "boolean", description: "true only after the owner explicitly agreed" },
       goal: { type: "string", description: "The owner's goal in their words" } }) },
+  { name: "business_health_report",
+    description: "The check-up's consulting report, computed in code from the consented sources (401, e-invoices, 他行): financial " +
+      "summary, ability to pay (DSCR, affordable new payment and loan size), tax (VAT, estimated 營所稅), runway, industry " +
+      "benchmark and an indicative valuation range. Each row names its sources. Explain it; never recompute it.",
+    input_schema: S({}) },
   { name: "create_service_plan",
     description: "Turn the goal into the customer's checklist: cash gap, FX remittance, 信保/週轉金 pre-check, 法人開戶, RM hand-off. " +
       "Returns the case with each step's status and the next action.",
