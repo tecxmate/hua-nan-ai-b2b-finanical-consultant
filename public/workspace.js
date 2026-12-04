@@ -32,6 +32,9 @@
     'f.code':'性質別', 'f.inv':'發票號碼', 'f.vdate':'預定匯出日', 'f.fee':'手續費＋郵電費', 'f.release':'送出放行', 'f.needacct':'需先完成法人開戶（d）才能送出放行。',
     'f.from':'來源：', 'f.cards':'待您確認',
     'sug.factors':'影響貸款條件的因素', 'sug.ext':'彙整公開資訊', 'sug.tx':'最近交易', 'sug.dup':'好像被重複扣款', 'sug.dup.send':'我昨天在小林食堂刷了 2,500 元，好像被扣兩次。', 'sug.mom':'轉 5,000 元給林媽媽', 'sug.mom.send':'請轉 5,000 元給約定帳戶林媽媽（本行 999，帳號 1001-5566-0001）。', 'ws.s3p':'帳戶總覽', 'sug.cash':'現金夠用嗎？',
+    // test customers from /new: a person's chips follow the need they picked
+    'sug.save':'怎麼多存一點？', 'sug.save.send':'我想每個月多存一點錢，有什麼建議？', 'sug.card':'這期卡費', 'sug.card.send':'這期信用卡帳單多少？怎麼繳比較好？',
+    'sug.pay':'轉帳給媽媽', 'sug.pay.send':'請轉 5,000 元給我的約定帳戶媽媽。',
   };
   const EN = {
     'ws.tab':'Workspace', 'ws.chat':'Assistant', 'ws.title':'Workspace',
@@ -63,6 +66,8 @@
     'f.code':'Purpose code', 'f.inv':'Invoice no.', 'f.vdate':'Value date', 'f.fee':'Fees + cable', 'f.release':'Submit for approval', 'f.needacct':'Open the corporate account (d) first, then submit for approval.',
     'f.from':'Source: ', 'f.cards':'Waiting for you',
     'sug.factors':'What drives my terms', 'sug.ext':'Public company data', 'sug.tx':'Recent transactions', 'sug.dup':'Charged twice?', 'sug.dup.send':'I paid NT$2,500 at 小林食堂 yesterday and I think I was charged twice.', 'sug.mom':'Send NT$5,000 to 林媽媽', 'sug.mom.send':'Please transfer NT$5,000 to my registered payee 林媽媽 (bank 999, account 1001-5566-0001).', 'ws.s3p':'Accounts', 'sug.cash':'Will cash last?',
+    'sug.save':'How can I save more?', 'sug.save.send':'I want to save more each month. What do you suggest?', 'sug.card':'My card bill', 'sug.card.send':"How much is this month's card bill, and how should I pay it?",
+    'sug.pay':'Send money to Mum', 'sug.pay.send':'Please transfer NT$5,000 to my registered payee, my mum.',
   };
   try { Object.assign(I18N.zh, ZH); Object.assign(I18N.en, EN); } catch (e) {}
   const t = (k, v) => T(k, v);
@@ -75,7 +80,11 @@
   // Presenter access lives only in the URL (?as=…), documented in README/DEPLOY: it pre-fills the real form, nothing more.
   const AS = { sunrise: { mode: 'biz', taxid: '90070071', phone: '0922555777', bday: '1983-09-17' }, beichen: { mode: 'biz', taxid: '90080088', phone: '0911666888', bday: '1975-02-20' },
     formosa: { mode: 'biz', taxid: '90040044', phone: '0933222111', bday: '1979-05-08' }, lin: { mode: 'personal', phone: '0912345678', bday: '1988-03-14' } };
-  const preset = (() => { try { return AS[new URLSearchParams(location.search).get('as') || ''] || null; } catch (e) { return null; } })();
+  // ?as=custom: the test customer this browser built on /new (its sign-in details are kept in localStorage 'customAs').
+  const custom = (() => { try { const c = JSON.parse(localStorage.getItem('customAs') || 'null'); return c && c.phone && c.bday && (c.mode === 'biz' || c.mode === 'personal') ? c : null; } catch (e) { return null; } })();
+  const preset = (() => { try { const k = new URLSearchParams(location.search).get('as') || ''; return k === 'custom' ? custom : AS[k] || null; } catch (e) { return null; } })();
+  // A test company that said it has no foreign-currency bills: the FX step is not needed.
+  const NOFX = Boolean(preset && preset === custom && custom.nofx);
   // customers created on the fly (N…): business tab → SME journey, personal tab → retail
   const kindOf = id => PERSONAS.find(x => x.id === id) || (id ? { id, sme: S.segment ? S.segment === 'PROSPECT' : S.mode === 'biz', biz: false } : undefined);
   const ws = document.getElementById('ws');
@@ -233,7 +242,7 @@
       // a prospect (not yet a Hua Nan customer): the free check-up is what wins the account
       pTitle: { consent: '還不是華南客戶？先免費健檢', acct: '開立華南帳戶' }, pDot: { acct: '華南開戶' },
       pCheckupGo: '繼續：開立華南帳戶', pAcctNew: '您還不是華南客戶：線上開立公司帳戶，貸款與外匯付款就能在本行辦理。',
-      pSrc: '資料來自您授權的：他行帳戶（開放銀行）· 營業稅與電子發票。不需先有華南帳戶。' },
+      pSrc: '資料來自您授權的：他行帳戶（開放銀行）· 營業稅與電子發票。不需先有華南帳戶。', noFx: '這家公司沒有外幣付款，不需要這一步。' },
     en: { consent: 'Consent', checkup: 'Check-up', acct: 'Account', loan: 'Loan', fx: 'FX payment', rm: 'Banker',
       submitted: 'Submitted (demo)', next: 'Next: {s}', alldone: 'All done. Your relationship manager will call you.', cont: 'Continue to {s}', more: 'More details',
       agree: 'Agree and run the check-up', agreeNote: "By tapping, you agree this data is used for the business check-up and the bank's credit assessment; you can revoke it at any time.",
@@ -247,7 +256,7 @@
       receipt: { consent: 'Data shared for the check-up and credit assessment (90 days).', checkup: 'Business check-up done.' },
       pTitle: { consent: 'New to Hua Nan? Get a free check-up first', acct: 'Open a Hua Nan account' }, pDot: { acct: 'Account' },
       pCheckupGo: 'Continue: open a Hua Nan account', pAcctNew: "You're new to Hua Nan: open a company account online so the loan and FX payment can run here.",
-      pSrc: 'From the data you authorised: your other bank (Open Banking) · VAT and e-invoices. No Hua Nan account needed.' },
+      pSrc: 'From the data you authorised: your other bank (Open Banking) · VAT and e-invoices. No Hua Nan account needed.', noFx: 'This company has no foreign-currency bills, so this step is not needed.' },
   };
   const w2 = (k, v) => { const d = W2[LANG === 'en' ? 'en' : 'zh']; let s = k.split('.').reduce((o, x) => (o || {})[x], d) ?? k; if (v) s = String(s).replace(/\{(\w+)\}/g, (m, x) => v[x] ?? ''); return s; };
   // 旭日 and other prospects bank elsewhere: their titles say so (an existing customer keeps the plain names)
@@ -259,6 +268,7 @@
   /** done | bank (waiting on the bank) | sign (waiting for the customer's signature) | todo */
   function stateOf(k) {
     if (S.skipped.has(k)) return 'done';
+    if (k === 'fx' && NOFX) return 'done';
     if (k === 'consent') return S.consented ? 'done' : 'todo';
     if (k === 'checkup') return S.seenCheckup || STEPS.slice(2).some(x => stateOf(x) !== 'todo') ? 'done' : S.consented ? 'todo' : 'todo';
     const st = planStep(k).status;
@@ -316,6 +326,7 @@
       // the button already names the next step, so no grey "Next:" line under it
       return `<div class="st-see">${head}${srcLine}${chart}${more}</div>` + (st === 'done' && S.view === 'checkup' ? '' : doRow(btn('st-checkup', w2(isProspect() ? 'pCheckupGo' : 'checkupGo'))));
     }
+    if (k === 'fx' && NOFX) return receipt(k, w2('noFx'));
     if (st === 'done') return receipt(k, S.skipped.has(k) ? w2('submitted') : `${LANG === 'en' ? planStep(k).title_en : planStep(k).title_zh}: ${detailOf(k)}`);
     if (st === 'bank') {
       const n = nextOf(k);
@@ -649,6 +660,8 @@
     else if (p.sme && !p.ext && p.id !== 'C008') setSuggest(['sug.sme', 'sug.acct', 'sug.loan']);
     else if (p.id === 'C008') setSuggest(['sug.ext', 'sug.factors', 'sug.loan']);
     else if (p.biz) setSuggest(['sug.cash', 'sug.1', 'sug.biz']);
+    else if (preset && preset === custom && custom.need) setSuggest(({ save: ['sug.save', 'sug.tx', 'sug.3'], card: ['sug.card', 'sug.tx', 'sug.dup'], pay: ['sug.pay', 'sug.tx', 'sug.save'],
+      invest: ['sug.3', 'sug.save', 'sug.tx'], dispute: ['sug.dup', 'sug.tx', 'sug.card'] })[custom.need] || ['sug.dup', 'sug.tx', 'sug.save']);
     else setSuggest(['sug.dup', 'sug.tx', 'sug.mom']);
   }
 

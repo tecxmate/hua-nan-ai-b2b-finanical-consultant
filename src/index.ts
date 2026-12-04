@@ -23,6 +23,7 @@
 //   POST /api/sessions/:sid/act {suggestion_id, action_index, edits?} → {output, gateway, approval_id}
 //   GET  /api/messages?sid=&after= {sid, mode, clerk, messages:[{id, ts, role:"clerk", text}]} (customer app poll)
 //   POST /api/checkup {a:{ind,rev,prob,ar,fx}} → {offers}   anonymous check-up from /check (option codes only)
+//   POST /api/custom-customer {kind, a} → {id, name, company, phone, birthday, tax_id}  a test customer from /new
 //   GET  /api/checkup/stats?since= totals for the bank side of /demo (grades, problems, offers); staff only
 //   POST /api/tts {text, lang}     audio/mpeg bytes (Workers AI); 503 {error:"tts_unavailable"} when it can't speak
 //   POST /mcp/:tenant:token        MCP (16-hex tenant + 32-hex token, 48 hex), stateless Streamable HTTP, JSON responses (+ log_transcript tool)
@@ -296,6 +297,7 @@ export default {
           ? json({ detail: STAFF_ONLY, role: who.role }, 403)
           : await api(req, env, url, who);
       } else if (path === "/pulse/rm") res = await env.ASSETS.fetch(new Request(new URL("/pulse-rm", url), req)); // PULSE RM portal
+      else if (path === "/new") res = await env.ASSETS.fetch(new Request(new URL("/check", url), req)); // /new: the same page, test-customer mode
       else res = await env.ASSETS.fetch(req);
       if (!setCookie) return res;
       const out = new Response(res.body, res); // asset responses have immutable headers
@@ -379,6 +381,16 @@ async function api(req: Request, env: Env, url: URL, who: Auth): Promise<Respons
     const ip = await hashIp(clientIp(req), env.IP_SALT ?? "");
     const r = await limiter(env).checkup(tenant, ip, a, 5, 500, 5000);
     return r.ok ? json({ offers: r.offers }) : json({ detail: LIMIT_REACHED, reason: r.reason }, 429);
+  }
+  if (post && path === "/api/custom-customer") {
+    // /new: a test customer from a few choices, in this visitor's own demo bank. Returns the sign-in details the app uses.
+    if (!(await toolAllowed(req, env))) return json({ detail: LIMIT_REACHED }, 429);
+    const b = await readJson(req);
+    const kind = b.kind === "personal" ? "personal" : b.kind === "business" ? "business" : null;
+    if (!kind) return json({ detail: "kind must be business or personal" }, 400);
+    const r = (await bank.createCustom(kind, b.a)) as Record<string, unknown>;
+    if (r.error) return json({ detail: r.error === "TOO_MANY" ? "Too many test customers in this demo bank: restart the demo first." : "answers are incomplete", error: r.error }, r.error === "TOO_MANY" ? 429 : 400);
+    return json(r);
   }
   if (req.method === "GET" && path === "/api/checkup/stats") {
     // Bank side (/demo): totals only. since = epoch seconds; 0 or missing = everything kept (30 days).

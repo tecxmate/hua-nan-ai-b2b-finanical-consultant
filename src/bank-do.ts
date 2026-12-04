@@ -468,6 +468,11 @@ export class BankDO extends DurableObject<Env> {
     return { case: typeof f === "function" && sid ? f(this.db, sid) : null, verified: st.verified, customer_id: cid, segment };
   }
 
+  /** /new: build a test customer from a few choices. Logged so the console's activity shows it. */
+  createCustom(kind: "business" | "personal", answers: unknown): Record<string, unknown> {
+    return domain.createCustom(this.db, kind, answers);
+  }
+
   forecast(scenario = "base"): Record<string, unknown> {
     return cashflowForecast(this.db, SME_CUSTOMER, scenario);
   }

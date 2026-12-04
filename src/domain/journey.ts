@@ -61,6 +61,9 @@ export const INDUSTRY: Record<string, { name: string; name_en: string; net_margi
   F102170: { name: "食品什貨批發業", name_en: "food & grocery wholesale", net_margin: 0.04, growth: 0.031, multiple: [0.2, 0.4] },
   F401010: { name: "國際貿易業", name_en: "international trade", net_margin: 0.05, growth: 0.018, multiple: [0.2, 0.5] },
   CB01010: { name: "機械設備製造業", name_en: "machinery manufacturing", net_margin: 0.08, growth: 0.024, multiple: [0.4, 0.8] },
+  // For test customers people build themselves (src/domain/custom.ts).
+  I301010: { name: "資訊軟體服務業", name_en: "software and IT services", net_margin: 0.1, growth: 0.05, multiple: [0.8, 1.6] },
+  JZ99990: { name: "未分類其他服務業", name_en: "other services", net_margin: 0.06, growth: 0.02, multiple: [0.3, 0.6] },
 };
 
 export const SCHEMA: string[] = [
@@ -1139,7 +1142,9 @@ export function createCustomerOnTheFly(ctx: Ctx, kind: "business" | "personal", 
     }
     const cardMap: Record<string, string> = {};
     for (const k of all(ctx, "SELECT * FROM cards WHERE customer_id=?", src)) {
-      const no = String(k.no).replace(/\d{4}$/, rnd4());
+      // Only the last four digits show (4562-****-****-8812): pick four that no card in this bank has yet.
+      let no = String(k.no);
+      for (let i = 0; i < 50 && one(ctx, "SELECT 1 AS x FROM cards WHERE no=?", no); i++) no = String(k.no).replace(/\d{4}$/, rnd4());
       cardMap[String(k.no)] = no;
       run(ctx, "INSERT INTO cards VALUES (?,?,?,?,?,?,?,?)", no, id, k.product, k.credit_limit, k.status, k.overseas_enabled, k.card_type,
         k.linked_account ? acctMap[String(k.linked_account)] ?? null : null);

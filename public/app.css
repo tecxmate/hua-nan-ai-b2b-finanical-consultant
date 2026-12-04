@@ -1,19 +1,19 @@
-/* PULSE design system tokens (docs/design-system.md). Brand red from hncb.com.tw styles.css (#B3000E, #DF0011, navy #141A26).
-   The --purple* names are kept from the tecxmate base so every component picks the brand up without renaming. */
+/* PULSE design system tokens (docs/design-system.md). Brand: Tecxmate purple #8C52FF (2026-12-04, back from Hua Nan red so the
+   demo reads as Tecxmate's product for the bank, not a copy of the bank's website). Navy #141A26 stays for the bank side. */
 :root {
   color-scheme: light;
   --bg:#fafafa; --card:#ffffff; --surface-2:#f5f5f7; --gray-100:#f4f4f4;
   --ink:#1d1d1f; --ink-2:#6e6e73; --ink-3:#737378; --gray-500:#666666;
   --border:#e5e5e7; --border-md:#d2d2d7; --border-hover:#86868b;
-  --purple:#b3000e; --purple-dark:#8f000b; --purple-light:#df0011; --purple-tint:rgba(179,0,14,.1);
-  --on-purple:#ffffff; --bubble-me:#8f000b;
+  --purple:#8c52ff; --purple-dark:#6b3fcc; --purple-light:#a978ff; --purple-tint:rgba(140,82,255,.1);
+  --on-purple:#ffffff; --bubble-me:#6b3fcc;
   --night:#141a26; --night-ink:#fafafa; --night-ink-2:#a1a1a6; --black:#000000;
   --success:#30d158; --warning:#ff9500; --danger:#d70015; --positive-text:#248a3d;
   --success-tint:rgba(48,209,88,.14); --warning-tint:rgba(255,149,0,.16); --danger-tint:rgba(215,0,21,.09);
   --shortfall:rgba(215,0,21,.08);
   --shadow-sm:0 1px 2px rgba(0,0,0,.04), 0 1px 3px rgba(0,0,0,.04);
   --shadow-md:0 4px 16px rgba(0,0,0,.06), 0 1px 3px rgba(0,0,0,.05);
-  --glow:0 0 0 1px var(--purple), 0 8px 28px rgba(179,0,14,.16);
+  --glow:0 0 0 1px var(--purple), 0 8px 28px rgba(140,82,255,.16);
 
   --sans:-apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", "Helvetica Neue", Helvetica, Arial, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
   --mono:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -27,13 +27,13 @@
     --bg:#0f1014; --card:#16171d; --surface-2:#242630; --gray-100:#242630;
     --ink:#f4f4f6; --ink-2:#b7b8c0; --ink-3:#858895; --gray-500:#a1a1a6;
     --border:#2b2d36; --border-md:#3a3d48; --border-hover:#858895;
-    --purple:#ff5c66; --purple-dark:#ffb3b8; --purple-light:#ff8a92; --purple-tint:rgba(255,92,102,.16);
-    --on-purple:#0f1014; --bubble-me:#ff5c66;
+    --purple:#a978ff; --purple-dark:#d8c6ff; --purple-light:#c7a8ff; --purple-tint:rgba(169,120,255,.16);
+    --on-purple:#0f1014; --bubble-me:#a978ff;
     --success:#35d66f; --warning:#ffb44f; --danger:#ff5a66; --positive-text:#35d66f;
     --success-tint:rgba(53,214,111,.14); --warning-tint:rgba(255,180,79,.16); --danger-tint:rgba(255,90,102,.14);
     --shortfall:rgba(255,90,102,.12);
     --shadow-sm:0 1px 2px rgba(0,0,0,.4); --shadow-md:0 6px 20px rgba(0,0,0,.45);
-    --glow:0 0 0 1px var(--purple), 0 8px 28px rgba(255,92,102,.22);
+    --glow:0 0 0 1px var(--purple), 0 8px 28px rgba(169,120,255,.22);
   }
 }
 :root[data-theme="dark"] {
@@ -41,13 +41,13 @@
   --bg:#0f1014; --card:#16171d; --surface-2:#242630; --gray-100:#242630;
   --ink:#f4f4f6; --ink-2:#b7b8c0; --ink-3:#858895; --gray-500:#a1a1a6;
   --border:#2b2d36; --border-md:#3a3d48; --border-hover:#858895;
-  --purple:#ff5c66; --purple-dark:#ffb3b8; --purple-light:#ff8a92; --purple-tint:rgba(255,92,102,.16);
-  --on-purple:#0f1014; --bubble-me:#ff5c66;
+  --purple:#a978ff; --purple-dark:#d8c6ff; --purple-light:#c7a8ff; --purple-tint:rgba(169,120,255,.16);
+  --on-purple:#0f1014; --bubble-me:#a978ff;
   --success:#35d66f; --warning:#ffb44f; --danger:#ff5a66; --positive-text:#35d66f;
   --success-tint:rgba(53,214,111,.14); --warning-tint:rgba(255,180,79,.16); --danger-tint:rgba(255,90,102,.14);
   --shortfall:rgba(255,90,102,.12);
   --shadow-sm:0 1px 2px rgba(0,0,0,.4); --shadow-md:0 6px 20px rgba(0,0,0,.45);
-  --glow:0 0 0 1px var(--purple), 0 8px 28px rgba(255,92,102,.22);
+  --glow:0 0 0 1px var(--purple), 0 8px 28px rgba(169,120,255,.22);
 }
 
 * { box-sizing:border-box; }
@@ -276,7 +276,7 @@ code { font:11px/16px var(--mono); color:var(--ink-2); word-break:break-all; }
 .foot a { display:flex; }
 
 /* ---------- motion ---------- */
-@keyframes pulse { 0% { box-shadow:0 0 0 0 rgba(179,0,14,.45); } 70% { box-shadow:0 0 0 10px rgba(179,0,14,0); } 100% { box-shadow:0 0 0 0 rgba(179,0,14,0); } }
+@keyframes pulse { 0% { box-shadow:0 0 0 0 rgba(140,82,255,.45); } 70% { box-shadow:0 0 0 10px rgba(140,82,255,0); } 100% { box-shadow:0 0 0 0 rgba(140,82,255,0); } }
 @keyframes blink { 0%, 80%, 100% { opacity:.25; } 40% { opacity:1; } }
 @keyframes breathe { 50% { opacity:.4; } }
 @media (prefers-reduced-motion: reduce) {

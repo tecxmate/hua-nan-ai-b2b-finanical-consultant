@@ -35,6 +35,7 @@ import * as sme from "./sme.ts";
 import * as retail from "./retail.ts";
 import * as sec from "./securities.ts";
 import * as jr from "./journey.ts";
+import * as custom from "./custom.ts";
 import * as cr from "./credit.ts";
 import * as ext from "./external.ts";
 import { cardFor as buildCard } from "./cards.ts";
@@ -284,6 +285,11 @@ export function pendingApprovals(db: Db, customerId?: string | null): Row[] {
 export function cardFor(db: Db, sid: string, tool: string, output: unknown, now?: Date): { template: string; data: Record<string, unknown> } | null {
   const ctx = ctxOf(db, now);
   return buildCard(ctx, bank.loadSession(ctx, sid), tool, output);
+}
+
+/** A test customer built from a few choices on /new (src/domain/custom.ts). Returns its sign-in details. */
+export function createCustom(db: Db, kind: "business" | "personal", answers: unknown, now?: Date): Record<string, unknown> {
+  return custom.createCustom(ctxOf(db, now), kind, answers) as unknown as Record<string, unknown>;
 }
 
 /** The SME case tracker (service plan + step statuses) for a session's verified customer, or null. */

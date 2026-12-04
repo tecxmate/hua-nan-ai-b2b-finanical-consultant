@@ -119,7 +119,7 @@ const actLabel = a => actName(a);
 const I18N = {
   zh: {
     // top bar
-    'nav.chat':'對話', 'sound.label':'朗讀回覆', 'sound.na':'語音暫時無法使用', 'nav.settings':'設定', 'nav.console':'行員後台', 'nav.work':'工作', 'nav.system':'系統', 'nav.join':'手機加入', 'nav.mcp':'MCP', 'nav.customer':'客戶 App',
+    'nav.chat':'對話', 'sound.label':'朗讀回覆', 'sound.na':'語音暫時無法使用', 'nav.settings':'設定', 'nav.new':'建立測試客戶', 'nav.console':'行員後台', 'nav.work':'工作', 'nav.system':'系統', 'nav.join':'手機加入', 'nav.mcp':'MCP', 'nav.customer':'客戶 App',
     'lang.name':'繁體中文', 'lang.code':'中', 'lang.menu':'語言', 'theme':'切換深色／淺色', 'menu':'選單', 'ctx.console':'行員後台',
     // phone
     'chat.title':'PULSE', 'bank':'華南銀行', 'brand.bank':'華南銀行', 'proto.foot':'NTU × 華南銀行 FinTech Hackathon 原型 · 資料皆為模擬', 'v.no':'未驗證', 'v.yes':'已驗證',
@@ -164,7 +164,7 @@ const I18N = {
     'join.fine':'示範銀行代碼 999 · 非真實銀行。所有銀行、人物與公司皆為虛構。本服務會錄音並保存對話紀錄（示範）。', 'join.yes':'加入', 'join.no':'取消',
   },
   en: {
-    'nav.chat':'Chat', 'sound.label':'Read replies aloud', 'sound.na':'Voice unavailable', 'nav.settings':'Settings', 'nav.console':'Console', 'nav.work':'Work', 'nav.system':'System', 'nav.join':'Join', 'nav.mcp':'MCP', 'nav.customer':'Customer app',
+    'nav.chat':'Chat', 'sound.label':'Read replies aloud', 'sound.na':'Voice unavailable', 'nav.settings':'Settings', 'nav.new':'New test customer', 'nav.console':'Console', 'nav.work':'Work', 'nav.system':'System', 'nav.join':'Join', 'nav.mcp':'MCP', 'nav.customer':'Customer app',
     'lang.name':'English', 'lang.code':'EN', 'lang.menu':'Language', 'theme':'Toggle theme', 'menu':'Menu', 'ctx.console':'Bank console',
     'chat.title':'PULSE', 'bank':'Hua Nan Bank', 'brand.bank':'Hua Nan Bank', 'proto.foot':'NTU × Hua Nan Bank FinTech Hackathon prototype · simulated data', 'v.no':'Not verified', 'v.yes':'Verified',
     'greet':"Hi, I'm PULSE. What can I help with?",
