@@ -25,7 +25,21 @@ html:not([lang^="zh"]) #system [lang="zh"], html:not([lang^="zh"]) .sys-index [l
 #system table.rzt th { position:relative; }
 #system table.rzt td, #system table.rzt th { white-space:normal; overflow-wrap:anywhere; text-overflow:clip; }
 #system table.rzt td.t, #system table.rzt td.num, #system table.rzt td.nowrap { white-space:nowrap; }
-#system .rz { position:absolute; top:0; right:-4px; width:8px; height:100%; cursor:col-resize; z-index:2; touch-action:none; }
-#system .rz::after { content:""; position:absolute; top:25%; bottom:25%; left:3px; width:2px; background:var(--border); border-radius:1px; opacity:0; transition:opacity .15s; }
+#system .rz { position:absolute; top:0; right:0; width:10px; height:100%; cursor:col-resize; z-index:2; touch-action:none; }
+#system .rz::after { content:""; position:absolute; top:25%; bottom:25%; right:0; width:2px; background:var(--border); border-radius:1px; opacity:0; transition:opacity .15s; }
 #system th:hover .rz::after, #system .rzing .rz::after { opacity:1; background:var(--purple); }
 #system .rzing { user-select:none; cursor:col-resize; }
+/* The index is a fixed row; only the body below it scrolls, so nothing slides above or under it */
+.page-console main#system:not([hidden]) { display:flex !important; flex-direction:column; overflow:hidden !important; }
+#system .sys-index { position:static !important; top:auto; flex:none; }
+#system .sys-body { flex:1 1 auto; min-height:0; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; padding-bottom:48px; }
+#system .sys-body > * { scroll-margin-top:12px; }
+/* Each table box: drag its bottom edge to make it taller, drag a column edge to make it wider. */
+#system .tbl .tw, #system .corr .tw { max-height:none !important; height:300px; min-height:120px; overflow:auto; resize:vertical; position:relative; border:1px solid var(--border); border-radius:8px; }
+#system .tbl .tw:has(td.empty) { height:auto; resize:none; }
+#system .tw thead th { position:sticky; top:0; z-index:3; background:var(--bg); box-shadow:0 1px 0 var(--border); }
+#system .tw::after { content:""; display:block; height:0; }
+#system .tblgrip { display:flex; justify-content:center; align-items:center; gap:6px; height:22px; margin-top:-1px; font-size:11px; color:var(--ink-3); cursor:ns-resize; user-select:none; border:1px solid var(--border); border-top:0; border-radius:0 0 8px 8px; background:var(--bg); }
+#system .tblgrip::before { content:""; width:28px; height:3px; border-radius:2px; background:var(--ink-3); opacity:.5; }
+#system .tblgrip:hover::before { background:var(--purple); opacity:1; }
+#system .tbl .tw:has(+ .tblgrip) { border-radius:8px 8px 0 0; resize:none; }

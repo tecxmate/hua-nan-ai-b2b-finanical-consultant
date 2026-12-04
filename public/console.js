@@ -61,25 +61,38 @@ function setTable(id, head, rows, cols) {
   el.innerHTML = th + '<tbody>' + (rows.join('') || `<tr><td colspan="${cols}" class="empty">${bi('尚無資料 Nothing yet')}</td></tr>`) + '</tbody>';
   colResize(el);
 }
+// A visible grip under each table box: drag it down to make the box taller.
+function rowGrip(tw) {
+  if (!tw || tw.nextElementSibling?.classList.contains('tblgrip') || tw.querySelector('td.empty')) return;
+  const g = document.createElement('div'); g.className = 'tblgrip'; g.title = '';
+  g.innerHTML = `<span>${isZh() ? '拖曳調整高度' : 'Drag to resize'}</span>`; tw.after(g);
+  const key = 'tblh:' + (tw.querySelector('table')?.id || ''); try { const v = localStorage.getItem(key); if (v) tw.style.height = v + 'px'; } catch (e) {}
+  g.addEventListener('pointerdown', e => { e.preventDefault(); g.setPointerCapture(e.pointerId); const y0 = e.clientY, h0 = tw.getBoundingClientRect().height;
+    const mv = ev => { tw.style.height = Math.max(120, h0 + ev.clientY - y0) + 'px'; };
+    const up = () => { g.removeEventListener('pointermove', mv); g.removeEventListener('pointerup', up); try { localStorage.setItem(key, String(Math.round(tw.getBoundingClientRect().height))); } catch (e) {} };
+    g.addEventListener('pointermove', mv); g.addEventListener('pointerup', up); });
+  g.addEventListener('dblclick', () => { tw.style.height = ''; try { localStorage.removeItem(key); } catch (e) {} });
+}
 // Drag a column edge to widen it; widths are remembered per table.
 function colResize(t) {
   if (!t || !t.tHead) return;
   const key = 'colw:' + t.id; let saved = {};
   try { saved = JSON.parse(localStorage.getItem(key) || '{}') || {}; } catch (e) {}
-  t.classList.add('rzt');
-  [...t.tHead.rows[0].cells].forEach((th, i) => {
-    if (saved[i]) th.style.width = saved[i] + 'px';
-    if (th.querySelector('.rz')) return;
+  const ths = [...t.tHead.rows[0].cells];
+  const fix = () => { ths.forEach(th => { th.style.width = Math.round(th.getBoundingClientRect().width) + 'px'; }); t.style.tableLayout = 'fixed'; t.style.width = ths.reduce((s, th) => s + parseFloat(th.style.width), 0) + 'px'; };
+  if (Object.keys(saved).length) { fix(); ths.forEach((th, i) => { if (saved[i]) th.style.width = saved[i] + 'px'; }); t.style.width = ths.reduce((s, th) => s + parseFloat(th.style.width), 0) + 'px'; }
+  t.classList.add('rzt'); rowGrip(t.closest('.tw'));
+  ths.forEach((th, i) => {
     const h = document.createElement('span'); h.className = 'rz'; h.setAttribute('aria-hidden', 'true'); th.appendChild(h);
     h.addEventListener('pointerdown', e => {
-      e.preventDefault(); h.setPointerCapture(e.pointerId);
-      const x0 = e.clientX, w0 = th.getBoundingClientRect().width; t.classList.add('rzing');
-      const mv = ev => { th.style.width = Math.max(48, w0 + ev.clientX - x0) + 'px'; };
+      e.preventDefault(); h.setPointerCapture(e.pointerId); fix();
+      const x0 = e.clientX, w0 = parseFloat(th.style.width), tw0 = parseFloat(t.style.width); t.classList.add('rzing');
+      const mv = ev => { const w = Math.max(48, w0 + ev.clientX - x0); th.style.width = w + 'px'; t.style.width = (tw0 + w - w0) + 'px'; };
       const up = () => { h.removeEventListener('pointermove', mv); h.removeEventListener('pointerup', up); t.classList.remove('rzing');
-        saved[i] = Math.round(th.getBoundingClientRect().width); try { localStorage.setItem(key, JSON.stringify(saved)); } catch (e) {} };
+        ths.forEach((x, k) => { saved[k] = parseFloat(x.style.width); }); try { localStorage.setItem(key, JSON.stringify(saved)); } catch (e) {} };
       h.addEventListener('pointermove', mv); h.addEventListener('pointerup', up);
     });
-    h.addEventListener('dblclick', () => { th.style.width = ''; delete saved[i]; try { localStorage.setItem(key, JSON.stringify(saved)); } catch (e) {} });
+    h.addEventListener('dblclick', () => { saved = {}; try { localStorage.removeItem(key); } catch (e) {} ths.forEach(x => x.style.width = ''); t.style.tableLayout = ''; t.style.width = ''; });
   });
 }
 function safe(fn) { try { fn(); } catch (e) { console.warn(e); } }
@@ -800,6 +813,6 @@ window.addEventListener('langchange', () => { tlSig = ''; crSig = ''; renderNeed
   setTimeout(() => { const r = document.getElementById('roles'); if (r) r.scrollIntoView({ block: 'start' }); }, 60); }; })();
 
 document.querySelectorAll('.sys-index a').forEach(a => a.onclick = e => { e.preventDefault(); const t = document.querySelector(a.getAttribute('href')); if (t) t.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
-function sysOffsets() { const hd = document.querySelector('header.tmbar'); const ix = document.querySelector('.sys-index'); const hh = hd ? hd.offsetHeight : 64; document.documentElement.style.setProperty('--hdr-h', hh + 'px'); document.documentElement.style.setProperty('--sysidx-h', (ix ? ix.offsetHeight : 40) + 'px'); }
-sysOffsets(); window.addEventListener('resize', sysOffsets); document.querySelectorAll('nav.view button').forEach(b => b.addEventListener('click', () => setTimeout(sysOffsets, 0)));
+function themeLabels() { const o = $('themesel') && $('themesel').options; if (!o) return; const z = isZh(); o[0].text = z ? '跟隨系統' : 'System'; o[1].text = z ? '淺色' : 'Light'; o[2].text = z ? '深色' : 'Dark'; }
+themeLabels(); new MutationObserver(themeLabels).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
 // Audit rows from an older build that still say LOCKED (locks are gone): shown as history, labelled.

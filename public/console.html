@@ -61,6 +61,7 @@
 
 <main class="admin sys-scroll" id="system" hidden>
   <nav class="sys-index" aria-label="Index"><a href="#roles"><span lang="zh">權限</span><span lang="en">Who can do what</span></a><a href="#corr"><span lang="zh">AI 修正率</span><span lang="en">AI correction rate</span></a><a href="#sess"><span lang="zh">對話</span><span lang="en">Conversations</span></a><a href="#sys-appr"><span lang="zh">待放行</span><span lang="en">Pending approvals</span></a><a href="#sys-consents"><span lang="zh">授權</span><span lang="en">Consents</span></a><a href="#sys-audit"><span lang="zh">稽核</span><span lang="en">Audit</span></a><a href="#sys-tickets"><span lang="zh">案件</span><span lang="en">Tickets</span></a><a href="#sys-transfers"><span lang="zh">轉帳</span><span lang="en">Transfers</span></a><a href="#sys-payees"><span lang="zh">約定帳號</span><span lang="en">Registered payees</span></a><a href="#sys-sms"><span lang="zh">簡訊</span><span lang="en">SMS</span></a><a href="#sys-cards"><span lang="zh">信用卡</span><span lang="en">Cards</span></a><a href="#sys-custs"><span lang="zh">會員</span><span lang="en">Customers</span></a></nav>
+<div class="sys-body">
   <div class="sys-stats">
     <div class="st"><div class="k"><span lang="zh">客戶身分</span><span lang="en">Identity</span></div><div class="v" id="kpi-ver">—</div><div class="s" id="kpi-ver-s"></div></div>
     <div class="st wide"><div class="k"><span lang="zh">今日閘道決策</span><span lang="en">Gateway decisions today</span> <b class="num" id="kpi-gw">0</b></div><div class="gwbar" id="kpi-gwmix"></div></div>
@@ -72,11 +73,11 @@
     <table class="roles-t">
       <thead><tr><th data-i18n="roles.role">角色</th><th data-i18n="roles.look">查詢</th><th data-i18n="roles.prep">準備</th><th data-i18n="roles.approve">放行</th><th data-i18n="roles.sign">核准</th><th data-i18n="roles.codes">讀取確認碼</th></tr></thead>
       <tbody>
-        <tr><td><span class="actor ai">AI 經辦</span></td><td>✓</td><td>✓</td><td class="no">✗</td><td class="no">✗</td><td class="no">✗</td></tr>
-        <tr><td><span class="actor gw">風控閘道</span><small data-i18n="roles.gw">允許・加強驗證・覆核・阻擋（固定規則，非 AI）</small></td><td>—</td><td>—</td><td class="no">✗</td><td class="no">✗</td><td>簽發</td></tr>
-        <tr><td><span class="actor cust">客戶本人</span></td><td>✓</td><td>—</td><td>✓ <small data-i18n="roles.own">自己的交易</small></td><td class="no">✗</td><td>✓ <small data-i18n="roles.ownapp">自己的 App</small></td></tr>
-        <tr><td><span class="actor staff">行員</span></td><td>✓</td><td>✓</td><td class="no">✗</td><td>✓ <small data-i18n="roles.fix">可修正、退回</small></td><td class="no">✗</td></tr>
-        <tr><td><span class="actor mcp">外部語音代理 MCP</span></td><td>✓</td><td>✓</td><td class="no">✗</td><td class="no">✗</td><td class="no">✗</td></tr>
+        <tr><td><span class="actor ai"><span lang="zh">AI 經辦</span><span lang="en">AI preparer</span></span></td><td>✓</td><td>✓</td><td class="no">✗</td><td class="no">✗</td><td class="no">✗</td></tr>
+        <tr><td><span class="actor gw"><span lang="zh">風控閘道</span><span lang="en">Trust Gateway</span></span><small data-i18n="roles.gw">允許・加強驗證・覆核・阻擋（固定規則，非 AI）</small></td><td>—</td><td>—</td><td class="no">✗</td><td class="no">✗</td><td><span lang="zh">簽發</span><span lang="en">Issues</span></td></tr>
+        <tr><td><span class="actor cust"><span lang="zh">客戶本人</span><span lang="en">Customer</span></span></td><td>✓</td><td>—</td><td>✓ <small data-i18n="roles.own">自己的交易</small></td><td class="no">✗</td><td>✓ <small data-i18n="roles.ownapp">自己的 App</small></td></tr>
+        <tr><td><span class="actor staff"><span lang="zh">行員</span><span lang="en">Officer</span></span></td><td>✓</td><td>✓</td><td class="no">✗</td><td>✓ <small data-i18n="roles.fix">可修正、退回</small></td><td class="no">✗</td></tr>
+        <tr><td><span class="actor mcp"><span lang="zh">外部語音代理</span><span lang="en">External voice agent</span> MCP</span></td><td>✓</td><td>✓</td><td class="no">✗</td><td class="no">✗</td><td class="no">✗</td></tr>
       </tbody>
     </table>
   </section>
@@ -121,6 +122,7 @@
   <div class="card tbl" id="sys-tickets"><div class="ch"><div><h2><span lang="zh">案件</span><span lang="en">Tickets</span> <span class="n" id="n-tickets"></span></h2></div></div><div class="tw"><table id="tickets"></table></div></div>
   <div class="card tbl" id="sys-cards"><div class="ch"><div><h2><span lang="zh">信用卡</span><span lang="en">Cards</span> <span class="n" id="n-cards"></span></h2></div></div><div class="tw"><table id="cards"></table></div></div>
   <div class="card tbl" id="sys-custs"><div class="ch"><div><h2><span lang="zh">會員 360</span><span lang="en">Customers 360</span> <span class="n" id="n-custs"></span></h2><p class="sub">segment · tags · RFM</p></div></div><div class="tw"><table id="custs"></table></div></div>
+</div>
 </main>
 
 <div class="scrim" id="scrim" hidden></div>
