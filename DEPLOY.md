@@ -127,3 +127,22 @@ Rotating `IP_SALT` invalidates every cookie, join link and MCP URL, and resets t
   - Audio is streamed with a byte counter and cut at 2,000,000 bytes.
   - IPv6 clients are counted per /64.
 - **Per-IP count:** besides tool calls and uploads, every state-changing staff call counts against `TOOL_IP_DAILY_LIMIT`: send, takeover, release, act, reset, approve, reject and review.
+
+## 9. Server text-to-speech (`POST /api/tts`)
+
+`POST /api/tts {text, lang: "en"|"zh"}` returns `audio/mpeg` bytes. Any failure returns `503 {"error":"tts_unavailable"}`, and the UI stays silent.
+- **Roles:** staff and customer. Each call counts against `TOOL_IP_DAILY_LIMIT`.
+- **TTS caps:** 100 calls per IP per Taipei day (`TTS_IP_DAILY_LIMIT`) and 1000 per day in total (`TTS_DAILY_LIMIT`).
+- **Text:** markdown is stripped with `toSpeech`, then the text is cut to 600 characters.
+
+**Models (checked 2026-12-04).** `@cf/myshell-ai/melotts` was deprecated on 2026-11-20 and now fails with error 5028.
+Workers AI has no Chinese text-to-speech model left.
+- English uses `@cf/deepgram/aura-2-en` (speaker `luna`, mp3).
+- Chinese answers 503 until a model is set in the `TTS_MODEL_ZH` var. Both model names are vars, so a new model can be switched in without a code change.
+
+**Cost.** Workers AI bills per use: Aura-2 is listed at $0.03 per 1,000 characters (≈ 1.8¢ for a full 600-character reply; a
+typical 150-character reply ≈ 0.5¢). The daily free Workers AI allocation (10,000 neurons/day) covers only a
+few demo calls. The worst case per day is about 1000 × 600 characters ≈ US$18; lower `TTS_DAILY_LIMIT` to tighten it.
+
+**Local dev.** The AI binding always runs on Cloudflare. Plain `wrangler dev --local` cannot reach it, so `/api/tts` answers 503 there.
+To hear it locally, set `"remote": true` on the `ai` binding. That uses your account's Workers AI and is billed.

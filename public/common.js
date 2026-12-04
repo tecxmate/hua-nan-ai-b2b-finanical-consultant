@@ -12,6 +12,8 @@ const icon = (name, cls) => `<svg class="i${cls ? ' ' + cls : ''}" aria-hidden="
 // ---------- icons (Lucide, ISC licence): one inline sprite injected into every page ----------
 (() => {
   const SYMBOLS = [
+    '<symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></symbol>',
+    '<symbol id="i-volume-x" viewBox="0 0 24 24"><path d="M11 4.7a.7.7 0 0 0-1.2-.5L6.4 7.6a1.4 1.4 0 0 1-1 .4H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.4a1.4 1.4 0 0 1 1 .4l3.4 3.4a.7.7 0 0 0 1.2-.5z"/><path d="m22 9-6 6"/><path d="m16 9 6 6"/></symbol>',
     '<symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></symbol>',
     '<symbol id="i-plug" viewBox="0 0 24 24"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></symbol>',
     '<symbol id="i-lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>',
@@ -110,14 +112,14 @@ const ACT = { pay_supplier:'付款', transfer_funds:'轉帳', update_contact_pre
   list_accounts:'帳戶餘額', get_transactions:'交易明細', get_cashflow_forecast:'現金流預測', list_invoices:'應收應付帳款', get_contact_preferences:'行銷設定',
   get_card_statement:'信用卡帳單', get_time_deposits:'定存', get_fx_rates:'匯率', search_faq:'常見問題', get_customer_profile:'客戶資料', list_consents:'他行授權',
   get_linked_accounts:'他行帳戶', draft_collection_reminder:'催款提醒草稿', handoff_to_human:'轉接真人', get_securities_application:'證券開戶進度', suggest_action:'建議動作' };
-const actLabel = a => ACT[a] || a;
+const actLabel = a => actName(a);
 
 // =================== language: one language at a time (中文 or English) ===================
 // Banking terms keep their Chinese name in English mode, glossed once, e.g. "Approve (放行)".
 const I18N = {
   zh: {
     // top bar
-    'nav.chat':'對話', 'nav.settings':'設定', 'nav.console':'行員後台', 'nav.work':'工作', 'nav.system':'系統', 'nav.join':'手機加入', 'nav.mcp':'MCP', 'nav.customer':'客戶 App',
+    'nav.chat':'對話', 'sound.label':'朗讀回覆', 'sound.na':'語音暫時無法使用', 'nav.settings':'設定', 'nav.console':'行員後台', 'nav.work':'工作', 'nav.system':'系統', 'nav.join':'手機加入', 'nav.mcp':'MCP', 'nav.customer':'客戶 App',
     'lang.name':'繁體中文', 'lang.code':'中', 'lang.menu':'語言', 'theme':'切換深色／淺色', 'menu':'選單', 'ctx.console':'行員後台',
     // phone
     'chat.title':'AI 行員', 'bank':'Formosa Demo Bank', 'v.no':'未驗證', 'v.yes':'已驗證',
@@ -159,12 +161,12 @@ const I18N = {
     'join.fine':'示範銀行代碼 999 · 非真實銀行。所有銀行、人物與公司皆為虛構。本服務會錄音並保存對話紀錄（示範）。', 'join.yes':'加入', 'join.no':'取消',
   },
   en: {
-    'nav.chat':'Chat', 'nav.settings':'Settings', 'nav.console':'Console', 'nav.work':'Work', 'nav.system':'System', 'nav.join':'Join', 'nav.mcp':'MCP', 'nav.customer':'Customer app',
+    'nav.chat':'Chat', 'sound.label':'Read replies aloud', 'sound.na':'Voice unavailable', 'nav.settings':'Settings', 'nav.console':'Console', 'nav.work':'Work', 'nav.system':'System', 'nav.join':'Join', 'nav.mcp':'MCP', 'nav.customer':'Customer app',
     'lang.name':'English', 'lang.code':'EN', 'lang.menu':'Language', 'theme':'Toggle theme', 'menu':'Menu', 'ctx.console':'Bank console',
     'chat.title':'AI banker', 'bank':'Formosa Demo Bank', 'v.no':'Not verified', 'v.yes':'Verified',
     'greet':"Hi, I'm the AI banker at Formosa Demo Bank. You can talk to me. How can I help today?",
     'sug.1':'Pay NT$20,000 to 台灣鋼材', 'sug.2':'My credit card was charged twice', 'sug.3':'I want to open a securities account', 'sug.label':'Try',
-    'ph':'Type, or tap the mic to talk', 'ph.listen':'Listening and recording…', 'send':'Send', 'mic':'Tap to talk', 'msg':'Message',
+    'ph':'Type or tap the mic', 'ph.listen':'Listening and recording…', 'send':'Send', 'mic':'Tap to talk', 'msg':'Message',
     'typingonly':'You chose not to be recorded, so typing only.', 'typingonly.change':'Allow recording', 'nomic':'This browser has no speech recognition; please type.',
     'try.h':'Try it on your phone', 'try.t':'Scan with your phone camera', 'try.s':'Your phone joins this demo bank and the console updates live.', 'try.open':'Open the bank console',
     'set.h':'Settings', 'set.id':'Identity', 'set.quota':'Turns left', 'set.open':'Open the bank console', 'set.reset':'Reset the demo bank', 'set.done':'Done',
@@ -206,6 +208,9 @@ const ACT_EN = { pay_supplier:'Pay a supplier', transfer_funds:'Transfer', updat
   list_accounts:'Account balances', get_transactions:'Transactions', get_cashflow_forecast:'Cash-flow forecast', list_invoices:'Receivables and payables', get_contact_preferences:'Marketing settings',
   get_card_statement:'Card statement', get_time_deposits:'Time deposits', get_fx_rates:'FX rates', search_faq:'FAQ', get_customer_profile:'Customer profile', list_consents:'Data-sharing consents',
   get_linked_accounts:'Linked accounts', draft_collection_reminder:'Payment reminder draft', handoff_to_human:'Hand-off to a person', get_securities_application:'Securities application status', suggest_action:'Suggested action' };
+const PASS_EN = { identity_verified:'Identity verified', within_nonreg_limits:'Within non-registered limits', payee_registered:'Registered payee (約定帳號)',
+  payee_effective:'Registered payee is effective', not_alert_account:'Not a flagged account (警示帳戶)', no_injection:'No third-party instructions',
+  sufficient_balance:'Sufficient balance', consent_valid:'Valid data-sharing consent', age_ok:'Age rule met', under_internal_threshold:'Under the internal threshold' };
 // A failed check shown as what went wrong, in English
 const FAIL_EN = { identity_verified:'Identity not verified', within_nonreg_limits:'Over the limit for non-registered payees', payee_registered:'Payee is not a registered payee (約定帳號)',
   payee_effective:'Registered payee (約定帳號) not yet effective', not_alert_account:'Payee is a flagged account (警示帳戶)', no_injection:'Contains instructions from a third party',

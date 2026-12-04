@@ -73,6 +73,16 @@ export class LimiterDO extends DurableObject<Env> {
     return true;
   }
 
+  /** Server TTS is billed per character: its own per-IP and global daily caps, on top of the tool-call cap. */
+  ttsCall(ipHash: string, ipLimit: number, globalLimit: number): boolean {
+    const day = taipeiDay();
+    const ik = `s:${ipHash}:${day}`, gk = `sg:${day}`;
+    if (this.get(ik) >= ipLimit || this.get(gk) >= globalLimit) return false;
+    this.bump(ik, day);
+    this.bump(gk, day);
+    return true;
+  }
+
   turnsLeft(tenant: string, limit: number): number {
     return Math.max(0, limit - this.get(`t:${tenant}`));
   }

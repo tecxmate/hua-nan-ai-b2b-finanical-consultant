@@ -2,7 +2,9 @@
 const FAIL_ZH = { identity_verified: '身分未驗證', within_nonreg_limits: '超過非約定轉帳限額', payee_registered: '收款帳戶非約定轉入帳號',
   payee_effective: '約定轉入帳號尚未生效', not_alert_account: '收款帳戶為警示帳戶', no_injection: '含第三方指令內容',
   sufficient_balance: '餘額不足', consent_valid: '無有效資料授權', age_ok: '未滿 18 歲', under_internal_threshold: '超過內部大額覆核門檻' };
-const chkLabel = x => x.pass ? (x.label_zh || x.id) : (FAIL_ZH[x.id] || ('未符合：' + (x.label_zh || x.id)));
+const chkLabel = x => LANG === 'en'
+  ? (x.pass ? (x.label_en || PASS_EN[x.id] || pickLang(x.label_zh) || x.id) : (FAIL_EN[x.id] || ('Not met: ' + (x.label_en || x.label_zh || x.id))))
+  : (x.pass ? (x.label_zh || x.id) : (FAIL_ZH[x.id] || ('未符合：' + (x.label_zh || x.id))));
 /* /console : the bank admin panel, built for desktop and projectors. Needs common.js and qr.js. */
 
 // ---------- tenant: MCP card + scan-to-join card ----------
@@ -42,7 +44,7 @@ $('copy').onclick = () => { const u = $('mcpurl').textContent; if (u && u !== '�
 $('copyaudio').onclick = () => { const u = $('mcpaudio').textContent; if (u && u !== '—') copyText($('copyaudio'), u); };
 $('copyjoin').onclick = () => { const u = joinUrl(WHO); if (u) copyText($('copyjoin'), u); };
 $('reset').onclick = async () => {
-  if (!confirm('重設示範銀行？所有交易與紀錄會清除。Reset the demo bank? All activity is cleared.')) return;
+  if (!confirm(T('sys.resetq'))) return;
   try { await fetch('/api/reset', { method:'POST' }); } catch (e) {}
   seen.clear(); first = true; tlSeen.clear(); tlFirst = true; refresh(); refreshForecast(); refreshCR(); refreshTimeline();
 };
@@ -78,7 +80,7 @@ function kpis(j) {
   const n = { allow:0, step_up:0, review:0, block:0 };
   gw.forEach(g => { if (g.decision in n) n[g.decision]++; });
   $('kpi-gw').textContent = gw.length;
-  $('kpi-gwmix').innerHTML = Object.keys(n).map(k => `<span class="dec ${k}">${esc(DEC_LABEL[k].split(' ')[0])} ${n[k]}</span>`).join('');
+  $('kpi-gwmix').innerHTML = Object.keys(n).map(k => `<span class="dec ${k}">${esc(T('dec.' + k))} ${n[k]}</span>`).join('');
   $('kpi-appr').textContent = arr(j.approvals).filter(a => String(a.status) === 'pending').length;
   const ver = new Set(arr(j.audit).filter(a => a.tool === 'confirm_otp' && a.outcome === 'ok').map(a => a.session || a.customer_id || 'x'));
   $('kpi-ver').innerHTML = ver.size ? `<span class="pill status on"><i class="dot"></i>已驗證 verified · ${ver.size}</span>` : '<span class="pill status off"><i class="dot"></i>未驗證 not verified</span>';
@@ -237,7 +239,9 @@ const CR_SOURCE = { staff_required:'需行員核准 staff required', policy_revi
 const OUTCOME = { accepted_as_is:['on', '原樣核准 as-is'], accepted_with_edits:['warn', '修改後核准 edited'], rejected:['bad', '退回 rejected'] };
 const ROLE = { customer:'客戶 Customer', agent:'AI 行員 Agent', tool:'工具 Tool', system:'系統 System', clerk:'行員 Officer' };
 const FIELD_MAP = { to_bank_code:'銀行代碼 bank', to_account:'轉入帳號 account', memo:'附言 memo', block_sms:'簡訊行銷 SMS', block_line:'LINE 行銷', block_email:'Email 行銷', block_app_push:'App 推播 push', block_messenger:'Messenger 行銷', block_cross_sell:'共同行銷 cross-sell', months:'期間 months', rate_type:'利率 rate type', new_phone:'新電話 phone', phone:'電話 phone', email:'Email', card_last4:'卡號末四碼 card' };
-const FIELD = new Proxy({ amount:'金額 amount', payee:'收款人 payee', payee_account:'收款帳號 account', account:'帳號 account', card_no:'卡號 card', card:'卡號 card', deposit_id:'定存 deposit', channel:'通路 channel', channels:'通路 channels', purpose:'用途 purpose' }, { get: (t, k) => { if (typeof k !== 'string') return undefined; const base = k.replace(/^(changes|args|params)\./, ''); return t[base] || FIELD_MAP[base] || (base !== k ? base : undefined); } });
+const FIELD = new Proxy({ amount:'金額 amount', payee:'收款人 payee', payee_account:'收款帳號 account', account:'帳號 account', card_no:'卡號 card', card:'卡號 card', deposit_id:'定存 deposit', channel:'通路 channel', channels:'通路 channels', purpose:'用途 purpose' }, { get: (t, k) => { if (typeof k !== 'string') return undefined; const base = k.replace(/^(changes|args|params)\./, ''); const v = t[base] || FIELD_MAP[base] || (base !== k ? base : undefined);
+  if (!v) return v; const zh = v.replace(/\s+[A-Za-z].*$/, ''), en = v.replace(/^[^A-Za-z]*?\s+(?=[A-Za-z])/, '');
+  return LANG === 'en' ? (CJK.test(en) ? v : en) : zh; } });
 const crPill = st => { const [c, w] = CR_STATUS[st] || ['off', String(st ?? '')]; return `<span class="pill status ${c}"><i class="dot"></i>${esc(w)}</span>`; };
 const asObj = v => { if (v == null || v === '') return null; if (typeof v === 'object') return v; try { return JSON.parse(v); } catch (e) { return v; } };
 const fmtField = (k, v) => (k === 'amount' && isFinite(Number(v))) ? ntd(v) : (typeof v === 'object' && v ? JSON.stringify(v) : String(v ?? '—'));
@@ -589,19 +593,20 @@ const amountOf = q => { const p = asObj(q.params) || {}; return p.amount != null
 function needCard(q, kind) {
   const ev = arr(q.evidence).slice(0, 3), mm = arr(q.mismatches);
   const c = arr(q.checks), ok = c.filter(x => x.pass).length;
-  const ask = kind === 'cust' ? `需客戶放行：${esc(actLabel(q.action))} ${amountOf(q)}` : kind === 'qa' ? `抽樣查核：${esc(actLabel(q.action))}（已執行）` : `需行員核准：${esc(actLabel(q.action))} ${amountOf(q)}`;
+  const what = `${actLabel(q.action)} ${amountOf(q)}`.trim();
+  const ask = esc(T(kind === 'cust' ? 'nd.cust' : kind === 'qa' ? 'nd.qa' : 'nd.staff', { a: what }));
   const params = asObj(q.params) || {};
   const editKeys = [...new Set(mm.map(m => m.field))].filter(k => k in params && typeof params[k] !== 'object');
   const edits = kind === 'staff' && editKeys.length ? `<div class="nedit">${editKeys.map(k => `<label>${esc(FIELD[k] || k)}<input class="fin" data-k="${esc(k)}" data-num="${typeof params[k] === 'number' ? 1 : 0}" data-orig="${esc(params[k])}" value="${esc(params[k])}" inputmode="${typeof params[k] === 'number' ? 'numeric' : 'text'}"></label>`).join('')}</div>` : '';
   return `<article class="need ${kind}${q.lane === 'full' ? ' full' : ''}" data-id="${esc(q.id)}" data-kind="${kind}">
-    <div class="n-ask"><span class="actor ${kind === 'cust' ? 'cust' : 'staff'}">${kind === 'cust' ? '客戶本人' : '行員'}</span><b>${ask}</b><span class="sp"></span>${kind !== 'cust' ? `<button type="button" class="linkbtn" data-act="open">詳情</button>` : ''}</div>
+    <div class="n-ask"><span class="actor ${kind === 'cust' ? 'cust' : 'staff'}">${esc(T(kind === 'cust' ? 'actor.cust' : 'actor.staff'))}</span><b>${ask}</b><span class="sp"></span>${kind !== 'cust' ? `<button type="button" class="linkbtn" data-act="open">${esc(T('nd.details'))}</button>` : ''}</div>
     <p class="n-sum">${esc(q.summary || '')}</p>
-    ${mm.map(m => `<p class="n-mm">${icon('x')}說法與動作不符：客戶說 <b>${esc(m.said)}</b>，動作為 <b>${esc(fmtField(m.field, m.action))}</b></p>`).join('')}
+    ${mm.map(m => `<p class="n-mm">${icon('x')}${esc(T('nd.mm', { s: m.said, a: fmtField(m.field, m.action) }))}</p>`).join('')}
     ${ev.length ? `<div class="fc-ev">${ev.map(quoteHtml).join('')}</div>` : ''}
     ${edits}
-    <div class="n-f">${c.length && kind !== 'cust' ? `<span class="chk ${ok === c.length ? 'ok' : 'bad'}" title="${esc(c.map(x => (x.pass ? '✓ ' : '✗ ') + chkLabel(x)).join('\n'))}">${icon(ok === c.length ? 'check' : 'x')}${ok}/${c.length}</span>` : ''}${kind === 'qa' ? '<span class="pill qa">抽樣 QA</span>' : ''}<span class="sp"></span>
-      ${kind === 'cust' ? '<span class="mut sm">只有客戶本人能放行 · only the customer can release it</span>'
-        : `<button type="button" class="btn secondary sm-btn" data-act="reject">${icon('x')}退回</button><button type="button" class="btn primary sm-btn" data-act="accept">${icon('check')}核准</button>`}</div>
+    <div class="n-f">${c.length && kind !== 'cust' ? `<span class="chk ${ok === c.length ? 'ok' : 'bad'}" title="${esc(c.map(x => (x.pass ? '✓ ' : '✗ ') + chkLabel(x)).join('\n'))}">${icon(ok === c.length ? 'check' : 'x')}${ok}/${c.length}</span>` : ''}${kind === 'qa' ? `<span class="pill qa">${esc(T('nd.qa.tag'))}</span>` : ''}<span class="sp"></span>
+      ${kind === 'cust' ? `<span class="mut sm">${esc(T('nd.custonly'))}</span>`
+        : `<button type="button" class="btn secondary sm-btn" data-act="reject">${icon('x')}${esc(T('nd.reject'))}</button><button type="button" class="btn primary sm-btn" data-act="accept">${icon('check')}${esc(T('nd.accept'))}</button>`}</div>
     <div class="dr-result" role="status"></div>
   </article>`;
 }
@@ -612,13 +617,13 @@ function renderNeeds() {
   const n = staff.length + qa.length;
   $('n-needs').textContent = n ? String(n) : '';
   const html = staff.map(q => needCard(q, 'staff')).join('') + qa.map(q => needCard(q, 'qa')).join('') + cust.map(q => needCard(q, 'cust')).join('');
-  $('needs').innerHTML = html || '<div class="calm"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><p>目前沒有需要你處理的項目</p><p class="mut sm">Nothing needs you right now. AI 經辦 can only prepare; anything it cannot do on its own lands here.</p></div>';
+  $('needs').innerHTML = html || `<div class="calm"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><p>${esc(T('nd.calm'))}</p><p class="mut sm">${esc(T('nd.calm2'))}</p></div>`;
   $('needs').querySelectorAll('.need').forEach(card => {
     const id = card.dataset.id;
     card.querySelectorAll('.fin').forEach(i => i.addEventListener('input', () => {
       i.classList.toggle('edited', i.value !== i.dataset.orig);
       const b = card.querySelector('[data-act="accept"]'); const n = [...card.querySelectorAll('.fin')].filter(x => x.value !== x.dataset.orig).length;
-      if (b) b.lastChild.textContent = n ? `核准（修正 ${n} 項）` : '核准';
+      if (b) b.lastChild.textContent = n ? T('nd.acceptn', { n }) : T('nd.accept');
     }));
     card.addEventListener('click', async e => {
       const b = e.target.closest('[data-act]'); if (!b) return;
@@ -630,7 +635,7 @@ function renderNeeds() {
       try {
         const { ok, st, j } = await postDecision(id, accept, accept ? edits : null, '行員 A');
         res.className = 'dr-result ' + (ok ? (accept ? 'good' : 'neutral') : 'bad');
-        res.innerHTML = icon(ok ? 'check' : 'x') + `<span>${esc(ok ? (accept ? (Object.keys(edits).length ? '已核准（含修正）' : '已核准') : '已退回') : '未完成')} · ${esc(st)}${j.error === 'EDIT_BLOCKED' && j.gateway ? ' · ' + esc(list(j.gateway.reasons)) : ''}</span>`;
+        res.innerHTML = icon(ok ? 'check' : 'x') + `<span>${esc(T(ok ? (accept ? (Object.keys(edits).length ? 'nd.oke' : 'nd.ok') : 'nd.rej') : 'nd.fail'))} · ${esc(st)}${j.error === 'EDIT_BLOCKED' && j.gateway ? ' · ' + esc(arr(j.gateway.reasons).map(pickLang).join(', ')) : ''}</span>`;
         if (!ok) card.querySelectorAll('button[data-act]').forEach(x => { x.disabled = false; });
         else setTimeout(() => { crSig = ''; refreshCR(); refreshTimeline(); }, 1400);
       } catch (err) { res.className = 'dr-result bad'; res.textContent = String(err); card.querySelectorAll('button[data-act]').forEach(x => { x.disabled = false; }); }
@@ -640,17 +645,18 @@ function renderNeeds() {
 
 // =================== Work view: AI 行員 正在做什麼 · Agent at work ===================
 const READS = /^(get_|list_|search_|verify_identity|confirm_otp|draft_collection_reminder|log_transcript|suggest_action)/;
-const DEC_WORD = { allow:['ok', '允許'], step_up:['warn', '加強驗證'], review:['warn', '轉人工覆核'], block:['bad', '阻擋'] };
-const ACTOR = { ai:'AI 經辦', gw:'風控閘道', cust:'客戶本人', staff:'行員', mcp:'外部代理 MCP' };
+const DEC_CLS = { allow:'ok', step_up:'warn', review:'warn', block:'bad' };
+const decWord = d => [DEC_CLS[d] || '', DEC_CLS[d] ? T('dec.' + d) : (d || '')];
+const actorName = a => T('actor.' + a);
 let tlSid = null, tlSeen = new Set(), tlFirst = true, tlSessions = [];
 const short = (t, n = 90) => { t = String(t ?? '').replace(/\*\*/g, ''); return t.length > n ? t.slice(0, n) + '…' : t; };
 function ruleLine(g, q) {
   const out = [];
-  if (q && arr(q.mismatches).length) arr(q.mismatches).slice(0, 1).forEach(m => out.push([false, `說法與動作不符（客戶說 ${m.said}）`]));
+  if (q && arr(q.mismatches).length) arr(q.mismatches).slice(0, 1).forEach(m => out.push([false, T('mm.rule', { s: m.said })]));
   const c = arr(g && g.checks);
   c.filter(x => !x.pass).forEach(x => out.push([false, chkLabel(x)]));
-  if (!out.length) c.filter(x => x.pass).forEach(x => out.push([true, x.label_zh || x.id]));
-  if (!out.length) arr(g && g.reasons).filter(r => !/^policy allows/.test(r)).forEach(r => out.push([g.decision === 'allow', r]));
+  if (!out.length) c.filter(x => x.pass).forEach(x => out.push([true, chkLabel(x)]));
+  if (!out.length) arr(g && g.reasons).filter(r => !/^policy allows/.test(r)).forEach(r => out.push([g.decision === 'allow', pickLang(r)]));
   return out.slice(0, 2);
 }
 function paramsText(input) {
@@ -658,7 +664,7 @@ function paramsText(input) {
   if (p.amount != null) bits.push(ntd(p.amount));
   const who = p.payee || (p.to_bank_code ? `${p.to_bank_code} ${mask(p.to_account)}` : '') || p.card_no || p.deposit_id || p.source;
   if (who) bits.push(String(who));
-  if (p.changes && typeof p.changes === 'object') bits.push(Object.keys(p.changes).map(k => FIELD[k] || k).join('、'));
+  if (p.changes && typeof p.changes === 'object') bits.push(Object.keys(p.changes).map(k => LANG === 'en' ? k.replace(/^block_/, 'no ').replace(/_/g, ' ') : (FIELD[k] || k)).join(LANG === 'en' ? ', ' : '、'));
   return bits.join(' · ');
 }
 function stepsFor(lines) {
@@ -669,34 +675,34 @@ function stepsFor(lines) {
     if (l.role === 'customer' || !cur) { cur = { steps: [], ts: l.ts }; turns.push(cur); }
     const viaMcp = l.channel === 'mcp';
     const S = (k, actor, verb, html, extra) => cur.steps.push({ key: l.id + ':' + k, actor: actor === 'ai' && viaMcp ? 'mcp' : actor, verb, html, ts: l.ts, ...extra });
-    if (l.role === 'customer') S('h', 'cust', '聽到', `「${esc(short(l.text, 120))}」${l.audio_id != null ? clipBtn(l.audio_id) : ''}`, { cls: 'heard' });
-    else if (l.role === 'agent') S('r', 'ai', '回覆', esc(short(l.text)), { cls: 'reply' });
-    else if (l.role === 'clerk') S('c', 'staff', '行員回覆', esc(short(l.text)), { cls: 'reply' });
-    else if (l.role === 'system') { if (/change request|accepted|rejected|核准|退回/i.test(String(l.text))) return; S('s', 'staff', '系統', esc(short(l.text, 60)), { cls: 'sys' }); }
+    if (l.role === 'customer') S('h', 'cust', T('st.heard'), `「${esc(short(l.text, 120))}」${l.audio_id != null ? clipBtn(l.audio_id) : ''}`, { cls: 'heard' });
+    else if (l.role === 'agent') S('r', 'ai', T('st.reply'), esc(short(l.text)), { cls: 'reply' });
+    else if (l.role === 'clerk') S('c', 'staff', T('st.clerk'), esc(short(l.text)), { cls: 'reply' });
+    else if (l.role === 'system') { if (/change request|accepted|rejected|核准|退回/i.test(String(l.text))) return; S('s', 'staff', T('st.sys'), esc(short(l.text, 60)), { cls: 'sys' }); }
     else if (l.role === 'tool') {
       const m = l.meta || {}; const name = (String(l.text).match(/^([a-z_]+)/) || [])[1] || 'tool';
       if (name === 'log_transcript') return;
       const g = m.gateway || {}, out = m.output || {}, input = m.input || {};
-      const dec = DEC_WORD[g.decision] || ['', g.decision || ''];
-      if (READS.test(name) && g.decision !== 'block') { S('q', 'ai', '查詢', `${esc(actLabel(name))}${name === 'suggest_action' && input.name ? '：' + esc(actLabel(input.name)) : ''} <span class="gwmini ${dec[0]}">閘道 ${esc(dec[1])}</span>`, { cls: 'read' }); return; }
-      S('p', 'ai', '準備', `${esc(actLabel(name))}${paramsText(input) ? ' · ' + esc(paramsText(input)) : ''}`, { cls: 'prep' });
+      const dec = decWord(g.decision);
+      if (READS.test(name) && g.decision !== 'block') { S('q', 'ai', T('st.looked'), `${esc(actLabel(name))}${name === 'suggest_action' && input.name ? '：' + esc(actLabel(input.name)) : ''} <span class="gwmini ${dec[0]}">${esc(T('gw.mini', { d: dec[1] }))}</span>`, { cls: 'read' }); return; }
+      S('p', 'ai', T('st.prep'), `${esc(actLabel(name))}${paramsText(input) ? ' · ' + esc(paramsText(input)) : ''}`, { cls: 'prep' });
       const crq = out.change_request_id != null ? crById.get(String(out.change_request_id)) : null;
       const rules = ruleLine(g, crq);
       const blocked = g.decision === 'block' || out.error === 'BLOCKED_BY_POLICY';
-      S('g', 'gw', '風控閘道', `<b class="dword ${blocked ? 'bad' : dec[0]}">${esc(blocked ? '阻擋' : dec[1])}</b>${rules.map(([pass, t]) => `<span class="rule ${pass ? 'ok' : 'bad'}">${pass ? '✓' : '✗'} ${esc(t)}</span>`).join('')}${blocked ? '<span class="override">AI 無法推翻此規則 · The AI cannot override this rule.</span>' : ''}`, { cls: 'gate' + (blocked ? ' blocked' : '') });
+      S('g', 'gw', T('st.gw'), `<b class="dword ${blocked ? 'bad' : dec[0]}">${esc(blocked ? T('dec.block') : dec[1])}</b>${rules.map(([pass, t]) => `<span class="rule ${pass ? 'ok' : 'bad'}">${pass ? '✓' : '✗'} ${esc(t)}</span>`).join('')}${blocked ? `<span class="override">${esc(T('override'))}</span>` : ''}`, { cls: 'gate' + (blocked ? ' blocked' : '') });
       if (blocked) return;
       if (out.status === 'PENDING_STAFF_REVIEW') {
         const st = crq ? crq.status : 'pending';
-        if (st === 'pending') S('w', 'staff', '等待行員核准', crq && arr(crq.mismatches).length ? '<span class="rule bad">說法與動作不符，需修正後核准</span>' : '', { cls: 'wait' });
-        else if (st === 'rejected') S('w', 'staff', '行員已退回', '', { cls: 'stop' });
-        else S('w', 'staff', '行員已核准', crq && crq.outcome === 'accepted_with_edits' ? '（含修正）' : '', { cls: 'done' });
+        if (st === 'pending') S('w', 'staff', T('st.waitstaff'), crq && arr(crq.mismatches).length ? `<span class="rule bad">${esc(T('st.mmfix'))}</span>` : '', { cls: 'wait' });
+        else if (st === 'rejected') S('w', 'staff', T('st.staffno'), '', { cls: 'stop' });
+        else S('w', 'staff', T('st.staffok'), crq && crq.outcome === 'accepted_with_edits' ? esc(T('st.edited')) : '', { cls: 'done' });
       } else if (out.approval_id != null || /CUSTOMER_APPROVAL|PENDING_APPROVAL/i.test(String(out.status || ''))) {
         const a = apprById.get(String(out.approval_id)); const st = a ? String(a.status) : 'pending';
-        if (st === 'pending') S('w', 'cust', '等待客戶放行', '', { cls: 'wait' });
-        else if (st === 'approved') S('d', 'cust', '完成', '客戶已放行並完成', { cls: 'done' });
-        else S('w', 'cust', '未完成', esc(a && (a.status_zh || a.status)), { cls: 'stop' });
-      } else if (out.error) S('d', 'ai', '未完成', esc(short(out.message || out.error)), { cls: 'stop' });
-      else S('d', 'ai', '完成', esc(short(out.staff_review || out.message || out.status || '')), { cls: 'done' });
+        if (st === 'pending') S('w', 'cust', T('st.waitcust'), '', { cls: 'wait' });
+        else if (st === 'approved') S('d', 'cust', T('st.done'), esc(T('st.custdone')), { cls: 'done' });
+        else S('w', 'cust', T('st.notdone'), esc(a && (LANG === 'en' ? a.status : (a.status_zh || a.status))), { cls: 'stop' });
+      } else if (out.error) S('d', 'ai', T('st.notdone'), esc(short(pickLang(out.message || out.error))), { cls: 'stop' });
+      else S('d', 'ai', T('st.done'), esc(short(pickLang(out.staff_review || out.message || out.status || ''))), { cls: 'done' });
     }
   });
   return turns;
@@ -704,7 +710,7 @@ function stepsFor(lines) {
 function stepHtml(st, isNew) {
   return `<li class="step ${st.cls || ''}${isNew ? ' new' : ''}" data-actor="${st.actor}"><span class="dot" aria-hidden="true"></span>
     <div class="s-body"><div class="s-line"><b class="verb">${esc(st.verb)}</b><span class="s-txt">${st.html}</span></div></div>
-    <span class="actor ${st.actor}">${ACTOR[st.actor]}</span><span class="t">${esc(tm(st.ts))}</span></li>`;
+    <span class="actor ${st.actor}">${esc(actorName(st.actor))}</span><span class="t">${esc(tm(st.ts))}</span></li>`;
 }
 let tlSig = '';
 async function refreshTimeline() {
@@ -713,17 +719,17 @@ async function refreshTimeline() {
     const sj = await sr.json(); tlSessions = (Array.isArray(sj) ? sj : arr(sj && sj.sessions)).filter(s => Number(s.lines) !== 0);
     tlSessions.sort((a, b) => Number((b.last || {}).id || 0) - Number((a.last || {}).id || 0));
     if (!tlSid || !tlSessions.some(s => s.sid === tlSid) || tlAuto) tlSid = tlSessions[0] ? tlSessions[0].sid : null;
-    if (!tlSid) { $('steps').innerHTML = '<li class="calm"><p>等待客戶開始對話…</p><p class="mut sm">Waiting for a customer. Scan the QR to chat on your phone.</p></li>'; $('older').innerHTML = ''; $('aw-who').textContent = ''; return; }
+    if (!tlSid) { $('steps').innerHTML = `<li class="calm"><p>${esc(T('aw.wait'))}</p><p class="mut sm">${esc(T('aw.wait2'))}</p></li>`; $('older').innerHTML = ''; $('aw-who').textContent = ''; return; }
     const ir = await fetch(`/api/interactions?sid=${encodeURIComponent(tlSid)}`, { cache:'no-store' }); if (!ir.ok) return;
     const lj = await ir.json(); const lines = Array.isArray(lj) ? lj : arr(lj && (lj.interactions || lj.lines));
     const turns = stepsFor(lines);
     const sig = JSON.stringify([tlSid, turns.map(t => t.steps.map(s => s.key + s.verb + s.html.length)), tlSessions.map(s => s.sid + (s.last || {}).id)]);
     if (sig === tlSig) return; tlSig = sig;
     const me = tlSessions.find(s => s.sid === tlSid) || {};
-    $('aw-who').textContent = `${me.customer_name || me.customer_id || '未驗證客戶 unverified'}${me.mode === 'clerk' ? ' · 行員主導' : ''}`;
+    $('aw-who').textContent = `${me.customer_name || me.customer_id || T('aw.unverified')}${me.mode === 'clerk' ? T('aw.clerk') : ''}`;
     const keep = 3, older = turns.slice(0, Math.max(0, turns.length - keep)), recent = turns.slice(-keep);
     let latestActor = null;
-    const html = older.map(t => { const h = t.steps.find(s => s.cls === 'heard'); return `<li class="turn-collapsed"><span class="t">${esc(tm(t.ts))}</span>${h ? h.html.replace(/<button[\s\S]*?<\/button>/g, '') : esc(t.steps[0] ? t.steps[0].verb : '')}<span class="mut sm">· ${t.steps.length} 步</span></li>`; }).join('')
+    const html = older.map(t => { const h = t.steps.find(s => s.cls === 'heard'); return `<li class="turn-collapsed"><span class="t">${esc(tm(t.ts))}</span>${h ? h.html.replace(/<button[\s\S]*?<\/button>/g, '') : esc(t.steps[0] ? t.steps[0].verb : '')}<span class="mut sm">· ${esc(T('st.steps', { n: t.steps.length }))}</span></li>`; }).join('')
       + recent.map((t, i) => `<li class="turn${i === recent.length - 1 ? ' latest' : ''}"><ol>${t.steps.map(st => { const isNew = !tlFirst && !tlSeen.has(st.key); if (isNew) latestActor = st.actor; return stepHtml(st, isNew); }).join('')}</ol></li>`).join('');
     turns.forEach(t => t.steps.forEach(st => tlSeen.add(st.key)));
     const wrap = $('tlwrap'); const atEnd = wrap.scrollTop + wrap.clientHeight >= wrap.scrollHeight - 40;
@@ -733,7 +739,7 @@ async function refreshTimeline() {
     if (latestActor) lightActor(latestActor);
     tlFirst = false;
     const others = tlSessions.filter(s => s.sid !== tlSid).slice(0, 4);
-    $('older').innerHTML = others.length ? `<span class="mut sm">其他對話 Other conversations</span>${others.map(s => `<button type="button" class="oconv" data-sid="${esc(s.sid)}"><b>${esc(s.customer_name || s.customer_id || '未驗證')}</b><span>${esc(short((s.last || {}).text, 40))}</span></button>`).join('')}` : '';
+    $('older').innerHTML = others.length ? `<span class="mut sm">${esc(T('aw.others'))}</span>${others.map(s => `<button type="button" class="oconv" data-sid="${esc(s.sid)}"><b>${esc(s.customer_name || s.customer_id || T('v.no'))}</b><span>${esc(short((s.last || {}).text, 40))}</span></button>`).join('')}` : '';
     $('older').querySelectorAll('.oconv').forEach(b => b.onclick = () => { tlSid = b.dataset.sid; tlAuto = false; tlSig = ''; tlFirst = true; refreshTimeline(); });
   } catch (e) {}
 }
@@ -742,3 +748,6 @@ function lightActor(a) {
   document.querySelectorAll('#perms li').forEach(li => li.classList.toggle('on', li.dataset.actor === a));
 }
 refreshTimeline(); setInterval(refreshTimeline, 2500);
+
+// re-label the work view when the language changes
+window.addEventListener('langchange', () => { tlSig = ''; crSig = ''; renderNeeds(); refreshTimeline(); });

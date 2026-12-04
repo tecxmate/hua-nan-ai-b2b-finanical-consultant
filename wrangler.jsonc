@@ -19,8 +19,8 @@
 			{ "name": "LIMITER", "class_name": "LimiterDO" }
 		]
 	},
-	// Workers AI, for POST /api/tts (server text-to-speech, @cf/myshell-ai/melotts). Always runs on Cloudflare,
-	// also under `wrangler dev`, so local TTS calls use the account's Workers AI allocation.
+	// Workers AI, for POST /api/tts. Always runs on Cloudflare (local dev needs "remote": true), so even local TTS
+	// calls use the account's Workers AI allocation. Models: TTS_MODEL_EN / TTS_MODEL_ZH vars (see src/tts.ts).
 	"ai": { "binding": "AI" },
 	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["BankDO", "LimiterDO"] }],
 	"vars": {
@@ -31,7 +31,12 @@
 		"TENANT_TURN_LIMIT": "40",
 		"IP_DAILY_LIMIT": "200",
 		"GLOBAL_DAILY_LIMIT": "2000",
-		"TOOL_IP_DAILY_LIMIT": "600"
+		"TOOL_IP_DAILY_LIMIT": "600",
+		"TTS_MODEL_EN": "@cf/deepgram/aura-2-en",
+		// No Chinese TTS on Workers AI since melotts was deprecated (2026-11-20): empty = zh answers 503, UI stays silent.
+		"TTS_MODEL_ZH": "",
+		"TTS_IP_DAILY_LIMIT": "100",
+		"TTS_DAILY_LIMIT": "1000"
 		// Optional LLM cross-check of change requests (advisory only), e.g. "claude-haiku-5-5". Unset = off.
 		// "CHECKER_MODEL": ""
 	},

@@ -14,56 +14,57 @@
 </script>
 </head>
 <body class="g page-console view-work">
-<header class="gtop">
-  <div>
-    <div class="left">
-      <a class="brand" href="https://tecxmate.com" target="_blank" rel="noopener" aria-label="tecxmate"><img class="wm" src="brand/tecxmate-wordmark-purple.svg" alt="tecxmate" width="119" height="18"></a>
-      <span class="ctx">行員後台</span>
-    </div>
-    <nav aria-label="主選單 Main" class="view">
-      <button type="button" data-v="work" aria-current="page">工作</button>
-      <button type="button" data-v="system">系統</button>
-      <span class="popwrap"><button type="button" id="qrbtn" aria-haspopup="dialog" aria-expanded="false"><span class="qrmini" id="qrmini" aria-hidden="true"></span>手機加入</button>
+<header class="tmbar"><div class="tm-in">
+  <a class="brand" href="https://tecxmate.com" target="_blank" rel="noopener" aria-label="tecxmate"><img class="wm" src="brand/tecxmate-wordmark-purple.svg" alt="tecxmate" width="118" height="19"></a>
+  <nav class="tm-nav view" id="tmnav" data-i18n-attr="aria-label:menu">
+    <button type="button" data-v="work" aria-current="page" data-i18n="nav.work">工作</button>
+    <button type="button" data-v="system" data-i18n="nav.system">系統</button>
+    <span class="popwrap"><button type="button" id="qrbtn" aria-haspopup="dialog" aria-expanded="false"><span class="qrmini" id="qrmini" aria-hidden="true"></span><span data-i18n="nav.join">手機加入</span></button>
         <div class="pop qrpop" id="qrpop" hidden role="dialog" aria-label="手機掃描加入 Scan to join">
-          <span class="eyebrow">手機掃描加入 Scan to join</span>
+          <span class="eyebrow" data-i18n="qr.h">手機掃描加入</span>
           <div class="qrbox" id="qrbig"></div>
-          <div class="urlrow"><a class="url" id="qrurl" href="#" target="_blank" rel="noopener">—</a><button type="button" class="btn2 sm" id="qrcopy" aria-label="複製加入連結 Copy join link"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg><span>複製</span></button></div>
+          <div class="urlrow"><a class="url" id="qrurl" href="#" target="_blank" rel="noopener">—</a><button type="button" class="btn2 sm" id="qrcopy" aria-label="複製加入連結 Copy join link"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg><span data-i18n="copy">複製</span></button></div>
         </div></span>
       <span class="popwrap"><button type="button" id="mcpbtn" aria-haspopup="dialog" aria-expanded="false">MCP</button>
         <div class="pop mcppop" id="mcppop" hidden role="dialog" aria-label="MCP">
-          <span class="eyebrow">MCP · 連接你的語音代理</span>
-          <div class="urlrow"><code class="url" id="mcpurl2">—</code><button type="button" class="btn2 sm" id="mcpcopy2" aria-label="複製 MCP 網址 Copy MCP URL"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg><span>複製</span></button></div>
-          <p class="sm mut">Point any MCP-capable voice agent here; it acts on this same bank, through the same Trust Gateway.</p>
+          <span class="eyebrow" data-i18n="mcp.h">MCP</span>
+          <div class="urlrow"><code class="url" id="mcpurl2">—</code><button type="button" class="btn2 sm" id="mcpcopy2" aria-label="複製 MCP 網址 Copy MCP URL"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg><span data-i18n="copy">複製</span></button></div>
+          <p class="sm mut" data-i18n="mcp.s"></p>
         </div></span>
-      <a href="/" target="_blank" rel="noopener">客戶 App</a>
-    </nav>
+      <a href="/" target="_blank" rel="noopener" data-i18n="nav.customer">客戶 App</a>
+  </nav>
+  <div class="tm-right">
+    <div class="langwrap"><button type="button" class="tm-lang" aria-haspopup="menu" aria-expanded="false" data-i18n-attr="aria-label:lang.menu"><svg class="i" aria-hidden="true"><use href="#i-globe"/></svg><span class="code">中</span><span class="name">繁體中文</span></button>
+      <div class="tm-menu" role="menu" hidden><button type="button" role="menuitemradio" data-lang="zh" lang="zh-Hant">繁體中文</button><button type="button" role="menuitemradio" data-lang="en" lang="en">English</button></div></div>
+    <button type="button" class="tm-icon" id="theme" data-i18n-attr="aria-label:theme,title:theme"><svg class="i only-light" aria-hidden="true"><use href="#i-moon"/></svg><svg class="i only-dark" aria-hidden="true"><use href="#i-sun"/></svg></button>
+    <button type="button" class="tm-icon tm-burger" aria-expanded="false" aria-controls="tmnav" data-i18n-attr="aria-label:menu"><svg class="i" aria-hidden="true"><use href="#i-menu"/></svg></button>
   </div>
-</header>
+</div></header>
 
 <main class="work" id="work">
   <section class="card atwork" aria-labelledby="aw-h">
-    <div class="ch"><div><h2 id="aw-h">AI 行員 正在做什麼 <span class="en">· Agent at work</span></h2></div><span class="sp"></span><span class="mut sm" id="aw-who"></span></div>
-    <ul class="perms" id="perms" aria-label="權限 Permissions">
-      <li data-actor="ai"><span class="actor ai">AI 經辦</span><span class="can">查詢・準備 <b class="yes">✓</b></span><span class="cannot">放行・核准 <b class="no">✗</b></span></li>
-      <li data-actor="gw"><span class="actor gw">風控閘道</span><span class="can">允許・加強驗證・覆核・阻擋</span></li>
-      <li data-actor="cust"><span class="actor cust">客戶本人</span><span class="can">放行 自己的交易</span></li>
-      <li data-actor="staff"><span class="actor staff">行員</span><span class="can">核准・修正・退回</span></li>
-      <li data-actor="mcp"><span class="actor mcp">外部語音代理 MCP</span><span class="can">查詢・準備 <b class="yes">✓</b></span><span class="cannot">放行・核准・讀取確認碼 <b class="no">✗</b></span></li>
+    <div class="ch"><div><h2 id="aw-h" data-i18n="aw.h">AI 行員 正在做什麼</h2></div><span class="sp"></span><span class="mut sm" id="aw-who"></span></div>
+    <ul class="perms" id="perms" data-i18n-attr="aria-label:perm">
+      <li data-actor="ai"><span class="actor ai" data-i18n="actor.ai">AI 經辦</span><span class="can"><span data-i18n="p.ai.can">查詢・準備</span> <b class="yes">✓</b></span><span class="cannot"><span data-i18n="p.ai.cannot">放行・核准</span> <b class="no">✗</b></span></li>
+      <li data-actor="gw"><span class="actor gw" data-i18n="actor.gw">風控閘道</span><span class="can" data-i18n="p.gw">允許・加強驗證・覆核・阻擋</span></li>
+      <li data-actor="cust"><span class="actor cust" data-i18n="actor.cust">客戶本人</span><span class="can" data-i18n="p.cust">放行 自己的交易</span></li>
+      <li data-actor="staff"><span class="actor staff" data-i18n="actor.staff">行員</span><span class="can" data-i18n="p.staff">核准・修正・退回</span></li>
+      <li data-actor="mcp"><span class="actor mcp" data-i18n="p.mcp.actor">外部語音代理 MCP</span><span class="can"><span data-i18n="p.ai.can">查詢・準備</span> <b class="yes">✓</b></span><span class="cannot"><span data-i18n="p.mcp.cannot">放行・核准・讀取確認碼</span> <b class="no">✗</b></span></li>
     </ul>
     <div class="tlwrap" id="tlwrap"><ol class="steps" id="steps" aria-live="polite"></ol></div>
     <div class="older" id="older"></div>
   </section>
   <section class="card needs" aria-labelledby="nd-h">
-    <div class="ch"><div><h2 id="nd-h">需要你 <span class="en">· Needs you</span> <span class="n" id="n-needs"></span></h2></div></div>
+    <div class="ch"><div><h2 id="nd-h"><span data-i18n="nd.h">需要你</span> <span class="n" id="n-needs"></span></h2></div></div>
     <div class="needlist" id="needs"></div>
   </section>
 </main>
 
 <main class="admin" id="system" hidden>
-  <div class="card sysset"><div class="ch"><div><h2>設定</h2></div></div>
+  <div class="card sysset"><div class="ch"><div><h2 data-i18n="sys.set">設定</h2></div></div>
     <div class="grp-in">
-      <label class="row" for="themesel"><span class="txt"><span class="t">外觀</span></span><span class="end"><select id="themesel" class="gsel"><option value="">跟隨系統</option><option value="light">淺色</option><option value="dark">深色</option></select></span></label>
-      <button type="button" class="act warn" id="reset">重設示範銀行</button>
+      <label class="row" for="themesel"><span class="txt"><span class="t" data-i18n="sys.theme">外觀</span></span><span class="end"><select id="themesel" class="gsel"><option value="">跟隨系統</option><option value="light">淺色</option><option value="dark">深色</option></select></span></label>
+      <button type="button" class="act warn" id="reset" data-i18n="sys.reset">重設示範銀行</button>
     </div>
   </div>
   <div class="card corr" id="corr">
