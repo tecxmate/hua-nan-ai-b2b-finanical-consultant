@@ -297,6 +297,7 @@ function applyI18n(root) {
   document.querySelectorAll('.tm-lang .name').forEach(el => { el.textContent = T('lang.name'); });
   document.querySelectorAll('.tm-lang .code').forEach(el => { el.textContent = T('lang.code'); });
   document.querySelectorAll('.tm-menu [data-lang]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.lang === LANG)));
+  document.querySelectorAll('.langseg [data-lang]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lang === LANG)));
 }
 function setLang(l) {
   if (l !== 'en' && l !== 'zh') return;
@@ -347,3 +348,7 @@ applyI18n();
     sp.addEventListener('keydown', e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); set(current() + (e.key === 'ArrowLeft' ? -STEP : STEP)); } });
   });
 })();
+
+// one-tap language segment [中 | EN]
+document.querySelectorAll('.langseg [data-lang]').forEach(b => { b.onclick = () => setLang(b.dataset.lang); });
+try { applyI18n(); } catch (e) {}

@@ -61,7 +61,7 @@
   const paren = s => (en() ? ` (${s})` : `（${s}）`);
   const pct = v => (num(v) == null ? '—' : (num(v) * 100).toFixed(1) + '%');
   const src = keys => arr(keys).map(k => (SRC[en() ? 'en' : 'zh'][k] || k)).filter((x, i, a) => a.indexOf(x) === i).join(' · ');
-  const head = (title, sub, demo) => `<div class="row hd"><span class="txt"><span class="t b">${esc(title)}</span>${sub ? `<span class="s">${esc(sub)}</span>` : ''}</span>${demo ? `<span class="end tc-demo">${esc(t('c.demo'))}</span>` : ''}</div>`;
+  const head = (title, sub, demo) => `<div class="row hd"><span class="txt"><span class="t b">${esc(title)}</span>${sub ? `<span class="s">${esc(sub)}</span>` : ''}</span></div>`;
   const foot = (keys, extra) => `<p class="cfoot tc-src">${keys && arr(keys).length ? esc(t('c.src')) + colon() + esc(src(keys)) : ''}${extra ? (keys && arr(keys).length ? ' · ' : '') + esc(extra) : ''}</p>`;
   const kv = (k, v, cls) => `<tr><th scope="row">${esc(k)}</th><td class="${cls || ''}">${v}</td></tr>`;
   const ST = { done:'✓', todo:'·', in_progress:'…', waiting_customer:'…', waiting_staff:'…', blocked:'✗' };
@@ -173,7 +173,7 @@
     const table = `<table class="tc-kv">${kv(t('c.grade'), `<b class="tc-grade">${esc(d.grade)}</b> <span class="mut">${esc(d.score)} / 100</span>`, '')}
       ${kv(t('c.limit'), esc(ntd(d.suggested_limit)) + (d.requested ? ` <small class="mut">${esc(t('c.req'))} ${esc(ntd(d.requested))}</small>` : ''), 'num')}
       ${kv(t('c.band'), esc(L(d, 'rate_band') || '—'), 'num')}</table>`;
-    return head(t('c.credbank'), d.company || '', true) + `<div class="tc-body">${table}<p class="mut sm">${esc(L(d, 'limit_basis') || '')}</p>
+    return head(t('c.credbank'), d.company || '', false) + `<div class="tc-body">${table}<p class="mut sm">${esc(L(d, 'limit_basis') || '')}</p>
       <h4 class="tc-h4">${esc(t('c.factors'))}</h4><ul class="tc-chks">${factors}</ul>
       <h4 class="tc-h4">${esc(t('c.alerts'))}</h4><ul class="tc-chks">${alerts}</ul>
       <h4 class="tc-h4">${esc(t('c.products'))}</h4><ul class="tc-chks">${prods}</ul><p class="tc-jcic">${esc(t('c.jcicline'))}</p></div>` + foot(null, t('c.officer'));
@@ -211,7 +211,12 @@
   /** HTML for a card (no wrapper), or '' for an unknown template. */
   function html(card) {
     const f = card && R[card.template];
-    try { return f ? f(card.data || {}) : ''; } catch (e) { console.warn('card', card && card.template, e); return ''; }
+    try {
+      if (!f) return '';
+      const d = card.data || {};
+      const day = typeof TZ_DAY !== 'undefined' && TZ_DAY ? TZ_DAY : '';
+      return f(d) + (d.demo ? `<p class="tc-sim">${esc(en() ? `Simulated · as of ${day}` : `模擬資料 · 截至 ${day}`)}</p>` : '');
+    } catch (e) { console.warn('card', card && card.template, e); return ''; }
   }
   /** A wrapped card element. */
   function el(card) {

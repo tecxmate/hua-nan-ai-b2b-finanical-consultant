@@ -16,7 +16,7 @@
       what: { sme_credit_review: '核准週轉金', corporate_kyc_review: '核准法人開戶' },
       after: { sme_credit_review: '進入信保送保（7 個營業日內）→ 對保 → 撥款', corporate_kyc_review: '開立法人帳戶，客戶可放行外匯匯款' },
       ok: '已核准', rej: '已退回', fail: '未完成', signed: '已簽核（{r}），待 {n}', as: '簽核身分', why: '分級原因', memo: 'AI 5P 徵信摘要', visitor: '訪客（未登入）',
-      tiers: '分層核決（示範）', reqM: '申請', limM: '建議額度', srcScore: '依健檢與平台資料計算（程式，非 AI）', srcLadder: '授權層級為示範門檻' },
+      tiers: '分層核決（示範）', credit: '授信檢視', reqM: '申請', limM: '建議額度', srcScore: '依健檢與平台資料計算（程式，非 AI）', srcLadder: '授權層級為示範門檻' },
     en: { h: 'Customers', need: 'Needs your approval', prog: 'In progress', inv: 'Invite to check-up', nofin: 'No financing needed', fin: 'Financing suggested', live: 'Live', guest: 'Guest', nodata: 'No data yet',
       notsigned: 'Not signed in yet', steps: 'Step {a}/{b}', ai: 'What the AI did', score: 'Scorecard', ladder: 'Amount and approval tier', req: 'Requested', lim: 'Suggested limit',
       approve: 'Approve', edit: 'Edit', reject: 'Reject', decide: 'Your decision', will: 'If approved: {w}', signoff: 'Sign-off', demo: 'Demo',
@@ -25,7 +25,7 @@
       what: { sme_credit_review: 'Approve working capital', corporate_kyc_review: 'Approve the corporate account opening' },
       after: { sme_credit_review: 'SMEG filing (within 7 business days) → loan signing → disbursement', corporate_kyc_review: 'The corporate account opens; the customer can release the FX payment' },
       ok: 'Approved', rej: 'Rejected', fail: 'Not done', signed: 'Signed ({r}); waiting for {n}', as: 'Sign as', why: 'Why this tier', memo: 'AI 5P credit memo', visitor: 'Visitor (not signed in)',
-      tiers: 'Approval tiers (demo)', reqM: 'Requested', limM: 'Suggested limit', srcScore: 'From the check-up and platform data (computed by code, not the AI)', srcLadder: 'Approval tiers are demo thresholds' },
+      tiers: 'Approval tiers (demo)', credit: 'Credit view', reqM: 'Requested', limM: 'Suggested limit', srcScore: 'From the check-up and platform data (computed by code, not the AI)', srcLadder: 'Approval tiers are demo thresholds' },
   };
   const w = (k, v) => { const d = W[LANG === 'en' ? 'en' : 'zh']; let s = k.split('.').reduce((o, x) => (o || {})[x], d) ?? k; if (v) s = String(s).replace(/\{(\w+)\}/g, (m, x) => v[x] ?? ''); return s; };
   const fmt = n => Math.round(Number(n) || 0).toLocaleString('en-US');
@@ -56,7 +56,8 @@
     const b = r.opp && r.opp.bar;
     const pct = b ? Math.round(Number(b.value) * 100) : 0;
     const label = b ? L(b, 'short') : r.guest ? '' : w('nodata');
-    return `<span class="cl-bar ${b ? esc(b.kind) : 'none'}"><span class="track"><i style="width:${pct}%"></i>${b && b.marker != null ? `<em style="left:${Math.round(b.marker * 100)}%"></em>` : ''}</span><span class="v">${esc(label)}</span></span>`;
+    const over = b && b.marker != null && Number(b.value) > Number(b.marker) ? Math.round(100 * Number(b.marker) / Number(b.value)) : null;
+    return `<span class="cl-bar ${b ? esc(b.kind) : 'none'}"><span class="track"><i style="width:${pct}%${over != null ? `;background:linear-gradient(90deg, var(--purple) 0 ${over}%, var(--danger, #c41a2e) ${over}% 100%)` : ''}"></i>${b && b.marker != null ? `<em style="left:${Math.round(b.marker * 100)}%"></em>` : ''}</span><span class="v">${esc(label)}</span></span>`;
   }
   function renderList(rs) {
     list.innerHTML = rs.map(r => `<li><button type="button" class="cl-row s-${r.status}${r.id === sel ? ' on' : ''}" data-id="${esc(r.id)}">
@@ -79,7 +80,7 @@
       const pending = f.pending, max = Number(f.max) || 1, p = pending ? 0 : Math.round(100 * Number(f.points) / max);
       return `<li class="sc-r${pending ? ' pend' : ''}"><span class="sc-l">${esc(LANG === 'en' ? f.label_en : f.label_zh)}</span><span class="sc-t"><i style="width:${pending ? 100 : p}%"></i></span><span class="sc-v">${pending ? esc(w('jcicPending')) : `${esc(f.points)}/${esc(f.max)}`}</span></li>`;
     }).join('');
-        const band = `<div class="sc-band"><div class="sc-bt">${['E', 'D', 'C', 'B', 'A'].map(g => `<span class="${g === cr.grade ? 'on' : ''}">${g}</span>`).join('')}</div><i class="sc-mk" style="left:${Math.min(99, Math.max(1, Number(cr.score) || 0))}%"></i><span class="sc-score">${esc(cr.score)} / 100</span></div>`;
+        const band = `<div class="sc-band"><div class="sc-bt">${['E', 'D', 'C', 'B', 'A'].map(g => `<span class="${g === cr.grade ? 'on' : ''}">${g}</span>`).join('')}</div><i class="sc-mk" style="left:${Math.min(99, Math.max(1, Number(cr.score) || 0))}%"><b>${esc(cr.score)}</b></i></div>`;
     return `<figure class="cd-fig"><figcaption>${esc(w('score'))}</figcaption>${band}<ul class="sc">${rowsH}</ul><p class="cd-src">${esc(w('srcScore'))}</p></figure>`;
   }
   const roleName = r => (LANG === 'en' ? r.en : r.zh);
@@ -140,11 +141,12 @@
     if (!r) { body.innerHTML = `<p class="cd-empty">${esc(w('pick'))}</p>`; tl.hidden = true; return; }
     const k = r.kase, cr = k && k.credit && !k.credit.error ? k.credit : null;
     const loan = cr && cr.requested ? w('loanAsk', { a: fmt(cr.requested) }) : '';
-    const ask = r.guest ? w('notsigned') : loan || L(r.opp, 'signal') || '';
+    const ask = r.guest ? w('notsigned') : loan || String(L(r.opp, 'signal') || '').split(/；|; /)[0];
     const [a, b] = String((k && k.progress) || '').split('/').map(Number);
     const stepBar = k && b ? `<div class="cd-steps"><span>${esc(w('steps', { a, b }))}</span><span class="sme-bar"><span class="sme-fill" style="width:${Math.round(100 * a / b)}%"></span></span></div>` : '';
     const rec = recommendation(cr) || (r.opp ? `<p class="cd-rec ${r.status === 'fin' ? 'warn' : r.status === 'inv' ? '' : 'ok'}">${esc(L(r.opp, 'answer'))}${L(r.opp, 'product') ? ' · ' + esc(L(r.opp, 'product')) : ''}</p>` : '');
-    const charts = cr ? `<div class="cd-charts">${scorecard(cr)}${ladder(cr, r.crs.find(q => q.action === 'sme_credit_review'))}</div>` : '';
+    const day = typeof TZ_DAY !== 'undefined' ? TZ_DAY : '';
+    const charts = cr ? `<section class="cd-sec"><h4 class="cd-eye">${esc(w('credit'))}</h4><div class="cd-charts">${scorecard(cr)}${ladder(cr, r.crs.find(q => q.action === 'sme_credit_review'))}</div><p class="cd-sim">${esc(LANG === 'en' ? `Simulated · as of ${day}` : `模擬資料 · 截至 ${day}`)}</p></section>` : '';
     const html = `<header class="cd-h"><h2>${esc(r.guest ? w('visitor') : r.full || r.name)}</h2><p class="cd-ask">${esc(ask)}</p>${rec}${stepBar}</header>${charts}${decision(r)}`;
     const sig = JSON.stringify([html.length, html.slice(0, 400), LANG]);
     if (body.dataset.sig !== sig) {

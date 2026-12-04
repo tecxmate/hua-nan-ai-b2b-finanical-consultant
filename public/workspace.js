@@ -7,7 +7,7 @@
     'ws.s1':'登入', 'ws.s2':'資料授權', 'ws.s3':'經營儀表板', 'ws.s4':'服務計畫',
     'ws.try':'用示範身分試用', 'ws.trysub':'全部是虛構資料；點一下即可登入（示範）。', 'ws.use':'使用此身分',
     'ws.or':'或自行輸入', 'ws.phone':'手機號碼', 'ws.bday':'生日', 'ws.send':'傳送驗證碼', 'ws.otp':'簡訊驗證碼', 'ws.confirm':'確認',
-    'ws.signed':'已登入', 'ws.c.donesub':'免費企業財務健檢（現金流預測）及本行授信評估 · 90 天，可撤回', 'ws.switch':'登出', 'ws.hint':'示範銀行：請使用示範身分的手機與生日',
+    'ws.signed':'已登入', 'ws.c.given':'已授權資料（90 天）', 'ws.next':'下一步：', 'ws.c.donesub':'免費企業財務健檢（現金流預測）及本行授信評估 · 90 天，可撤回', 'ws.switch':'登出', 'ws.hint':'示範銀行：請使用示範身分的手機與生日',
     'ws.shortcut':'示範：已模擬完成身分驗證與資料授權',
     'ws.c.lead':'以下資料將用於：', 'ws.c.items':'讀取的資料', 'ws.c.dur':'期間', 'ws.c.agree':'我同意上述資料用於經營健檢及本行授信評估，並了解可隨時撤回。',
     'ws.c.btn':'同意並開始健檢', 'ws.c.done':'已授權', 'ws.c.notread':'不讀取', 'ws.c.na':'此身分為個人戶，無需企業資料授權。',
@@ -38,7 +38,7 @@
     'ws.s1':'Sign in', 'ws.s2':'Data consent', 'ws.s3':'Business dashboard', 'ws.s4':'Service plan',
     'ws.try':'Try as a demo persona', 'ws.trysub':'All fictional; one tap signs you in (demo).', 'ws.use':'Use this persona',
     'ws.or':'Or enter it yourself', 'ws.phone':'Mobile', 'ws.bday':'Birthday', 'ws.send':'Send code', 'ws.otp':'SMS code', 'ws.confirm':'Confirm',
-    'ws.signed':'Signed in', 'ws.c.donesub':"Free business check-up and the bank's credit assessment · 90 days, revocable", 'ws.switch':'Sign out', 'ws.hint':"Demo bank: use a persona's phone and birthday",
+    'ws.signed':'Signed in', 'ws.c.given':'Consent given (90 days)', 'ws.next':'Next: ', 'ws.c.donesub':"Free business check-up and the bank's credit assessment · 90 days, revocable", 'ws.switch':'Sign out', 'ws.hint':"Demo bank: use a persona's phone and birthday",
     'ws.shortcut':'Demo: sign-in and data consent were simulated in one step',
     'ws.c.lead':'This data is used for:', 'ws.c.items':'Data read', 'ws.c.dur':'Duration', 'ws.c.agree':'I agree this data is used for the business check-up and the bank\'s credit assessment, and I can revoke it at any time.',
     'ws.c.btn':'Agree and run the check-up', 'ws.c.done':'Consent given', 'ws.c.notread':'Not read', 'ws.c.na':'A personal customer: no business data consent needed.',
@@ -188,11 +188,20 @@
     return `<p class="ws-wait">${esc(t('ws.p.wait'))}</p>`;
   }
   function render() {
-    const step = !S.verified ? 1 : !S.consented && (kindOf(S.customer) || {}).sme !== false ? 2 : 3;
-    main.innerHTML = `<h1 class="title ws-title">${esc(t('ws.title'))}</h1>` +
-      sec(1, t('ws.s1'), signIn(), step === 1 ? 'on' : 'done') + sec(2, t('ws.s2'), consent(), step === 2 ? 'on' : S.consented ? 'done' : '') +
-      sec(3, t((kindOf(S.customer) || {}).sme || (kindOf(S.customer) || {}).biz || !S.verified ? 'ws.s3' : 'ws.s3p'), dash(), S.consented || Object.keys(S.dash).length ? 'on' : '') + sec(4, t('ws.s4'), plan(), S.plan ? 'on' : '') +
-      '';
+    const kind = kindOf(S.customer) || {};
+    const biz = !S.verified || kind.sme || kind.biz;
+    const step = !S.verified ? 1 : biz && !S.consented && kind.sme !== false ? 2 : 3;
+    // Only what matters now: one status line for what is done, the current step, and one grey "Next: …" line.
+    const status = S.verified ? `<p class="ws-status"><span>✓ ${esc(t('ws.signed'))}</span>${S.consented ? `<span>✓ ${esc(t('ws.c.given'))}</span>` : ''}<button type="button" class="linkbtn ws-switch">${esc(t('ws.switch'))}</button></p>` : '';
+    const names = [t('ws.s1'), t('ws.s2'), t(biz ? 'ws.s3' : 'ws.s3p'), t('ws.s4')];
+    const next = (from) => { const n = (biz ? [2, 3, 4] : [3]).filter(i => i > from).map(i => names[i - 1]); return n.length ? `<p class="ws-next">${esc(t('ws.next'))}${esc(n.join(' → '))}</p>` : ''; };
+    let body;
+    if (step === 1) body = sec(1, names[0], signIn(), 'on') + next(1);
+    else if (step === 2) body = sec(2, names[1], consent(), 'on') + next(2);
+    else if (!biz) body = sec(3, names[2], dash(), 'on');
+    else if (S.plan) body = sec(4, names[3], plan(), 'on') + `<details class="ws-later"><summary>${esc(names[2])}</summary>${dash()}</details>`;
+    else body = sec(3, names[2], dash(), 'on') + `<div class="ws-planbtn">${plan()}</div>` + next(3);
+    main.innerHTML = `<h1 class="title ws-title">${esc(t('ws.title'))}</h1>` + status + body;
     wire();
     Object.values(S.dash).forEach(c => { c.fresh = false; });
     S.fresh = {};
@@ -367,9 +376,9 @@
     if (typeof setSuggest !== 'function') return;
     const p = kindOf(S.customer);
     if (!S.verified || !p) setSuggest(['sug.sme', 'sug.c008', 'sug.1']);
-    else if (p.id === 'C007') setSuggest(['sug.sme', 'sug.acct', 'sug.loan', 'sug.fx']);
-    else if (p.sme && !p.ext && p.id !== 'C008') setSuggest(['sug.sme', 'sug.acct', 'sug.loan', 'sug.fx']);
-    else if (p.id === 'C008') setSuggest(['sug.ext', 'sug.factors', 'sug.loan', 'sug.biz']);
+    else if (p.id === 'C007') setSuggest(['sug.sme', 'sug.acct', 'sug.loan']);
+    else if (p.sme && !p.ext && p.id !== 'C008') setSuggest(['sug.sme', 'sug.acct', 'sug.loan']);
+    else if (p.id === 'C008') setSuggest(['sug.ext', 'sug.factors', 'sug.loan']);
     else if (p.biz) setSuggest(['sug.cash', 'sug.1', 'sug.biz']);
     else setSuggest(['sug.tx', 'sug.mom', 'sug.3']);
   }

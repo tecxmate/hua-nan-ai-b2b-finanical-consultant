@@ -9,7 +9,7 @@ const state = { verified: false };
 // The pills sit right above the composer on every turn; the workspace swaps them for the active persona's next steps.
 let suggestKeys = ['sug.sme', 'sug.c008', 'sug.1'];
 function renderSuggest() { const box = $('suggest'); if (!box) return; box.innerHTML = '';
-  suggestKeys.forEach(k => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = T(k);
+  suggestKeys.slice(0, 3).forEach(k => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = T(k);
     b.onclick = () => send(I18N.zh[k + '.send'] ? T(k + '.send') : T(k), 'text'); box.appendChild(b); }); }
 window.setSuggest = keys => { suggestKeys = keys; renderSuggest(); };
 renderSuggest();
