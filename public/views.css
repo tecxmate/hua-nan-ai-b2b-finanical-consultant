@@ -420,3 +420,24 @@ body.simple .chatpane { display:flex !important; width:100%; box-sizing:border-b
 .cl-st.s-recv { color:#b25d00; }
 .tc-why { display:block; margin-top:2px; font-size:12px; font-weight:400; color:var(--ink-2); }
 .ws-src { margin-top:-4px; }
+
+/* Phone header: brand shows as its 24px mark, 重新開始/Restart moves into the menu, nothing wraps or overlaps.
+   On the narrowest phones (≤360px) the mark and the theme button go too; the theme toggle is in the menu. */
+.tm-nav > .tm-menu-only { display:none; }
+@media (max-width: 480px) {
+  .tmbar .tm-in { padding:0 8px; }
+  .tmbar .lockup .brand { display:block; flex:none; width:24px; overflow:hidden; }
+  .tmbar .lockup .brand svg { display:block; max-width:none; }
+  .tmbar .simwrap { margin-left:0; flex:none; }
+  .tmbar .sim-pill { white-space:nowrap; flex:none; }
+  .tmbar .lockup > .tm-restart { display:none; }
+  .tmbar .vswitch { margin-left:0; }
+  .tmbar .langseg { margin-right:2px; }
+  .tm-nav > .tm-menu-only { margin:0; padding:0; color:var(--ink); text-decoration:none; font-size:16px; }
+  .tm-nav > .tm-restart { display:inline-flex; }
+}
+@media (max-width: 360px) {
+  .tmbar .tm-in { padding:0 6px; gap:4px; }
+  .tmbar .lockup .brand, .tmbar #theme { display:none; }
+  .tm-nav > .tm-theme { display:inline-flex; }
+}
