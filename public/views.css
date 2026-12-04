@@ -102,3 +102,4 @@
 .ws-title { margin:8px 0 28px !important; }
 .ws-sec + .ws-sec { padding-top:20px; }
 .ws-h { margin-bottom:12px !important; }
+.ws-title { padding-left:0 !important; padding-right:0 !important; }
