@@ -323,7 +323,7 @@ const INTERNAL_EXECUTORS: Record<string, (ctx: Ctx, params: Row, customerId: str
  * can never get past a block.
  */
 export function decideChangeRequest(db: Db, id: number, accept: boolean, reviewer: string, note: string | null, now?: Date,
-  edits?: Record<string, unknown> | null): Record<string, unknown> {
+  edits?: Record<string, unknown> | null, opts?: { flags?: string[] }): Record<string, unknown> {
   const ctx = ctxOf(db, now);
   if (!Number.isFinite(Number(id))) return { change_request_id: id, status: "not_found", result: null };
   const crq = rv.getChangeRequest(ctx, Number(id));
@@ -373,10 +373,32 @@ export function decideChangeRequest(db: Db, id: number, accept: boolean, reviewe
       return { change_request_id: id, status: "pending", error: hasEdits ? "EDIT_BLOCKED" : "BLOCKED_ON_REVIEW", gateway: d };
     }
   }
+  // 分層核決權限 (示範): a tiered request executes only once every required role has signed. Each accept is one sign-off.
+  const tier0 = params.tier as Row | undefined;
+  if (tier0 && Array.isArray(tier0.required_signoffs)) {
+    const flags = [...new Set([...(((tier0.flags as string[]) ?? [])), ...((opts?.flags ?? []))])];
+    const tier = cr.approvalTier(Number(params.amount), String(tier0.grade ?? "C"), Number(tier0.suggested_limit ?? 0), flags, tier0.guarantee_eligible !== false);
+    const need = (tier.required_signoffs as Row[]).map((x) => String(x.role));
+    const signed = (((params.signoffs as Row[]) ?? [])).slice();
+    const RANK: Record<string, number> = { officer: 1, manager: 2, committee: 3 };
+    const role = cr.signoffRole(who);
+    // A senior role may fill a junior slot that is still open (a manager can sign a T1 alone), never the reverse.
+    const open = need.filter((x) => !signed.some((s2) => s2.role === x));
+    const slot = open.includes(role) ? role : open.filter((x) => RANK[x] < RANK[role]).pop();
+    if (!slot) {
+      return { change_request_id: id, status: "pending", error: signed.some((s2) => s2.role === role) ? "ALREADY_SIGNED" : "ROLE_NOT_SUFFICIENT",
+        role, remaining: open, tier: tier.tier };
+    }
+    signed.push({ role: slot, signed_by_role: role, reviewer: who, at: tpeIso(ctx.now), ...(note ? { note } : {}), ...(hasEdits ? { edits } : {}) });
+    params = { ...params, tier, signoffs: signed };
+    const remaining = need.filter((x) => !signed.some((s2) => s2.role === x));
+    run(ctx, "UPDATE change_requests SET params=? WHERE id=? AND status='pending'", pyDumps(params), id);
+    if (remaining.length) return { change_request_id: id, status: "pending", signed_off: slot, signoffs: signed, remaining, tier: tier.tier };
+  }
   if (run(ctx, "UPDATE change_requests SET status='accepted' WHERE id=? AND status='pending'", id).changes === 0) {
     return { change_request_id: id, status: rv.getChangeRequest(ctx, id)?.status, result: null };
   }
-  const outcome = hasEdits ? "accepted_with_edits" : "accepted_as_is";
+  const outcome = hasEdits || (((params.signoffs as Row[]) ?? []).some((x) => x.edits)) ? "accepted_with_edits" : "accepted_as_is";
   const fin = (status: string, result: unknown, extra: Row = {}) => {
     rv.finishChangeRequest(ctx, id, { status, reviewer: who, note, outcome, result, edits: hasEdits ? edits : undefined });
     if (hasEdits) run(ctx, "UPDATE change_requests SET params=? WHERE id=?", pyDumps(params), id);
@@ -401,3 +423,5 @@ export function decideChangeRequest(db: Db, id: number, accept: boolean, reviewe
   }
 }
 void addDays; void digits;
+export const approvalTier = cr.approvalTier;
+export const signoffRole = cr.signoffRole;

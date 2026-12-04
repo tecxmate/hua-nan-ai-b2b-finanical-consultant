@@ -40,17 +40,73 @@ export const INDUSTRY_RISK: Record<string, { level: "low" | "medium" | "high"; p
 };
 export const RATE_BAND: Record<string, string> = { A: "2.0–2.4%", B: "2.4–2.9%", C: "2.9–3.6%", D: "3.6–4.8%", E: "不建議無擔保授信" };
 export const RATE_BAND_EN: Record<string, string> = { ...RATE_BAND, E: "No unsecured lending advised" };
-const LIMIT_FACTOR: Record<string, number> = { A: 0.8, B: 0.8, C: 0.8, D: 0.6, E: 0 };
-/** Approval authority by amount (示範 thresholds, not Hua Nan's real delegation table): who must sign off. */
-const OFFICER = { zh: "授信專員", en: "Credit officer" }, CHIEF = { zh: "授信科長", en: "Credit section chief" }, COMMITTEE = { zh: "區域授信審議委員會", en: "Regional credit committee" };
-export const TIERS = [
-  { id: "T1", max: 1_000_000, signoffs: [OFFICER] },
-  { id: "T2", max: 5_000_000, signoffs: [OFFICER, CHIEF] },
-  { id: "T3", max: Number.POSITIVE_INFINITY, signoffs: [OFFICER, CHIEF, COMMITTEE] },
-];
-export function tierFor(amount: number): Row {
-  const t = TIERS.find((x) => amount <= x.max) ?? TIERS[TIERS.length - 1];
-  return { id: t.id, signoffs: t.signoffs, thresholds: [TIERS[0].max, TIERS[1].max], demo: true };
+const LIMIT_FACTOR: Record<string, number> = { A: 1, B: 0.95, C: 0.9, D: 0.6, E: 0 };
+/** 分層核決權限 (示範: demo thresholds, not Hua Nan's real delegation table). Deterministic; the AI never decides.
+ *  T1: ≤ NT$1M, grade A–C, within the suggested limit and 信保-eligible → one officer, one click.
+ *  T2: ≤ NT$5M, or at most 20% over the suggested limit → officer + branch manager.
+ *  T3: > NT$5M, grade D/E, or more than 20% over the suggested limit → officer + manager + credit committee, with an AI 5P memo.
+ *  A risk flag (overdue receivables > 30%, a 警示 hit, a said-vs-done mismatch) bumps the case up one tier. */
+export const TIER_T1_MAX = 1_000_000, TIER_T2_MAX = 5_000_000, TIER_OVER_LIMIT = 0.2;
+export const SIGNOFF_ROLES = {
+  officer: { role: "officer", zh: "經辦", en: "Officer" },
+  manager: { role: "manager", zh: "主管", en: "Branch manager" },
+  committee: { role: "committee", zh: "授審會", en: "Credit committee" },
+} as const;
+const TIER_SIGNOFFS: Record<string, string[]> = { T1: ["officer"], T2: ["officer", "manager"], T3: ["officer", "manager", "committee"] };
+const FLAG_TEXT: Record<string, { zh: string; en: string }> = {
+  overdue: { zh: "逾期應收超過 30%", en: "Overdue receivables above 30%" },
+  watchlist: { zh: "警示帳戶命中", en: "Watch-list hit" },
+  mismatch: { zh: "客戶所說與動作不一致", en: "What the customer said differs from the action" },
+};
+export function approvalTier(amount: number, grade: string, suggestedLimit: number, flags: string[] = [], guaranteeEligible = true): Row {
+  const over = suggestedLimit > 0 ? (amount - suggestedLimit) / suggestedLimit : amount > 0 ? Number.POSITIVE_INFINITY : 0;
+  const reasons: { zh: string; en: string }[] = [];
+  let tier: number;
+  if (amount > TIER_T2_MAX || grade === "D" || grade === "E" || over > TIER_OVER_LIMIT) {
+    tier = 3;
+    if (amount > TIER_T2_MAX) reasons.push({ zh: `金額超過 NT$${fmt0(TIER_T2_MAX)}`, en: `Amount above NT$${fmt0(TIER_T2_MAX)}` });
+    if (grade === "D" || grade === "E") reasons.push({ zh: `評等 ${grade}`, en: `Grade ${grade}` });
+    if (over > TIER_OVER_LIMIT) reasons.push({ zh: `超過建議額度 ${Math.round(over * 100)}%（> 20%）`, en: `${Math.round(over * 100)}% above the suggested limit (> 20%)` });
+  } else if (amount > TIER_T1_MAX || over > 0 || !guaranteeEligible) {
+    tier = 2;
+    if (amount > TIER_T1_MAX) reasons.push({ zh: `金額超過 NT$${fmt0(TIER_T1_MAX)}`, en: `Amount above NT$${fmt0(TIER_T1_MAX)}` });
+    if (over > 0) reasons.push({ zh: `超過建議額度 ${Math.round(over * 100)}%（≤ 20%）`, en: `${Math.round(over * 100)}% above the suggested limit (≤ 20%)` });
+    if (!guaranteeEligible) reasons.push({ zh: "不符信保即時保", en: "Not eligible for the instant guarantee" });
+  } else {
+    tier = 1;
+    reasons.push({ zh: `NT$${fmt0(TIER_T1_MAX)} 以內、評等 ${grade}、在建議額度內、符合信保`, en: `Within NT$${fmt0(TIER_T1_MAX)}, grade ${grade}, within the suggested limit, guarantee-eligible` });
+  }
+  const base = tier;
+  const hits = [...new Set(flags)].filter((f) => FLAG_TEXT[f]);
+  if (hits.length && tier < 3) tier += 1;
+  for (const f of hits) reasons.push({ zh: `風險加級：${FLAG_TEXT[f].zh}`, en: `Raised one tier: ${FLAG_TEXT[f].en}` });
+  const id = `T${tier}`;
+  return { tier: id, base_tier: `T${base}`, bumped: tier > base, flags: hits, grade, suggested_limit: suggestedLimit, amount, guarantee_eligible: guaranteeEligible, over_limit: Number.isFinite(over) ? Math.round(over * 1000) / 1000 : null,
+    required_signoffs: TIER_SIGNOFFS[id].map((r) => SIGNOFF_ROLES[r as keyof typeof SIGNOFF_ROLES]), reasons, memo_5p: tier === 3,
+    thresholds: [TIER_T1_MAX, TIER_T2_MAX], demo: true };
+}
+/** Which sign-off role a reviewer name stands for (the console's reviewer picker: 經辦 / 主管 / 授審會). */
+export function signoffRole(reviewer: string): string {
+  const r = String(reviewer || "");
+  if (/授審|committee|委員會/i.test(r)) return "committee";
+  if (/主管|manager|經理|科長/i.test(r)) return "manager";
+  return "officer";
+}
+/** The AI's 5P credit memo (People, Purpose, Payment, Protection, Perspective), built only from the scorecard. */
+export function memo5p(a: Row, amount: number, purpose: string): Row {
+  const f = (k: string) => (a.factors as Factor[]).find((x) => x.key === k);
+  const line = (k: string) => { const x = f(k); return x ? `${x.label_zh} ${x.display}（${x.points}/${x.max}）` : "—"; };
+  const lineEn = (k: string) => { const x = f(k); return x ? `${x.label_en} ${x.display_en ?? x.display} (${x.points}/${x.max})` : "—"; };
+  return {
+    title: "【AI 草擬 5P 徵信摘要，請核閱】", title_en: "AI-drafted 5P credit memo (for review)",
+    items: [
+      { p: "People", zh: `借款人：${String(a.company)}；${line("jcic")}`, en: `Borrower: ${String(a.company)}; ${lineEn("jcic")}` },
+      { p: "Purpose", zh: `用途：${purpose}；申貸 NT$${fmt0(amount)}`, en: `Purpose: working capital; requested NT$${fmt0(amount)}` },
+      { p: "Payment", zh: `還款來源：${line("dscr")}；${line("receivables")}`, en: `Repayment: ${lineEn("dscr")}; ${lineEn("receivables")}` },
+      { p: "Protection", zh: `債權保障：信保保證（示範）；${line("leverage")}`, en: `Protection: SMEG guarantee (demo); ${lineEn("leverage")}` },
+      { p: "Perspective", zh: `展望：${line("industry")}；${line("stability")}`, en: `Outlook: ${lineEn("industry")}; ${lineEn("stability")}` },
+    ],
+  };
 }
 /** Suggested limit never exceeds this share of annual revenue (示範). */
 export const REVENUE_CAP = 0.3;
@@ -167,7 +223,8 @@ export function creditAssessment(ctx: Ctx, cid: string | null, opts: { audience?
     customer_id: cid, company: p.company, score, grade, rate_band: RATE_BAND[grade], rate_band_en: RATE_BAND_EN[grade], suggested_limit: limit, requested: loanAmt || null,
     limit_basis: `取低者：DSCR ≥ 1.25 可負擔額 NT$${fmt0(affordable)} × 評等係數 ${LIMIT_FACTOR[grade]}；年營收 30% 上限 NT$${fmt0(revenueCap)}（示範）`,
     limit_basis_en: `Lower of: affordable at DSCR ≥ 1.25 NT$${fmt0(affordable)} × grade factor ${LIMIT_FACTOR[grade]}; 30% of annual revenue NT$${fmt0(revenueCap)} (demo)`,
-    affordable, revenue_cap: revenueCap, limit_factor: LIMIT_FACTOR[grade], tier: tierFor(loanAmt || limit),
+    affordable, revenue_cap: revenueCap, limit_factor: LIMIT_FACTOR[grade],
+    tier: approvalTier(loanAmt || limit, grade, limit, share > 0.3 ? ["overdue"] : [], loanAmt <= INSTANT_GUARANTEE_CAP && debtBalance < 1_000_000),
     factors, alerts, products, demo: true,
     jcic: bureau ? "authorised" : "pending", jcic_line: JCIC_LINE,
     note: "透明計分卡（示範）：每一因子顯示分數與理由；授信決定由行員作成，AI 不核准。",

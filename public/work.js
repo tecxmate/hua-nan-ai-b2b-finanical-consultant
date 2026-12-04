@@ -15,7 +15,8 @@
       jcicPending: '待授權查詢', pick: '選擇左側客戶', loanAsk: '週轉金 NT${a} · 信保', wait: '等待客戶在 App 簽署或放行', done: '已完成', waitStaffNone: '目前不需要你處理',
       what: { sme_credit_review: '核准週轉金', corporate_kyc_review: '核准法人開戶' },
       after: { sme_credit_review: '進入信保送保（7 個營業日內）→ 對保 → 撥款', corporate_kyc_review: '開立法人帳戶，客戶可放行外匯匯款' },
-      ok: '已核准', rej: '已退回', fail: '未完成', srcScore: '依健檢與平台資料計算（程式，非 AI）', srcLadder: '授權層級為示範門檻' },
+      ok: '已核准', rej: '已退回', fail: '未完成', signed: '已簽核（{r}），待 {n}', as: '簽核身分', why: '分級原因', memo: 'AI 5P 徵信摘要', visitor: '訪客（未登入）',
+      tiers: '分層核決（示範）', reqM: '申請', limM: '建議額度', srcScore: '依健檢與平台資料計算（程式，非 AI）', srcLadder: '授權層級為示範門檻' },
     en: { h: 'Customers', need: 'Needs your approval', prog: 'In progress', inv: 'Invite to check-up', nofin: 'No financing needed', fin: 'Financing suggested', live: 'Live', guest: 'Guest', nodata: 'No data yet',
       notsigned: 'Not signed in yet', steps: 'Step {a}/{b}', ai: 'What the AI did', score: 'Scorecard', ladder: 'Amount and approval tier', req: 'Requested', lim: 'Suggested limit',
       approve: 'Approve', edit: 'Edit', reject: 'Reject', decide: 'Your decision', will: 'If approved: {w}', signoff: 'Sign-off', demo: 'Demo',
@@ -23,7 +24,8 @@
       jcicPending: 'Awaiting authorisation', pick: 'Pick a customer on the left', loanAsk: 'Working capital NT${a} · guaranteed', wait: 'Waiting for the customer to sign or release in the app', done: 'Completed', waitStaffNone: 'Nothing needs you',
       what: { sme_credit_review: 'Approve working capital', corporate_kyc_review: 'Approve the corporate account opening' },
       after: { sme_credit_review: 'SMEG filing (within 7 business days) → loan signing → disbursement', corporate_kyc_review: 'The corporate account opens; the customer can release the FX payment' },
-      ok: 'Approved', rej: 'Rejected', fail: 'Not done', srcScore: 'From the check-up and platform data (computed by code, not the AI)', srcLadder: 'Approval tiers are demo thresholds' },
+      ok: 'Approved', rej: 'Rejected', fail: 'Not done', signed: 'Signed ({r}); waiting for {n}', as: 'Sign as', why: 'Why this tier', memo: 'AI 5P credit memo', visitor: 'Visitor (not signed in)',
+      tiers: 'Approval tiers (demo)', reqM: 'Requested', limM: 'Suggested limit', srcScore: 'From the check-up and platform data (computed by code, not the AI)', srcLadder: 'Approval tiers are demo thresholds' },
   };
   const w = (k, v) => { const d = W[LANG === 'en' ? 'en' : 'zh']; let s = k.split('.').reduce((o, x) => (o || {})[x], d) ?? k; if (v) s = String(s).replace(/\{(\w+)\}/g, (m, x) => v[x] ?? ''); return s; };
   const fmt = n => Math.round(Number(n) || 0).toLocaleString('en-US');
@@ -43,7 +45,9 @@
       return { id: o.customer_id, name: shortName(o.company), full: o.company, opp: o, kase: c, crs: q, live, status, rank: Number(o.rank_score) || 0 };
     });
     // live guests (not signed in yet): a row each
-    sess.filter(s => !s.verified).slice(0, 3).forEach(s => out.push({ id: 'sid:' + s.sid, sid: s.sid, name: w('guest'), guest: true, live: true, status: 'guest', rank: 0, crs: [] }));
+    const fresh = s => { const t = parseTpe((s.last || {}).ts); return !isFinite(t) || Date.now() - t < 30 * 60e3; };
+    sess.filter(s => !s.verified && Number(s.lines) > 0 && s.last_customer && fresh(s)).slice(0, 3)
+      .forEach(s => out.push({ id: 'sid:' + s.sid, sid: s.sid, name: w('visitor'), guest: true, live: true, status: 'guest', rank: 0, crs: [] }));
     const ORDER = { need: 0, prog: 2, fin: 3, guest: 4, inv: 5, nofin: 6 };
     return out.sort((a, b) => (ORDER[a.status] - (a.live ? 1 : 0)) - (ORDER[b.status] - (b.live ? 1 : 0)) || b.rank - a.rank);
   }
@@ -56,8 +60,8 @@
   }
   function renderList(rs) {
     list.innerHTML = rs.map(r => `<li><button type="button" class="cl-row s-${r.status}${r.id === sel ? ' on' : ''}" data-id="${esc(r.id)}">
-      <span class="cl-l1">${r.status === 'need' ? '<i class="cl-dot"></i>' : ''}<b>${esc(r.name)}</b>${r.live ? `<span class="cl-live">${esc(w('live'))}</span>` : ''}</span>
-      <span class="cl-l2">${bar(r)}<span class="cl-st s-${r.status}">${esc(r.guest ? w('notsigned') : w(r.status))}</span></span></button></li>`).join('');
+      <span class="cl-l1">${r.status === 'need' ? '<i class="cl-dot"></i>' : ''}<b>${esc(r.name)}</b>${r.live && !r.guest ? `<span class="cl-live">${esc(w('live'))}</span>` : ''}</span>
+      <span class="cl-l2">${bar(r)}<span class="cl-st s-${r.status}">${esc(r.guest ? '' : w(r.status))}</span></span></button></li>`).join('');
     list.querySelectorAll('.cl-row').forEach(b => b.onclick = () => { sel = b.dataset.id; picked = true; render(); });
   }
 
@@ -78,16 +82,27 @@
         const band = `<div class="sc-band"><div class="sc-bt">${['E', 'D', 'C', 'B', 'A'].map(g => `<span class="${g === cr.grade ? 'on' : ''}">${g}</span>`).join('')}</div><i class="sc-mk" style="left:${Math.min(99, Math.max(1, Number(cr.score) || 0))}%"></i><span class="sc-score">${esc(cr.score)} / 100</span></div>`;
     return `<figure class="cd-fig"><figcaption>${esc(w('score'))}</figcaption>${band}<ul class="sc">${rowsH}</ul><p class="cd-src">${esc(w('srcScore'))}</p></figure>`;
   }
-  function ladder(cr) {
-    const t = cr.tier || {}, th = arr(t.thresholds), req = Number(cr.requested || 0), lim = Number(cr.suggested_limit || 0);
-    const top = Math.max(req, lim, th[1] || 0) * 1.1 || 1;
-    const x = v => `${Math.min(100, (100 * v) / top).toFixed(1)}%`;
-    const bars = [[w('req'), req, 'req'], [w('lim'), lim, 'lim']].filter(b => b[1] > 0)
-      .map(([l, v, c]) => `<div class="ld-r"><span class="ld-l">${esc(l)}</span><span class="ld-t"><i class="${c}" style="width:${x(v)}"></i></span><span class="ld-v">NT$${fmt(v)}</span></div>`).join('');
-    const marks = th.map((v, i) => `<em style="left:${x(v)}">T${i + 1} | T${i + 2}</em>`).join('');
-    const steps = arr(t.signoffs).map(s => `<li>${esc(LANG === 'en' ? s.en : s.zh)}</li>`).join('');
-    return `<figure class="cd-fig"><figcaption>${esc(w('ladder'))} · <b>${esc(t.id || '')}</b></figcaption><div class="ld">${bars}<div class="ld-axis">${marks}</div></div>
-      <p class="cd-sign">${esc(w('signoff'))}: </p><ol class="cd-signs">${steps}</ol><p class="cd-src">${esc(w('srcLadder'))}</p></figure>`;
+  const roleName = r => (LANG === 'en' ? r.en : r.zh);
+  function steps(tier, signed) {
+    const done = new Set(arr(signed).map(x => x.role));
+    return `<ol class="cd-signs">${arr(tier.required_signoffs).map(r => `<li class="${done.has(r.role) ? 'on' : ''}">${done.has(r.role) ? '●' : '○'} ${esc(roleName(r))}</li>`).join('<li class="ar" aria-hidden="true">→</li>')}</ol>`;
+  }
+  function ladder(cr, q) {
+    const p = q ? (asObj(q.params) || {}) : {};
+    const t = p.tier || cr.tier || {}, th = arr(t.thresholds).length ? arr(t.thresholds) : [1e6, 5e6];
+    const req = Number(p.amount || cr.requested || 0), lim = Number(cr.suggested_limit || 0);
+    // equal-width tiers (amount scale inside each), so T1 is readable next to T3
+    const top = Math.max(req, lim, th[1] * 2);
+    const x = v => v <= th[0] ? (v / th[0]) * 100 / 3 : v <= th[1] ? 100 / 3 + ((v - th[0]) / (th[1] - th[0])) * 100 / 3 : 200 / 3 + Math.min(1, (v - th[1]) / (top - th[1])) * 100 / 3;
+    const seg = [[0, th[0], 'T1'], [th[0], th[1], 'T2'], [th[1], top, 'T3']]
+      .map(([a, b, id]) => `<span class="ld-seg${t.tier === id ? ' on' : ''}" style="left:${x(a).toFixed(1)}%;width:${(x(b) - x(a)).toFixed(1)}%"><b>${id}</b></span>`).join('');
+    const mk = (v, cls) => v > 0 ? `<span class="ld-mk ${cls}" style="left:${x(v).toFixed(1)}%"><i></i></span>` : '';
+    const money = v => (LANG === 'en' ? `NT$${v >= 1e6 ? fmt(v / 1e6) + 'M' : fmt(v / 1e3) + 'k'}` : `${fmt(v / 1e4)} 萬`);
+    const legend = `<p class="ld-lg">${req ? `<span class="req"><i></i>${esc(w('reqM'))} NT$${fmt(req)}</span>` : ''}${lim ? `<span class="lim"><i></i>${esc(w('limM'))} NT$${fmt(lim)}</span>` : ''}</p>`;
+    return `<figure class="cd-fig"><figcaption>${esc(w('tiers'))}${t.tier ? ` · <b>${esc(t.tier)}</b>` : ''}</figcaption>
+      <div class="ld2"><div class="ld-track">${seg}</div>${mk(lim, 'lim')}${mk(req, 'req')}</div>
+      <div class="ld-ax"><span>0</span><span style="left:${x(th[0]).toFixed(1)}%">${money(th[0])}</span><span style="left:${x(th[1]).toFixed(1)}%">${money(th[1])}</span></div>${legend}
+      ${t.required_signoffs ? `<p class="cd-sign">${esc(w('signoff'))}</p>${steps(t, p.signoffs)}` : ''}<p class="cd-src">${esc(w('srcLadder'))}</p></figure>`;
   }
   function decision(r) {
     const q = r.crs[0];
@@ -96,13 +111,17 @@
     const what = `${w('what.' + q.action) !== 'what.' + q.action ? w('what.' + q.action) : actLabel(q.action)}${p.amount != null ? ' NT$' + fmt(p.amount) : ''}`;
     const after = w('after.' + q.action);
     const ev = arr(q.evidence).slice(0, 2);
-    const signs = arr(r.kase && r.kase.credit && r.kase.credit.tier && r.kase.credit.tier.signoffs);
-    const flow = q.action === 'sme_credit_review' && signs.length > 1
-      ? `<p class="cd-flow">${signs.map((s, i) => `<span class="${i === 0 ? 'now' : ''}">${i === 0 ? '●' : '○'} ${esc(LANG === 'en' ? s.en : s.zh)}</span>`).join('<span class="ar">→</span>')} <small>${esc(w('demo'))}</small></p>` : '';
+    const tier = p.tier || null, signed = arr(p.signoffs);
+    const open = tier ? arr(tier.required_signoffs).filter(x => !signed.some(s => s.role === x.role)) : [];
+    const t1 = tier && tier.tier === 'T1';
+    const flow = tier ? `<div class="cd-tier"><b class="cd-tid">${esc(tier.tier)}</b>${steps(tier, signed)}</div>
+      <p class="cd-why">${arr(tier.reasons).slice(0, 3).map(x => esc(LANG === 'en' ? x.en : x.zh)).join(' · ')}</p>
+      ${p.memo_5p ? `<details class="cd-memo"><summary>${esc(w('memo'))}</summary><ul>${arr(p.memo_5p.items).map(m => `<li><b>${esc(m.p)}</b> ${esc(LANG === 'en' ? m.en : m.zh)}</li>`).join('')}</ul></details>` : ''}
+      ${!t1 && open.length ? `<label class="cd-as">${esc(w('as'))} <select class="cd-role">${open.map(x => `<option value="${esc(x.zh)}">${esc(roleName(x))}</option>`).join('')}</select></label>` : ''}` : '';
     return `<section class="cd-dec" data-id="${esc(q.id)}"><h3>${esc(w('decide'))}</h3><p class="cd-what"><b>${esc(what)}</b></p>
       ${after && after !== 'after.' + q.action ? `<p class="cd-after">${esc(w('will', { w: after }))}</p>` : ''}
       ${ev.length ? `<div class="cd-ev">${ev.map(e => `<q class="rawtext">${esc(e.quote)}</q>`).join('')}</div>` : ''}${flow}
-      <div class="cd-btns"><button type="button" class="btn primary" data-act="ok">${esc(w('approve'))}</button><button type="button" class="btn secondary" data-act="edit">${esc(w('edit'))}</button><button type="button" class="btn secondary" data-act="no">${esc(w('reject'))}</button></div>
+      <div class="cd-btns"><button type="button" class="btn primary" data-act="ok">${esc(w('approve'))}</button>${t1 ? '' : `<button type="button" class="btn secondary" data-act="edit">${esc(w('edit'))}</button><button type="button" class="btn secondary" data-act="no">${esc(w('reject'))}</button>`}</div>
       <p class="cd-res" role="status"></p></section>`;
   }
   const tl = document.getElementById('cd-ai');
@@ -125,8 +144,8 @@
     const [a, b] = String((k && k.progress) || '').split('/').map(Number);
     const stepBar = k && b ? `<div class="cd-steps"><span>${esc(w('steps', { a, b }))}</span><span class="sme-bar"><span class="sme-fill" style="width:${Math.round(100 * a / b)}%"></span></span></div>` : '';
     const rec = recommendation(cr) || (r.opp ? `<p class="cd-rec ${r.status === 'fin' ? 'warn' : r.status === 'inv' ? '' : 'ok'}">${esc(L(r.opp, 'answer'))}${L(r.opp, 'product') ? ' · ' + esc(L(r.opp, 'product')) : ''}</p>` : '');
-    const charts = cr ? `<div class="cd-charts">${scorecard(cr)}${ladder(cr)}</div>` : '';
-    const html = `<header class="cd-h"><h2>${esc(r.guest ? w('guest') : r.full || r.name)}</h2><p class="cd-ask">${esc(ask)}</p>${rec}${stepBar}</header>${charts}${decision(r)}`;
+    const charts = cr ? `<div class="cd-charts">${scorecard(cr)}${ladder(cr, r.crs.find(q => q.action === 'sme_credit_review'))}</div>` : '';
+    const html = `<header class="cd-h"><h2>${esc(r.guest ? w('visitor') : r.full || r.name)}</h2><p class="cd-ask">${esc(ask)}</p>${rec}${stepBar}</header>${charts}${decision(r)}`;
     const sig = JSON.stringify([html.length, html.slice(0, 400), LANG]);
     if (body.dataset.sig !== sig) {
       body.innerHTML = html; body.dataset.sig = sig;
@@ -136,8 +155,13 @@
         if (act === 'edit') { if (typeof openCR === 'function') openCR(id); return; }
         dec.querySelectorAll('button').forEach(x => { x.disabled = true; });
         try {
-          const { ok } = await postDecision(id, act === 'ok', null, (document.getElementById('dr-reviewer') || {}).value || '行員 A');
-          res.textContent = ok ? w(act === 'ok' ? 'ok' : 'rej') : w('fail');
+          const role = dec.querySelector('.cd-role');
+          const who = role ? role.value : ((document.getElementById('dr-reviewer') || {}).value || '經辦');
+          const { ok, j } = await postDecision(id, act === 'ok', null, who);
+          const left = arr(j && j.remaining);
+          const ROLE = { officer: ['經辦', 'Officer'], manager: ['主管', 'Branch manager'], committee: ['授審會', 'Credit committee'] };
+          const nm = k => (ROLE[k] || [k, k])[LANG === 'en' ? 1 : 0];
+          res.textContent = ok && left.length ? w('signed', { r: nm(j.signed_off), n: left.map(nm).join(LANG === 'en' ? ', ' : '、') }) : ok ? w(act === 'ok' ? 'ok' : 'rej') : w('fail');
           res.className = 'cd-res ' + (ok ? 'good' : 'bad');
         } catch (e) { res.textContent = w('fail'); }
         setTimeout(() => { if (typeof crSig !== 'undefined') crSig = ''; if (typeof refreshCR === 'function') refreshCR(); load(); if (typeof refreshTimeline === 'function') refreshTimeline(); }, 700);

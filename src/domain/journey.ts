@@ -9,7 +9,7 @@ import { isExternal, maskAcct, needVerified } from "./bank.ts";
 import { consentRow, consentValid, grantConsent } from "./consent.ts";
 import { registerExecutor } from "./gateway.ts";
 import { createChangeRequest } from "./review.ts";
-import { creditAssessment, JCIC_SOURCE } from "./credit.ts";
+import { approvalTier, creditAssessment, JCIC_SOURCE, memo5p } from "./credit.ts";
 import { OTHER_BANK_A_SOURCE } from "./sme.ts";
 
 type A = Record<string, unknown>;
@@ -373,8 +373,12 @@ export function healthReport(ctx: Ctx, cid: string | null): Row {
       src: ["f401", "calc"] },
     { key: "runway", label_zh: "現金跑道", label_en: "Runway",
       value: { runway_months: ck.runway_months, monthly_net_burn: ck.monthly_net_burn, first_negative_date: ck.first_negative_date, cash: ck.start_cash },
-      text_zh: `平均每月淨流出 NT$${fmt0(Number(ck.monthly_net_burn))}，現金約可支撐 ${String(ck.runway_months ?? "—")} 個月；但 ${String(ck.first_negative_date ?? "—")} 付日本貨款當天即轉負。`,
-      text_en: `Average net outflow NT$${fmt0(Number(ck.monthly_net_burn))} a month: about ${String(ck.runway_months ?? "—")} months of cash, but the balance turns negative on ${String(ck.first_negative_date ?? "—")}, the day the Japanese invoice is paid.`,
+      text_zh: ck.first_negative_date
+        ? `平均每月淨流出 NT$${fmt0(Number(ck.monthly_net_burn))}，現金約可支撐 ${String(ck.runway_months ?? "—")} 個月；但 ${String(ck.first_negative_date)} 付外幣貨款當天即轉負。`
+        : Number(ck.monthly_net_burn) > 0 ? `平均每月淨流出 NT$${fmt0(Number(ck.monthly_net_burn))}，現金約可支撐 ${String(ck.runway_months ?? "—")} 個月；未來 60 天不會轉負。` : "每月現金淨流入，未來 60 天不會轉負。",
+      text_en: ck.first_negative_date
+        ? `Average net outflow NT$${fmt0(Number(ck.monthly_net_burn))} a month: about ${String(ck.runway_months ?? "—")} months of cash, but the balance turns negative on ${String(ck.first_negative_date)}, the day the foreign invoice is paid.`
+        : Number(ck.monthly_net_burn) > 0 ? `Average net outflow NT$${fmt0(Number(ck.monthly_net_burn))} a month: about ${String(ck.runway_months ?? "—")} months of cash; no negative day in the next 60 days.` : "Cash flows in each month; no negative day in the next 60 days.",
       src: ["ob", "einv", "invoice", "calc"] },
     { key: "benchmark", label_zh: "同業比較", label_en: "Industry benchmark",
       value: ind ? { industry_code: code, industry: ind.name, net_margin: netMargin, industry_net_margin: ind.net_margin, industry_growth: ind.growth } : null,
@@ -432,7 +436,7 @@ export function caseView(ctx: Ctx, c: Row): Row {
     "申報書已預填，待法人開戶後送出放行": "Declaration pre-filled; sent for release after the corporate account opens",
     "待負責人於 App 放行": "Waiting for the owner to release in the app", "已放行，預約於付款日匯出": "Released; scheduled for the payment date",
     "尚未準備": "Not prepared yet", "待負責人電子簽署貸款申請": "Waiting for the owner's e-signature on the loan application",
-    "授信審核 · 專員 審核中": "Credit officer reviewing", "授信專員已核准（示範）": "Approved by the credit officer (demo)",
+    "授信專員已核准（示範）": "Approved by the credit officer (demo)",
     "授信專員未核准；客戶經理將說明": "Not approved by the credit officer; the RM will explain", "尚未預審": "Not pre-checked yet",
     "開戶資料已預填，待負責人確認實質受益人": "Account form pre-filled; waiting for the owner to confirm beneficial owners",
     "待負責人電子簽署開戶申請": "Waiting for the owner's e-signature on the account application",
@@ -449,10 +453,17 @@ export function caseView(ctx: Ctx, c: Row): Row {
   };
   const fxS = st.fx && fxMap[st.fx] ? fxMap[st.fx] : ["todo", "尚未準備", "prepare_fx_remittance"];
   const missing = loan ? ((loan.documents as Row[]) ?? []).filter((d) => d.status === "missing").length : 0;
+  // The customer sees only that the bank is reviewing and how many review steps to expect: never the tier or the grade.
+  const crP = c.loan_cr ? parse(one(ctx, "SELECT params FROM change_requests WHERE id=?", c.loan_cr)?.params) as Row | null : null;
+  const nSteps = crP && crP.tier ? ((crP.tier as Row).required_signoffs as Row[]).length : 1;
+  const nDone = crP && Array.isArray(crP.signoffs) ? (crP.signoffs as Row[]).length : 0;
+  const reviewTxt = `銀行審核中（共 ${nSteps} 道審核，已完成 ${Math.min(nDone, nSteps)} 道）`;
+  const reviewEn = `With the bank for review (${nSteps} review step${nSteps > 1 ? "s" : ""}, ${Math.min(nDone, nSteps)} done)`;
+  EN[reviewTxt] = reviewEn;
   const loanMap: Record<string, [string, string, string]> = {
     prechecked: ["in_progress", `預審完成，建議額度 NT$${fmt0(Number(loan?.amount ?? 0))}；缺件 ${missing} 項`, "apply_sme_loan（本人電子簽署送件）"],
     pending_esign: ["waiting_customer", "待負責人電子簽署貸款申請", "在 App 完成電子簽署"],
-    under_review: ["waiting_staff", "授信審核 · 專員 審核中", "等待授信專員決定"],
+    under_review: ["waiting_staff", reviewTxt, "等待授信專員決定"],
     approved: ["done", "授信專員已核准（示範）", "—"],
     declined: ["blocked", "授信專員未核准；客戶經理將說明", "request_rm"],
   };
@@ -813,9 +824,14 @@ function executeLoanEsign(ctx: Ctx, ap: Row): Row {
   // The loan e-sign includes the separate credit-inquiry (聯徵) consent: only now may credit review read the bureau.
   grantConsent(ctx, ap.customer_id as string, JCIC_SOURCE, ["credit_report"], "授信審查（聯徵查詢：公司、負責人、配偶）", 180);
   const memo = creditMemo(ctx, c, Number(p.amount));
+  // 分層核決權限 (示範): the tier fixes how many people must sign before the loan executes.
+  const a = creditAssessment(ctx, ap.customer_id as string);
+  const tier = "error" in a ? approvalTier(Number(p.amount), "E", 0)
+    : approvalTier(Number(p.amount), String(a.grade), Number(a.suggested_limit), ((a.tier as Row).flags as string[]) ?? [], Number(p.amount) <= INSTANT_GUARANTEE_CAP);
+  const memo_5p = !("error" in a) && tier.memo_5p ? memo5p(a, Number(p.amount), "支付日本供應商進口貨款及營運週轉") : null;
   const crId = createChangeRequest(ctx, {
     session: String(ap.session), customer_id: ap.customer_id as string, action: "sme_credit_review",
-    params: { case_id: c.id, amount: Number(p.amount), credit_memo: memo },
+    params: { case_id: c.id, amount: Number(p.amount), credit_memo: memo, tier, signoffs: [], ...(memo_5p ? { memo_5p } : {}) },
     summary: `授信審核 · 專員｜${String(ck.company)} 週轉金（信保，示範）NT$${fmt0(Number(p.amount))}｜案件 ${String(c.case_no)}` +
       `｜現金缺口 NT$${fmt0(Number(ck.cash_gap))}（${String(ck.first_negative_date)} 轉負）｜缺件：${missing.join("、") || "無"}`,
     before: { status: "授信審核中" }, after: { status: "核准（由專員決定）", 徵信摘要: "AI 草擬，行員核閱", ...creditBrief(ctx, ap.customer_id as string) }, source: "staff_required",
@@ -1025,6 +1041,9 @@ function copyRows(ctx: Ctx, table: string, fromId: string, toId: string, mapRow:
   }
 }
 const rnd4 = () => sixDigits().slice(0, 4);
+/** Fictional names for customers created on the fly (all made up; no real company or person). */
+const NEW_CO = ["晨光食品貿易", "宏昇國際貿易", "青禾食品", "東昇實業", "嘉禾商行", "富泰貿易", "海川食品", "新禾國際"];
+const NEW_PEOPLE = ["陳志明", "林怡君", "黃建宏", "張雅婷", "李俊傑", "王淑芬", "吳承翰", "劉佳穎"];
 
 /** Creates a customer for unknown sign-in details: a business = a copy of 旭日 (C007) so the whole SME journey works;
  *  a person = a copy of 林美玲 (C001)'s accounts and cards. Fictional data, labelled; returns the new customer id. */
@@ -1034,9 +1053,10 @@ export function createCustomerOnTheFly(ctx: Ctx, kind: "business" | "personal", 
   if (kind === "personal") {
     const src = "C001";
     const c = one(ctx, "SELECT * FROM customers WHERE id=?", src) as Row;
-    run(ctx, "INSERT INTO customers VALUES (?,?,?,?,?,?,?,?,?,?)", id, `新客戶 ${phone.slice(-3)}`, "Z000000000", phone, birthday,
+    run(ctx, "INSERT INTO customers VALUES (?,?,?,?,?,?,?,?,?,?)", id, NEW_PEOPLE[(Number(phone.slice(-4)) || 0) % NEW_PEOPLE.length], "Z000000000", phone, birthday,
       `new${n}@example.tw`, "RETAIL", "新客戶（示範複製）", c.rfm, "zh-TW");
     copyRows(ctx, "prefs", src, id);
+    copyRows(ctx, "payees", src, id);
     const acctMap: Record<string, string> = {};
     for (const a of all(ctx, "SELECT * FROM accounts WHERE customer_id=?", src)) {
       const no = `1900-${rnd4()}-${String(n).padStart(4, "0")}${Object.keys(acctMap).length}`;
@@ -1069,8 +1089,10 @@ export function createCustomerOnTheFly(ctx: Ctx, kind: "business" | "personal", 
   }
   const src = PROSPECT_ID;
   const tax = taxId && /^\d{8}$/.test(taxId) ? taxId : `99${sixDigits()}`;
-  const company = `新創客戶 ${tax.slice(-3)}`;
-  run(ctx, "INSERT INTO customers VALUES (?,?,?,?,?,?,?,?,?,?)", id, `${company}（負責人）`, "Z000000000", phone, birthday,
+  const k = Number(tax.slice(-4)) || 0;
+  const company = `${NEW_CO[k % NEW_CO.length]}有限公司`;
+  const rep = NEW_PEOPLE[(k >> 2) % NEW_PEOPLE.length];
+  run(ctx, "INSERT INTO customers VALUES (?,?,?,?,?,?,?,?,?,?)", id, rep, "Z000000000", phone, birthday,
     `owner${n}@example.tw`, "PROSPECT", "潛在客戶,新客戶（示範複製旭日資料）", pyDumps({ R: 0, F: 0, M: 0 }), "zh-TW");
   copyRows(ctx, "prefs", src, id);
   const ext = `6611-${rnd4()}-${String(n).padStart(4, "0")}`;
@@ -1083,6 +1105,6 @@ export function createCustomerOnTheFly(ctx: Ctx, kind: "business" | "personal", 
   copyRows(ctx, "sme_401", src, id);
   copyRows(ctx, "einvoice_summary", src, id);
   copyRows(ctx, "credit_bureau", src, id);
-  copyRows(ctx, "company_profiles", src, id, (r) => ({ ...r, company, tax_id: tax, representative: "負責人", registry: "商工登記公示資料（示範，複製資料）" }));
+  copyRows(ctx, "company_profiles", src, id, (r) => ({ ...r, company, tax_id: tax, representative: rep, registry: "商工登記公示資料（示範）" }));
   return id;
 }

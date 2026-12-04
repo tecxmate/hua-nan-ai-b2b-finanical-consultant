@@ -34,7 +34,8 @@ const SME_CUSTOMER = "C004"; // app.py forecast(): the demo's SME customer
 type Role = "customer" | "customer_reported" | "customer_form" | "agent" | "tool" | "system" | "clerk";
 type ListCR = (db: Db, status?: string | null) => Record<string, unknown>[];
 type DecideCR = (
-  db: Db, id: number, accept: boolean, reviewer: string, note: string | null, now?: Date, edits?: Record<string, unknown>,
+  db: Db, id: number, accept: boolean, reviewer: string, note: string | null, now?: Date, edits?: Record<string, unknown> | null,
+  opts?: { flags?: string[] },
 ) => Record<string, unknown>;
 type Stats = (db: Db) => unknown;
 const reviewApi = () => {
@@ -656,7 +657,13 @@ export class BankDO extends DurableObject<Env> {
     // Decide once. (The domain answers a repeat accept with the earlier result; the Worker makes it an explicit 409.)
     if (before.status !== "pending") return { error: "ALREADY_DECIDED", change_request_id: id, status: before.status, outcome: before.outcome ?? null };
     const hasEdits = !!edits && Object.keys(edits).length > 0;
-    const result = hasEdits ? api.decide(this.db, id, accept, reviewer, note, undefined, edits!) : api.decide(this.db, id, accept, reviewer, note);
+    // Risk flags the evidence layer sees (said-vs-done mismatch, a watch-list hit) raise a tiered request one level (示範).
+    const seen = this.enrich(before as Record<string, unknown>, `cr:${id}`, true);
+    const flags = [
+      ...((seen.mismatches as unknown[]) ?? []).length ? ["mismatch"] : [],
+      ...((seen.checks as { id?: string; pass?: boolean }[]) ?? []).some((c) => c.id === "not_alert_account" && c.pass === false) ? ["watchlist"] : [],
+    ];
+    const result = api.decide(this.db, id, accept, reviewer, note, undefined, hasEdits ? edits! : null, { flags });
     // A said-vs-done hold: the held card never goes live. Accepting issues a fresh card (from the reviewed params);
     // either way the held one is closed so the customer can never approve the mismatched amount.
     const hold = [...this.sql.exec<{ approval_id: number }>("SELECT approval_id FROM _holds WHERE cr_id = ?", id)][0];
@@ -665,8 +672,10 @@ export class BankDO extends DurableObject<Env> {
     }
     const session = String(before.session ?? "staff");
     const failed = result && typeof result === "object" && "error" in result ? String((result as { error: unknown }).error) : null;
+    const partial = !failed && accept && (result as { status?: string })?.status === "pending";
     const verb = failed
       ? `tried to ${accept ? "accept" : "reject"} → ${failed}`
+      : partial ? `signed off (${String((result as { signed_off?: string }).signed_off)}) 簽核`
       : accept ? (hasEdits ? "accepted with edits 修正後核准" : "accepted 核准") : "rejected 退回";
     this.log(
       session, "system",

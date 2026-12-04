@@ -31,7 +31,7 @@
     'f.docs':'文件', 'f.upload':'上傳（示範）', 'f.recheck':'依此金額重新預審', 'f.apply':'送出申請（電子簽署）', 'f.benef':'受款人', 'f.fxamt':'匯出金額',
     'f.code':'性質別', 'f.inv':'發票號碼', 'f.vdate':'預定匯出日', 'f.fee':'手續費＋郵電費', 'f.release':'送出放行', 'f.needacct':'需先完成法人開戶（d）才能送出放行。',
     'f.from':'來源：', 'f.cards':'待您確認',
-    'sug.factors':'影響貸款條件的因素', 'sug.ext':'彙整公開資訊', 'sug.tx':'最近交易', 'sug.cash':'現金夠用嗎？',
+    'sug.factors':'影響貸款條件的因素', 'sug.ext':'彙整公開資訊', 'sug.tx':'最近交易', 'sug.mom':'轉 5,000 元給林媽媽', 'ws.s3p':'帳戶總覽', 'sug.cash':'現金夠用嗎？',
   };
   const EN = {
     'ws.tab':'Workspace', 'ws.chat':'Assistant', 'ws.title':'Workspace',
@@ -62,7 +62,7 @@
     'f.docs':'Documents', 'f.upload':'Upload (demo)', 'f.recheck':'Re-check this amount', 'f.apply':'Submit application (e-sign)', 'f.benef':'Beneficiary', 'f.fxamt':'Amount',
     'f.code':'Purpose code', 'f.inv':'Invoice no.', 'f.vdate':'Value date', 'f.fee':'Fees + cable', 'f.release':'Submit for approval', 'f.needacct':'Open the corporate account (d) first, then submit for approval.',
     'f.from':'Source: ', 'f.cards':'Waiting for you',
-    'sug.factors':'What drives my terms', 'sug.ext':'Public company data', 'sug.tx':'Recent transactions', 'sug.cash':'Will cash last?',
+    'sug.factors':'What drives my terms', 'sug.ext':'Public company data', 'sug.tx':'Recent transactions', 'sug.mom':'Send NT$5,000 to 林媽媽', 'ws.s3p':'Accounts', 'sug.cash':'Will cash last?',
   };
   try { Object.assign(I18N.zh, ZH); Object.assign(I18N.en, EN); } catch (e) {}
   const t = (k, v) => T(k, v);
@@ -191,7 +191,7 @@
     const step = !S.verified ? 1 : !S.consented && (kindOf(S.customer) || {}).sme !== false ? 2 : 3;
     main.innerHTML = `<h1 class="title ws-title">${esc(t('ws.title'))}</h1>` +
       sec(1, t('ws.s1'), signIn(), step === 1 ? 'on' : 'done') + sec(2, t('ws.s2'), consent(), step === 2 ? 'on' : S.consented ? 'done' : '') +
-      sec(3, t('ws.s3'), dash(), S.consented || Object.keys(S.dash).length ? 'on' : '') + sec(4, t('ws.s4'), plan(), S.plan ? 'on' : '') +
+      sec(3, t((kindOf(S.customer) || {}).sme || (kindOf(S.customer) || {}).biz || !S.verified ? 'ws.s3' : 'ws.s3p'), dash(), S.consented || Object.keys(S.dash).length ? 'on' : '') + sec(4, t('ws.s4'), plan(), S.plan ? 'on' : '') +
       '';
     wire();
     Object.values(S.dash).forEach(c => { c.fresh = false; });
@@ -225,7 +225,7 @@
     try { await fn(); } catch (e) { S.err = humanError(e); } finally {
       S.busy = false; ws.classList.remove('busy'); render(); syncSuggest();
       // after sign-in, the dashboard (headline + cards) is the point: bring its top into view, never the plan below it
-      if (dashFocus) { dashFocus = false; const d = document.getElementById('ws-s3'); if (d) requestAnimationFrame(() => { const y = d.getBoundingClientRect().top + window.scrollY - 72; window.scrollTo({ top: Math.max(0, y) }); }); }
+      if (dashFocus) { dashFocus = false; const d = document.getElementById('ws-s3'); if (d) requestAnimationFrame(() => { if (ws.scrollHeight > ws.clientHeight + 4) ws.scrollTo({ top: Math.max(0, d.offsetTop - ws.offsetTop - 8) }); else { const y = d.getBoundingClientRect().top + window.scrollY - 72; window.scrollTo({ top: Math.max(0, y) }); } }); }
     }
   }
   const note = text => { if (typeof add === 'function') add('sysnote', text); };
@@ -367,11 +367,11 @@
     if (typeof setSuggest !== 'function') return;
     const p = kindOf(S.customer);
     if (!S.verified || !p) setSuggest(['sug.sme', 'sug.c008', 'sug.1']);
-    else if (p.id === 'C007') setSuggest(['sug.biz', 'sug.acct', 'sug.loan', 'sug.fx', 'sug.factors']);
-    else if (p.sme && !p.ext && p.id !== 'C008') setSuggest(['sug.biz', 'sug.acct', 'sug.loan', 'sug.fx', 'sug.factors']);
+    else if (p.id === 'C007') setSuggest(['sug.sme', 'sug.acct', 'sug.loan', 'sug.fx']);
+    else if (p.sme && !p.ext && p.id !== 'C008') setSuggest(['sug.sme', 'sug.acct', 'sug.loan', 'sug.fx']);
     else if (p.id === 'C008') setSuggest(['sug.ext', 'sug.factors', 'sug.loan', 'sug.biz']);
     else if (p.biz) setSuggest(['sug.cash', 'sug.1', 'sug.biz']);
-    else setSuggest(['sug.tx', 'sug.1', 'sug.3']);
+    else setSuggest(['sug.tx', 'sug.mom', 'sug.3']);
   }
 
   // ---------- phone tabs ----------
