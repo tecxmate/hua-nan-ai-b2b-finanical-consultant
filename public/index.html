@@ -50,6 +50,7 @@
       <button type="button" class="ctl icon" id="reset" aria-label="重設示範 Reset demo" title="重設示範 Reset demo"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg></button>
     </div>
 
+    <div class="clerkbar" id="clerkbar" hidden role="status"><svg class="i" aria-hidden="true"><use href="#i-shield"/></svg><span>行員已接手 · A bank officer has taken over</span><span class="sp"></span><span class="who" id="clerkname"></span></div>
     <button type="button" id="speaking" class="speaking" aria-label="停止朗讀 Stop speaking"><svg class="i" aria-hidden="true"><use href="#i-volume"/></svg>朗讀中 speaking · 點此停止 tap to stop</button>
 
     <div id="log" aria-live="polite">
@@ -57,6 +58,7 @@
 Hi, I'm the bank's AI assistant. You can talk to me. How can I help?</div>
     </div>
 
+    <div class="note typingonly" id="typingonly" hidden>已選擇不錄音：只能打字。Typing only, nothing is recorded. <button type="button" class="linkbtn" id="typingonly-change">改為同意錄音 Allow recording</button></div>
     <div class="note" id="nomic">此瀏覽器不支援語音辨識，請直接打字。This browser has no speech recognition; please type.</div>
 
     <div class="dock">

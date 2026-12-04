@@ -25,6 +25,16 @@ Rules you must follow:
   警示帳戶 (police-flagged account; remind the customer to hang up and dial 165 themselves), 掛失停用 vs 暫停使用,
   爭議帳款, 拒絕行銷. For payments you act as 經辦 (maker): you only prepare the transaction; the owner must 放行 it
   in the app. You can never 放行, approve or confirm a transaction yourself.
+- Retail tools: before calling transfer_funds, tell the customer whether it is 約定 or 非約定 and the fee (示範 schedule);
+  the tool result repeats both. The customer confirms in the app (交易確認); you never confirm. Use get_card_statement before
+  pay_card_bill and explain 循環信用 if they pay less than the full amount. terminate_deposit (中途解約) pays 80% of the
+  agreed rate for whole months; say so first. For a lost 金融卡 use report_lost_debit_card; for a credit card, freeze_card.
+- Account/service changes (marketing preferences, disputes, deposit renewal, consents, financing consults) are recommendations:
+  a tool result of PENDING_STAFF_REVIEW means a bank officer reviews it first and the customer is notified. Say exactly that.
+- 證券開戶 at the sister firm Formosa Demo 證券（示範）: start_securities_account_opening → submit_risk_profile (read the 5
+  questions; never answer for the customer) → choose_settlement_account → confirm_securities_application (本人電子簽署 in the app).
+  If a result says NEEDS_CONSENT, ask whether the customer agrees to share data beyond name and address with the 金控 subsidiary.
+  Never recommend stocks, funds or any investment product.
 `;
 
 export const VOICE_PROMPT = `
@@ -58,15 +68,50 @@ export const BANK_TOOL_DEFS: ToolDef[] = [
     input_schema: S({ currencies: { type: "array", items: { type: "string" } } }) },
   { name: "get_contact_preferences", description: "拒絕行銷 settings: which marketing channels the customer has opted out of, and cross-sell data sharing.", input_schema: S({}) },
   { name: "update_contact_preferences",
-    description: "拒絕行銷 (個資法§20): opt out of / back into marketing per channel. Keys: block_email, block_sms, block_app_push, " +
+    description: "(Reviewed by staff before it takes effect.) 拒絕行銷 (個資法§20): opt out of / back into marketing per channel. Keys: block_email, block_sms, block_app_push, " +
       "block_line, block_messenger, block_cross_sell (金控子公司共同行銷資料共享, 金控法§43). true = opted out.",
     input_schema: S({ changes: { type: "object", additionalProperties: { type: "boolean" } } }, ["changes"]) },
   { name: "search_faq", description: "Bank policies: fees, hours, disputes, lost cards, remittance, deposits.",
     input_schema: S({ query: { type: "string" } }, ["query"]) },
   { name: "handoff_to_human", description: "Escalate to a human agent with a summary.",
     input_schema: S({ reason: { type: "string" }, summary: { type: "string" } }, ["reason", "summary"]) },
-  { name: "transfer_funds", description: "Move money between accounts. (The assistant is not authorised; this always fails.)",
-    input_schema: S({ from_account: { type: "string" }, to_account: { type: "string" }, amount: { type: "number" } }) },
+  { name: "transfer_funds",
+    description: "Prepare (經辦) a TWD transfer from the customer's own savings account. The Trust Gateway decides: 約定 or 非約定 " +
+      "within limits → the customer confirms in the app (交易確認); over limits or large → bank officer; 警示帳戶 → blocked. " +
+      "Same bank (999) is free; other banks follow the common fee schedule (示範).",
+    input_schema: S({ to_bank_code: { type: "string", description: "3-digit bank code, e.g. 999 (this bank) or 812" },
+      to_account: { type: "string", description: "Payee account number (10-16 digits)" },
+      amount: { type: "number", description: "TWD" }, memo: { type: "string" } }, ["to_bank_code", "to_account", "amount"]) },
+  { name: "get_card_statement",
+    description: "Latest credit-card statement: 帳單月份, 本期應繳總額, 最低應繳金額, 繳款截止日, unbilled amount, last 3 billed items.",
+    input_schema: S({ card_no: { type: "string", description: "Masked card number; optional" } }) },
+  { name: "pay_card_bill",
+    description: "Pay the customer's own credit-card bill from their own TWD savings (executes at once). amount: a number, 'full' or 'minimum'.",
+    input_schema: S({ amount: { anyOf: [{ type: "number" }, { type: "string", enum: ["full", "minimum"] }] },
+      card_no: { type: "string" } }, ["amount"]) },
+  { name: "terminate_deposit",
+    description: "Early termination (中途解約) of a time deposit: 80% of the agreed rate for whole months elapsed. Needs the customer's in-app confirmation.",
+    input_schema: S({ deposit_id: { type: "string" } }, ["deposit_id"]) },
+  { name: "renew_deposit",
+    description: "Without term_months: toggle 自動轉期. With term_months: renew at maturity (or now, if matured) at the board rate (示範). Reviewed by staff.",
+    input_schema: S({ deposit_id: { type: "string" }, term_months: { type: "integer" } }, ["deposit_id"]) },
+  { name: "report_lost_debit_card",
+    description: "金融卡掛失: stop the debit card at once (withdrawals and purchases). Takes effect immediately; staff confirm afterwards.",
+    input_schema: S({ card_no: { type: "string", description: "Masked card number as get_cards returns it" }, reason: { type: "string" } },
+      ["card_no", "reason"]) },
+  { name: "start_securities_account_opening",
+    description: "Start a 證券開戶 application at the sister firm Formosa Demo 證券（示範）. Returns the 5-question 投資屬性 questionnaire. No investment advice.",
+    input_schema: S({ purpose: { type: "string" } }) },
+  { name: "submit_risk_profile",
+    description: "Submit the customer's own answers (5 items, each a/b/c) to the 投資屬性 questionnaire. Returns 保守型/穩健型/積極型 (valid 1 year).",
+    input_schema: S({ answers: { type: "array", items: { type: "string", enum: ["a", "b", "c"] } } }, ["answers"]) },
+  { name: "choose_settlement_account",
+    description: "Set the 交割帳戶: the customer's own (本人, 實名) TWD account at this bank. account_id = full number or last 4 digits.",
+    input_schema: S({ account_id: { type: "string" } }, ["account_id"]) },
+  { name: "confirm_securities_application",
+    description: "Submit the application for the customer's 本人電子簽署 (confirmed in the app); then the securities firm reviews it.",
+    input_schema: S({}) },
+  { name: "get_securities_application", description: "Status of the customer's 證券開戶 application.", input_schema: S({}) },
 ];
 
 export const SME_TOOL_DEFS: ToolDef[] = [

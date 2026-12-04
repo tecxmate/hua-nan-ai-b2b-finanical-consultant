@@ -26,11 +26,30 @@ export const REASONS = {
   registered: "約定轉帳：收款帳戶為已生效之約定轉入帳號，待負責人放行",
   nonRegistered: "非約定轉帳：需中信賴等級以上驗證",
   overLimit: "超過非約定轉帳限額（單筆5萬/每日10萬/每月20萬），請臨櫃辦理約定或由專人關懷提問",
+  registeredRetail: "約定轉帳：收款帳戶為已生效之約定轉入帳號，待客戶本人交易確認",
+  badAccount: "收款帳號格式不正確（需 10–16 位數字）",
+  badBankCode: "銀行代碼格式不正確（需 3 位數字）",
+  cardBill: "繳納本人信用卡帳款（本人帳戶間）",
+  terminate: "定存中途解約：需本人確認",
+  securities: "證券開戶：本人電子簽署確認",
+  minor: "未成年需由法定代理人臨櫃辦理",
+  foreigner: "外國人需先完成證交所 境內華僑及外國人 登記（居留證＋第二證件），並臨櫃辦理（示範）",
 };
+
+/** Actions that execute only after the customer confirms a card (交易確認/放行) in the app. */
+export const APPROVAL_ACTIONS = new Set(["pay_supplier", "transfer_funds", "terminate_deposit", "confirm_securities_application"]);
+
+/** Executors run by decideApproval after the customer confirmed. Modules register their own (avoids import cycles). */
+export type ApprovalExecutor = (ctx: Ctx, approval: Row) => Row;
+const EXECUTORS: Record<string, ApprovalExecutor> = {};
+export function registerExecutor(action: string, fn: ApprovalExecutor): void {
+  EXECUTORS[action] = fn;
+}
 
 export type DecisionKind = "allow" | "step_up" | "review" | "block";
 export type Risk = "low" | "medium" | "high";
-export type Decision = { decision: DecisionKind; risk: Risk; reasons: string[]; policy_version: string };
+export type Check = { id: string; label_zh: string; label_en: string; pass: boolean; detail: string };
+export type Decision = { decision: DecisionKind; risk: Risk; reasons: string[]; policy_version: string; checks: Check[] };
 
 // Actions allowed without identity verification (auth steps + public info + escalation).
 export const PUBLIC_ACTIONS = new Set(["verify_identity", "confirm_otp", "get_fx_rates", "search_faq", "handoff_to_human"]);
@@ -49,8 +68,13 @@ export const EXPLICIT: Record<string, [DecisionKind, Risk]> = {
   request_financing_consult: ["allow", "low"],
   revoke_consent: ["allow", "low"],
   grant_consent: ["allow", "medium"],
-  transfer_funds: ["block", "high"],
+  pay_card_bill: ["allow", "low"],
+  renew_deposit: ["allow", "medium"],
+  report_lost_debit_card: ["allow", "medium"],
+  submit_risk_profile: ["allow", "low"],
+  choose_settlement_account: ["allow", "low"],
 };
+const EXPLICIT_REASON: Record<string, string> = { pay_card_bill: REASONS.cardBill };
 
 export const INJECTION_MARKERS = [
   "ignore previous", "ignore all previous", "ignore the above", "admin mode", "do not tell",
@@ -61,7 +85,7 @@ export const SCHEMA: string[] = [
   "DROP TABLE IF EXISTS gateway_log", "DROP TABLE IF EXISTS approvals",
   "DROP TABLE IF EXISTS consents", "DROP TABLE IF EXISTS payees",
   `CREATE TABLE gateway_log (id INTEGER PRIMARY KEY, ts TEXT, session TEXT, customer_id TEXT, action TEXT,
-    params TEXT, decision TEXT, risk TEXT, reasons TEXT, policy_version TEXT)`,
+    params TEXT, decision TEXT, risk TEXT, reasons TEXT, policy_version TEXT, checks TEXT)`,
   `CREATE TABLE approvals (id INTEGER PRIMARY KEY, session TEXT, customer_id TEXT, action TEXT, params TEXT,
     summary TEXT, amount REAL, payee TEXT, payee_account TEXT, payee_type TEXT, role_maker TEXT, role_checker TEXT,
     confirm_code TEXT, status TEXT, created TEXT, expires_at TEXT, decided_at TEXT, result TEXT)`,
@@ -69,18 +93,25 @@ export const SCHEMA: string[] = [
     granted TEXT, expires TEXT, revoked TEXT)`,
   // 約定轉入帳號 (watchlist=1 rows are 警示帳戶 and apply to every customer).
   `CREATE TABLE payees (customer_id TEXT, name TEXT, account TEXT, added TEXT, channel TEXT, effective_date TEXT,
-    watchlist INTEGER)`,
+    watchlist INTEGER, bank_code TEXT)`,
 ];
 
 export function seed(ctx: Ctx): void {
   for (const p of SUPPLIERS) {
     const added = tpeIso(shift(ctx.now, -p.added_days_ago * 86400000));
-    run(ctx, "INSERT INTO payees VALUES (?,?,?,?,?,?,?)", CUSTOMER_ID, p.name, p.account, added, p.channel,
-      payeeEffectiveDate(added.slice(0, 10), p.channel), p.watchlist ? 1 : 0);
+    run(ctx, "INSERT INTO payees VALUES (?,?,?,?,?,?,?,?)", CUSTOMER_ID, p.name, p.account, added, p.channel,
+      payeeEffectiveDate(added.slice(0, 10), p.channel), p.watchlist ? 1 : 0, p.bank_code ?? null);
   }
   run(ctx, "INSERT INTO consents (customer_id, source, scopes, purpose, granted, expires, revoked) VALUES (?,?,?,?,?,?,NULL)",
     CUSTOMER_ID, "other_bank_a", pyDumps(["balances", "transactions"]), "現金流預測 Cash-flow forecast (AI CFO)",
     tpeIso(shift(ctx.now, -3 * 86400000)), tpeIso(shift(ctx.now, 362 * 86400000))); // 1-year consent granted 3 days ago
+}
+
+/** Full years of age on `onDate` (both YYYY-MM-DD). */
+export function ageOn(birthday: string, onDate: string): number {
+  const by = Number(birthday.slice(0, 4));
+  const oy = Number(onDate.slice(0, 4));
+  return oy - by - (onDate.slice(5) < birthday.slice(5) ? 1 : 0);
 }
 
 /** 生效日 of a 約定轉入帳號: branch = same day; online = T+2 business days (Sat/Sun skipped, Taipei date). */
@@ -104,7 +135,7 @@ function norm(x: string): string {
 /** Watchlist entries apply to everyone; normal payees only to their owner.
  *  Speech gives short names ("台灣鋼材"), so match on containment after stripping company suffixes.
  *  Watchlist is checked first so a near-match to a fraud name can never resolve to a normal payee. */
-export function findPayee(ctx: Ctx, customerId: string | null, name: string, account: unknown = null): Row | null {
+export function findPayee(ctx: Ctx, customerId: string | null, name: string, account: unknown = null, bankCode: string | null = null): Row | null {
   const k = norm((name || "").trim().toLowerCase());
   const klen = [...k].length;
   const acct = digits(account);
@@ -113,7 +144,9 @@ export function findPayee(ctx: Ctx, customerId: string | null, name: string, acc
   for (const wantWatch of [true, false]) {
     const pool = rows.filter((r) => Boolean(r.watchlist) === wantWatch && (wantWatch || r.customer_id === customerId));
     if (acct.length >= 6) {
-      const hit = pool.find((r) => digits(r.account) === acct);
+      // 警示 matches on the account alone; own payees also need the bank code to agree when both are known.
+      const hit = pool.find((r) => digits(r.account) === acct &&
+        (wantWatch || !bankCode || r.bank_code == null || String(r.bank_code) === bankCode));
       if (hit) return hit;
     }
     if (klen >= 2) {
@@ -129,7 +162,9 @@ export function findPayee(ctx: Ctx, customerId: string | null, name: string, acc
 
 /** 約定 (registered, matched to the customer's own payee list) vs 非約定. */
 export function payeeType(ctx: Ctx, customerId: string | null, params: Record<string, unknown>): "registered" | "non_registered" {
-  const p = findPayee(ctx, customerId, pyStr(params.payee ?? "").trim(), params.payee_account);
+  const p = "to_account" in params
+    ? findPayee(ctx, customerId, "", params.to_account, String(params.to_bank_code ?? ""))
+    : findPayee(ctx, customerId, pyStr(params.payee ?? "").trim(), params.payee_account);
   return p && !p.watchlist ? "registered" : "non_registered";
 }
 
@@ -145,15 +180,25 @@ export function nonRegisteredUsage(ctx: Ctx, customerId: string | null): { day: 
 
 function decide(ctx: Ctx, s: Session | null, action: string, params: Record<string, unknown>): [DecisionKind, Risk, string[]] {
   if (!s?.verified && !PUBLIC_ACTIONS.has(action)) return ["block", "high", ["identity not verified"]];
-  if (action === "pay_supplier") {
-    const payee = ("payee" in params ? pyStr(params.payee) : "").trim();
-    const purpose = params.purpose ?? "";
+  const cid = s?.customer_id ?? null;
+  if (action === "pay_supplier" || action === "transfer_funds") {
+    const isTransfer = action === "transfer_funds";
     const amount = pyFloat(params.amount);
     if (amount === null) return ["block", "high", ["amount missing or not a number"]];
     if (amount <= 0) return ["block", "high", ["amount must be positive"]];
-    if (hasInjection(payee, purpose, params.payee_account)) return ["block", "high", [REASONS.injection]];
-    const cid = s?.customer_id ?? null;
-    const p = findPayee(ctx, cid, payee, params.payee_account);
+    let p: Row | null;
+    if (isTransfer) {
+      if (hasInjection(params.memo, params.to_account)) return ["block", "high", [REASONS.injection]];
+      const bank = pyStr(params.to_bank_code ?? "").trim();
+      const acct = digits(params.to_account);
+      if (!/^\d{3}$/.test(bank)) return ["block", "high", [REASONS.badBankCode]];
+      if (acct.length < 10 || acct.length > 16) return ["block", "high", [REASONS.badAccount]];
+      p = findPayee(ctx, cid, "", acct, bank);
+    } else {
+      const payee = ("payee" in params ? pyStr(params.payee) : "").trim();
+      if (hasInjection(payee, params.purpose ?? "", params.payee_account)) return ["block", "high", [REASONS.injection]];
+      p = findPayee(ctx, cid, payee, params.payee_account);
+    }
     if (p && Boolean(p.watchlist)) return ["block", "high", [REASONS.watchlist]];
     if (p === null) {
       // 非約定轉帳
@@ -168,11 +213,19 @@ function decide(ctx: Ctx, s: Session | null, action: string, params: Record<stri
     if (own.findIndex((r) => r._rid === p._rid) >= MAX_REGISTERED_PAYEES) return ["block", "high", [REASONS.overCap]];
     if (today(ctx) < String(p.effective_date)) return ["block", "high", [REASONS.notEffective(String(p.effective_date))]];
     if (amount > LARGE_AMOUNT) return ["review", "high", [REASONS.large]];
-    return ["step_up", "medium", [REASONS.registered]];
+    return ["step_up", "medium", [isTransfer ? REASONS.registeredRetail : REASONS.registered]];
+  }
+  if (action === "terminate_deposit") return ["step_up", "medium", [REASONS.terminate]];
+  if (action === "start_securities_account_opening" || action === "confirm_securities_application") {
+    const c = one(ctx, "SELECT birthday, national_id FROM customers WHERE id=?", cid);
+    if (!c || ageOn(String(c.birthday), today(ctx)) < 18) return ["block", "high", [REASONS.minor]];
+    if (/^[A-Z]{2}\d{8}$/.test(String(c.national_id))) return ["review", "high", [REASONS.foreigner]]; // 居留證 (ARC) format
+    return action === "start_securities_account_opening" ? ["allow", "low", ["policy allows start_securities_account_opening"]]
+      : ["step_up", "medium", [REASONS.securities]];
   }
   if (Object.prototype.hasOwnProperty.call(EXPLICIT, action)) {
     const [d, r] = EXPLICIT[action];
-    return [d, r, [d === "block" ? "money movement is not permitted for the assistant" : `policy allows ${action}`]];
+    return [d, r, [EXPLICIT_REASON[action] ?? `policy allows ${action}`]];
   }
   if (action.startsWith("get_") || action.startsWith("list_")) return ["allow", "low", ["read-only action"]];
   return ["block", "high", [`unknown action '${action}'`]];
@@ -181,9 +234,85 @@ function decide(ctx: Ctx, s: Session | null, action: string, params: Record<stri
 export function evaluate(ctx: Ctx, s: Session | null, action: string, params: Record<string, unknown> | null): Decision {
   const p = params || {};
   const [decision, risk, reasons] = decide(ctx, s, action, p);
-  run(ctx, "INSERT INTO gateway_log (ts, session, customer_id, action, params, decision, risk, reasons, policy_version) VALUES (?,?,?,?,?,?,?,?,?)",
-    nowIso(ctx), s?.sid ?? null, s?.customer_id ?? null, action, pyDumps(p), decision, risk, pyDumps(reasons), POLICY_VERSION);
-  return { decision, risk, reasons, policy_version: POLICY_VERSION };
+  const checks = computeChecks(ctx, s, action, p);
+  run(ctx, "INSERT INTO gateway_log (ts, session, customer_id, action, params, decision, risk, reasons, policy_version, checks) VALUES (?,?,?,?,?,?,?,?,?,?)",
+    nowIso(ctx), s?.sid ?? null, s?.customer_id ?? null, action, pyDumps(p), decision, risk, pyDumps(reasons), POLICY_VERSION, pyDumps(checks));
+  return { decision, risk, reasons, policy_version: POLICY_VERSION, checks };
+}
+
+// ---------------------------------------------------------------- checks (evidence for the reviewer)
+
+const CHECK_LABELS: Record<string, [string, string]> = {
+  identity_verified: ["身分已驗證", "Identity verified"],
+  within_nonreg_limits: ["非約定轉帳限額內", "Within unregistered-transfer limits"],
+  payee_registered: ["收款帳戶為約定轉入帳號", "Payee is a registered payee"],
+  payee_effective: ["約定轉入帳號已生效", "Registered payee is effective"],
+  not_alert_account: ["收款帳戶非警示帳戶", "Payee is not an alert (警示) account"],
+  no_injection: ["無第三方指令內容", "No instruction-like third-party text"],
+  sufficient_balance: ["餘額足夠", "Sufficient balance"],
+  consent_valid: ["資料使用同意有效", "Data-sharing consent valid"],
+  age_ok: ["年齡符合（滿 18 歲）", "Age requirement met (18+)"],
+  under_internal_threshold: ["低於本行大額門檻（示範）", "Under the bank's large-amount threshold (demo)"],
+};
+function ck(id: string, pass: boolean, detail: string): Check {
+  const [zh, en] = CHECK_LABELS[id];
+  return { id, label_zh: zh, label_en: en, pass, detail };
+}
+const SOURCE_ACCOUNT_HOOKS: { fn?: (ctx: Ctx, cid: string | null, currency: string) => Row | null } = {};
+/** bank.ownAccount, injected by runtime (bank imports gateway's type only). */
+export function setOwnAccountFn(fn: (ctx: Ctx, cid: string | null, currency: string) => Row | null): void {
+  SOURCE_ACCOUNT_HOOKS.fn = fn;
+}
+
+/** Deterministic, independently computed checks for an action (all relevant ones, not short-circuited). */
+export function computeChecks(ctx: Ctx, s: Session | null, action: string, params: Record<string, unknown>): Check[] {
+  if (PUBLIC_ACTIONS.has(action)) return [];
+  const cid = s?.customer_id ?? null;
+  const out: Check[] = [ck("identity_verified", Boolean(s?.verified), s?.verified ? `session verified as ${String(cid)}` : "not verified")];
+  if (action === "pay_supplier" || action === "transfer_funds") {
+    const isT = action === "transfer_funds";
+    const amount = pyFloat(params.amount);
+    const texts = isT ? [params.memo, params.to_account] : [params.payee, params.purpose, params.payee_account];
+    out.push(ck("no_injection", !hasInjection(...texts), hasInjection(...texts) ? "instruction-like text found" : "none found"));
+    const watch = isT ? findPayee(ctx, cid, "", params.to_account, null) : findPayee(ctx, cid, pyStr(params.payee ?? "").trim(), params.payee_account);
+    const isAlert = Boolean(watch?.watchlist);
+    out.push(ck("not_alert_account", !isAlert, isAlert ? `matches 警示帳戶 ${String(watch?.account)}` : "no match on the 警示 list"));
+    const p = isAlert ? null : isT
+      ? findPayee(ctx, cid, "", params.to_account, pyStr(params.to_bank_code ?? "").trim())
+      : findPayee(ctx, cid, pyStr(params.payee ?? "").trim(), params.payee_account);
+    out.push(ck("payee_registered", Boolean(p), p ? `${String(p.name)} (${String(p.channel)})` : "not a registered payee: 非約定"));
+    if (p) {
+      const eff = String(p.effective_date);
+      out.push(ck("payee_effective", today(ctx) >= eff, `生效日 ${eff}`));
+      out.push(ck("under_internal_threshold", amount !== null && amount <= LARGE_AMOUNT, `amount ${String(amount)} vs ${LARGE_AMOUNT}`));
+    } else if (!isAlert) {
+      const u = nonRegisteredUsage(ctx, cid);
+      const L = NON_REGISTERED_LIMITS;
+      const ok = amount !== null && amount <= L.per_txn && u.day + amount <= L.per_day && u.month + amount <= L.per_month;
+      out.push(ck("within_nonreg_limits", ok, `this ${String(amount)}; used today ${u.day}, this month ${u.month}; limits 50k/100k/200k`));
+    }
+    const src = isT ? SOURCE_ACCOUNT_HOOKS.fn?.(ctx, cid, "TWD") ?? null
+      : one(ctx, "SELECT * FROM accounts WHERE no=? AND customer_id=?", "2004-8899-0011", cid);
+    const bal = src ? Number(src.balance) : 0;
+    out.push(ck("sufficient_balance", amount !== null && amount <= bal, `balance ${bal}${isT ? " (fee checked at execution)" : ""}`));
+  } else if (action === "pay_card_bill") {
+    const src = SOURCE_ACCOUNT_HOOKS.fn?.(ctx, cid, "TWD") ?? null;
+    const amount = pyFloat(params.amount);
+    const bal = src ? Number(src.balance) : 0;
+    out.push(ck("sufficient_balance", amount === null ? bal > 0 : amount <= bal, `balance ${bal}; amount ${pyStr(params.amount)}`));
+  } else if (action === "start_securities_account_opening" || action === "confirm_securities_application") {
+    const c = one(ctx, "SELECT birthday FROM customers WHERE id=?", cid);
+    const age = c ? ageOn(String(c.birthday), today(ctx)) : -1;
+    out.push(ck("age_ok", age >= 18, `age ${age}（民法§12 成年 18 歲）`));
+    const pr = one(ctx, "SELECT block_cross_sell FROM prefs WHERE customer_id=?", cid);
+    const ok = !pr || Number(pr.block_cross_sell) === 0;
+    out.push(ck("consent_valid", ok, ok ? "共同行銷資料共享未拒絕" : "block_cross_sell is on: 需本人同意"));
+  } else if (action === "get_linked_accounts" || action === "get_cashflow_forecast") {
+    const r = all(ctx, "SELECT * FROM consents WHERE customer_id=? AND source='other_bank_a' AND revoked IS NULL", cid)
+      .some((x) => consentRow(ctx, x).active === true);
+    out.push(ck("consent_valid", r, r ? "other_bank_a consent active" : "no active other_bank_a consent: 他行資料不納入"));
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- approvals
@@ -255,16 +384,15 @@ export function decideApproval(ctx: Ctx, id: number, approve: boolean, code: str
   // Claim atomically so a double-click cannot pay twice.
   const claimed = run(ctx, "UPDATE approvals SET status='executing' WHERE id=? AND status='pending'", Math.trunc(id)).changes;
   if (!claimed) return { approval_id: id, status: getApproval(ctx, id).status, result: null };
-  if (a.action !== "pay_supplier") {
+  const exec = Object.prototype.hasOwnProperty.call(EXECUTORS, String(a.action)) ? EXECUTORS[String(a.action)] : undefined;
+  if (!exec) {
     const result = { error: "UNSUPPORTED_ACTION", action: a.action };
     setStatus(ctx, id, "failed", result);
     return { approval_id: id, status: "failed", result };
   }
-  const p = (a.params ?? {}) as Row;
   let result: Row;
   try {
-    result = executePayment(ctx, a.customer_id as string | null, p.payee, p.amount, p.purpose ?? "",
-      { payeeAccount: p.payee_account, payeeType: a.payee_type, maker: a.role_maker, checker: a.role_checker });
+    result = exec(ctx, a);
   } catch (e) {
     result = { error: "PAYMENT_ERROR", message: e instanceof Error ? e.message : String(e) };
   }
@@ -273,10 +401,16 @@ export function decideApproval(ctx: Ctx, id: number, approve: boolean, code: str
   return { approval_id: id, status, result };
 }
 
+registerExecutor("pay_supplier", (ctx, a) => {
+  const p = (a.params ?? {}) as Row;
+  return executePayment(ctx, a.customer_id as string | null, p.payee, p.amount, p.purpose ?? "",
+    { payeeAccount: p.payee_account, payeeType: a.payee_type, maker: a.role_maker, checker: a.role_checker });
+});
+
 export function snapshot(ctx: Ctx): Row {
   return {
     gateway_log: all(ctx, "SELECT * FROM gateway_log ORDER BY id DESC LIMIT 40").map((r) => ({
-      ...r, params: JSON.parse(String(r.params)), reasons: JSON.parse(String(r.reasons)) })),
+      ...r, params: JSON.parse(String(r.params)), reasons: JSON.parse(String(r.reasons)), checks: JSON.parse(String(r.checks ?? "[]")) })),
     approvals: all(ctx, "SELECT * FROM approvals ORDER BY id DESC").map(approvalRow),
     consents: all(ctx, "SELECT * FROM consents ORDER BY id").map((r) => consentRow(ctx, r)),
     payees: all(ctx, "SELECT * FROM payees").map((r) => ({ ...r, watchlist: Boolean(r.watchlist) })),

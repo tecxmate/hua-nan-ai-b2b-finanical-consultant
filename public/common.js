@@ -12,6 +12,9 @@ const icon = (name, cls) => `<svg class="i${cls ? ' ' + cls : ''}" aria-hidden="
 // ---------- icons (Lucide, ISC licence): one inline sprite injected into every page ----------
 (() => {
   const SYMBOLS = [
+    '<symbol id="i-play" viewBox="0 0 24 24"><path d="M6 3.8a1 1 0 0 1 1.5-.87l12 8.2a1 1 0 0 1 0 1.73l-12 8.2A1 1 0 0 1 6 20.2Z"/></symbol>',
+    '<symbol id="i-stop" viewBox="0 0 24 24"><rect width="14" height="14" x="5" y="5" rx="2"/></symbol>',
+    '<symbol id="i-user" viewBox="0 0 24 24"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>',
     "<symbol id=\"i-mic\" viewBox=\"0 0 24 24\"><path d=\"M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z\"/><path d=\"M19 10v2a7 7 0 0 1-14 0v-2\"/><path d=\"M12 19v3\"/></symbol>",
     "<symbol id=\"i-send\" viewBox=\"0 0 24 24\"><path d=\"M3.7 3.3a.5.5 0 0 0-.7.6L5.9 12l-2.9 8.1a.5.5 0 0 0 .7.6l17-8.2a.5.5 0 0 0 0-.9Z\"/><path d=\"M6 12h16\"/></symbol>",
     "<symbol id=\"i-shield\" viewBox=\"0 0 24 24\"><path d=\"M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z\"/></symbol>",

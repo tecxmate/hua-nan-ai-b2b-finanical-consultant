@@ -18,7 +18,7 @@ export const SCENARIOS: Record<string, number> = { base: 1.0, delay50: 0.5 }; //
 
 // 約定轉入帳號 seeded by gateway.seed, relative to seed time. Branch-registered payees take effect the same day;
 // online-registered ones on T+2 business days (生效日). watchlist = 警示帳戶 (applies to every customer).
-export type PayeeSeed = { name: string; account: string; added_days_ago: number; channel: "branch" | "online"; watchlist?: boolean };
+export type PayeeSeed = { name: string; account: string; added_days_ago: number; channel: "branch" | "online"; watchlist?: boolean; bank_code?: string };
 export const SUPPLIERS: PayeeSeed[] = [
   { name: "台灣鋼材股份有限公司", account: "8121-0001-2345", added_days_ago: 420, channel: "branch" },
   { name: "精工模具有限公司", account: "8122-0002-3456", added_days_ago: 190, channel: "online" },

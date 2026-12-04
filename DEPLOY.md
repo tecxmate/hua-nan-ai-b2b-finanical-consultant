@@ -81,3 +81,24 @@ the gateway must pass `anthropic-beta` headers and the `output_config` / `fallba
 `GET /api/whoami` → `{tenant, mcp_url, turns_left}`. Point any MCP client (Streamable HTTP) at `mcp_url`
 (`https://<host>/mcp/<tenant>`): stateless, JSON responses, no SSE. The tenant in the URL is the only credential, so the
 voice agent acts on the **same** bank the visitor sees in the console. Every tool takes `session_id` (one per call).
+
+## 7. Recordings, transcripts and staff review (v3/v4)
+
+**Recording notice (demo).** The customer app asks before the first mic use: 「本服務將錄音並保存對話紀錄，以確保服務品質與交易安全（示範）」.
+Clips (`POST /api/audio`, `POST /mcp/<tenant>/audio`; audio/webm, ogg, mp4 or wav, checked by type *and* magic bytes,
+max 2,000,000 bytes because a Durable Object SQLite row caps at 2 MB) and the transcript (`_interactions`) live in that
+visitor's BankDO. **Retention: kept until the tenant is reset** (Reset demo, or a `SCHEMA` bump in `src/bank-do.ts`),
+never shared across tenants. Uploads count against `TOOL_IP_DAILY_LIMIT`. Fictional data only: do not record real customers.
+
+**Evidence and lanes** are computed in `src/evidence.ts` with no LLM: amounts are normalised (2萬 = 兩萬 = 20,000 = NT$20000),
+each key field is matched against what the customer said, and an item goes to the fast lane only when every gateway
+check passes, every field has evidence, nothing disagrees and no risk flag is raised (first payment, ≥ 100k, age ≥ 65,
+distress/scam words, the agent claiming "done" while pending).
+
+**Optional LLM cross-check.** Set var `CHECKER_MODEL` (e.g. `claude-haiku-5-5`) to have each new change request or
+approval checked once against the customer's lines. It is advisory (`llm_check` on the review item) and never changes
+the lane. Off by default; when on, it adds one small model call per change request.
+
+**Clerk-led mode.** `POST /api/sessions/<sid>/takeover` makes the AI a silent assistant for that session: read-only
+tools only (writes are held back at execution), suggestions in `_suggestions`, the customer gets 「行員已接手，請稍候」
+and polls `/api/messages` for the clerk's replies.

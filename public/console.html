@@ -32,6 +32,27 @@
 </header>
 
 <main class="admin">
+  <div class="card crq" id="crq">
+    <div class="ch"><div><h2>待審核變更 Change requests</h2><p class="sub">AI 只提出建議，行員核准後才生效；證據逐欄比對，只有例外才完整覆核 · the AI recommends; evidence per field, only exceptions get a full review</p></div><span class="sp"></span>
+      <div class="seg" role="tablist" aria-label="佇列 Queue">
+        <button type="button" role="tab" data-f="fast" aria-selected="true">快速核准 Fast lane <b id="n-fast">0</b></button>
+        <button type="button" role="tab" data-f="full" aria-selected="false">完整覆核 Full review <b id="n-full">0</b></button>
+        <button type="button" role="tab" data-f="done" aria-selected="false">已處理 Done <b id="n-done">0</b></button>
+      </div></div>
+    <div class="crq-body" id="crq-body"></div>
+  </div>
+
+  <div class="card corr" id="corr">
+    <div class="ch"><div><h2>AI 修正率 Correction rate</h2><p class="sub">行員核准時改了多少，決定每類動作的自主層級 · how often officers correct the AI sets each action's autonomy</p></div></div>
+    <div class="tw"><table id="corrt"></table></div>
+    <p class="fine" id="corr-note">示範 = 模擬試行資料（示範）simulated pilot data; live decisions are added on top. QA 抽樣率 20%（示範）.</p>
+  </div>
+
+  <div class="card sess" id="sess">
+    <div class="ch"><div><h2>對話 Sessions <span class="n" id="n-sess"></span></h2><p class="sub">行員可接手任何對話，AI 改為提供建議 · an officer can take over; the AI then only suggests</p></div></div>
+    <ul class="sesslist" id="sesslist"></ul>
+  </div>
+
   <div class="kpis">
     <div class="kpi"><div class="k">客戶身分 Identity</div><div class="v" id="kpi-ver"><span class="pill status off"><i class="dot"></i>未驗證 not verified</span></div><div class="s" id="kpi-ver-s">等待客戶完成簡訊 OTP · waiting for SMS OTP</div></div>
     <div class="kpi"><div class="k">今日閘道決策 Gateway today</div><div class="v num" id="kpi-gw">0</div><div class="s mix" id="kpi-gwmix"></div></div>
@@ -66,6 +87,8 @@
       <button type="button" class="btn2 sm" id="copy" aria-label="複製 MCP 網址 Copy MCP URL"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg><span>複製 Copy</span></button>
     </div>
     <p class="body">Point any MCP-capable voice agent here; it acts on this same bank, through the same Trust Gateway.</p>
+    <div class="urlrow"><code id="mcpaudio" class="url" title="錄音上傳 Audio upload">—</code><button type="button" class="btn2 sm" id="copyaudio" aria-label="複製錄音上傳網址 Copy audio URL"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg><span>複製 Copy</span></button></div>
+    <p class="body">錄音上傳 Audio upload: POST the raw clip with <code>?session_id=&amp;role=customer|agent</code>, then call <code>log_transcript</code> with the returned <code>audio_id</code>.</p>
   </div>
 
   <div class="card tbl w2"><div class="ch"><div><h2>待放行交易 <span class="n" id="n-appr"></span></h2><p class="sub">經辦與放行分離，綁定金額與收款人 · maker-checker, bound to amount + payee</p></div></div><div class="tw"><table id="appr"></table></div></div>
@@ -73,15 +96,58 @@
   <div class="card tbl"><div class="ch"><div><h2>開放銀行授權 Consents <span class="n" id="n-consents"></span></h2><p class="sub">多銀行開放資料 · multi-bank open data</p></div></div><div class="tw"><table id="consents"></table></div></div>
   <div class="card tbl"><div class="ch"><div><h2>簡訊 SMS outbox <span class="n" id="n-sms"></span></h2><p class="sub">模擬手機：把驗證碼念給 AI · simulated phone</p></div></div><div class="tw"><table id="sms"></table></div></div>
   <div class="card tbl w2"><div class="ch"><div><h2>稽核紀錄 Audit log <span class="n" id="n-audit"></span></h2><p class="sub">每次工具呼叫，伺服器端 · every tool call, server-side</p></div></div><div class="tw"><table id="audit"></table></div></div>
+  <div class="card tbl w2"><div class="ch"><div><h2>轉帳紀錄 Transfers <span class="n" id="n-transfers"></span></h2><p class="sub">已執行的轉帳與付款 · executed transfers and payments</p></div></div><div class="tw"><table id="transfers"></table></div></div>
+  <div class="card tbl"><div class="ch"><div><h2>證券開戶 Securities applications <span class="n" id="n-securities"></span></h2></div></div><div class="tw"><table id="securities"></table></div></div>
   <div class="card tbl"><div class="ch"><div><h2>案件 Tickets <span class="n" id="n-tickets"></span></h2></div></div><div class="tw"><table id="tickets"></table></div></div>
   <div class="card tbl"><div class="ch"><div><h2>信用卡 Cards <span class="n" id="n-cards"></span></h2></div></div><div class="tw"><table id="cards"></table></div></div>
   <div class="card tbl"><div class="ch"><div><h2>會員 360 Customers <span class="n" id="n-custs"></span></h2><p class="sub">segment · tags · RFM</p></div></div><div class="tw"><table id="custs"></table></div></div>
 </main>
 
+<div class="scrim" id="scrim" hidden></div>
+<aside class="drawer" id="drawer" aria-hidden="true" aria-labelledby="dr-title" role="dialog">
+  <div class="dr-head">
+    <div><span class="eyebrow">待審核變更 Change request</span><h2 id="dr-title">—</h2></div>
+    <span class="sp"></span>
+    <button type="button" class="ctl icon" id="dr-close" aria-label="關閉 Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </div>
+  <div class="dr-body" id="dr-body"></div>
+  <form class="dr-foot" id="dr-foot">
+    <div class="dr-fields">
+      <label>審核人 Reviewer<input id="dr-reviewer" value="行員 A" autocomplete="off"></label>
+      <label class="grow">備註 Note<input id="dr-note" placeholder="選填 optional" autocomplete="off"></label>
+    </div>
+    <div class="dr-btns"><button type="button" class="btn secondary" id="dr-reject"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg>退回 Reject</button><button type="button" class="btn primary" id="dr-accept"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>核准 Accept</button></div>
+    <div class="dr-result" id="dr-result" role="status"></div>
+  </form>
+</aside>
+
 <footer class="foot">
   <span>示範銀行代碼 999 · 非真實銀行 · All banks, people and companies here are fictional · Built by</span>
   <a href="https://tecxmate.com" target="_blank" rel="noopener" aria-label="tecxmate"><img src="brand/tecxmate-wordmark-white.svg" alt="tecxmate" width="106" height="16"></a>
 </footer>
+
+<div class="takeover" id="takeover" hidden role="dialog" aria-modal="true" aria-labelledby="to-title">
+  <div class="to-head">
+    <div><span class="eyebrow">行員接手 Clerk-led</span><h2 id="to-title">—</h2></div>
+    <span class="pill status warn" id="to-mode"><i class="dot"></i>行員主導 clerk</span>
+    <span class="sp"></span>
+    <button type="button" class="btn secondary sm-btn" id="to-release"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg>交還 AI Hand back</button>
+    <button type="button" class="ctl icon" id="to-close" aria-label="關閉 Close"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+  </div>
+  <div class="to-body">
+    <section class="to-left"><h3>客戶對話 Customer transcript</h3><ol class="tl" id="to-tl"></ol></section>
+    <section class="to-right">
+      <h3>AI 建議 Suggestions <span class="mut sm">AI 只能讀取與建議，不能執行 · read-only, suggests only</span></h3>
+      <div id="to-sugg"></div>
+      <form id="to-form" class="to-reply">
+        <label for="to-text">回覆客戶 Reply to the customer <span class="mut sm" id="to-draftsrc"></span></label>
+        <textarea id="to-text" rows="4" placeholder="輸入回覆，或使用 AI 草稿 · type, or use the AI draft"></textarea>
+        <div class="to-rbtns"><span class="mut sm">以「行員」身分送出 · sent as the officer</span><span class="sp"></span><button type="submit" class="btn primary"><svg class="i" aria-hidden="true"><use href="#i-send"/></svg>送出 Send</button></div>
+        <div class="dr-result" id="to-result" role="status"></div>
+      </form>
+    </section>
+  </div>
+</div>
 
 <script src="qr.js"></script>
 <script src="common.js"></script>

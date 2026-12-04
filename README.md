@@ -12,6 +12,20 @@ All banks, people and companies are fictional; the demo bank code is 999. The ru
 - **`/console` (bank admin panel):** built for desktop and projectors. It shows KPIs, the cash-flow chart, a live Trust Gateway feed, 待放行交易 and the tables.
 - **Join from a phone:** the console's QR code opens `/?join=<tenant>`. A judge scans it and chats on their phone with the bank shown on the projector, and every decision appears on the console live. The QR encoder is our own (`public/qr.js`), checked by decoding.
 
+## The AI recommends; staff accept (reliability by design)
+
+- **Policy.** Reads run at once. Money the customer authorises needs the customer's own 放行. Account and service changes become **change requests** that a bank officer accepts. Protective actions (掛失 or 暫停) run at once and are confirmed afterwards.
+- **Cheap to check.** Every field carries its **evidence**: the customer's exact quote and their audio clip. Code-run **checks** show as ✓ so the officer doesn't repeat them. A deterministic **said-vs-done** check holds any payment whose amount or payee differs from what the customer said (for example, said 2萬 but the AI did 200,000). The customer never sees the card until an officer corrects the request.
+- **Lanes.** Cases go to the fast lane (one click) or to full review (with the reasons). Full review is triggered by a mismatch, missing evidence, a first payment, ≥100k, age ≥65, scam or distress words, or the agent contradicting the gateway. About 20% of auto-executed actions are QA-sampled.
+- **Earned autonomy.** The correction rate per action type drives the autonomy tier (auto, one-click or human-led). The simulated pilot history is labelled 示範.
+- **Clerk-led mode.** A clerk can take over a live session. The AI then only reads and suggests, and the clerk sends or executes through the same gateway.
+- **Records.** Transcripts, audio (with a recording notice and consent), the audit log and gateway logs are kept per session. In the demo they are kept until the visitor resets.
+
+## Retail and SME coverage
+
+- **Retail:** 約定 and 非約定 transfers (fees, limits, 警示 block), the credit-card statement and payment (循環利息 note), 定存 解約 (八折) and 續存, 卡片掛失 (credit and debit), disputes, 拒絕行銷 and 共同行銷 consent, and 證券開戶 (KYC, 交割帳戶, e-sign, staff final approval; rules in `docs/research/tw-securities-opening.md`).
+- **SME:** the AI CFO (consented multi-bank data, cash-flow forecast, collection reminders, supplier payments).
+
 ## How it runs
 
 - **One Cloudflare Worker** (`src/index.ts`) serves the UI (`public/`), the HTTP API and a remote **MCP** endpoint.

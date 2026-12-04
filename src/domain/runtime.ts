@@ -28,26 +28,59 @@
  * Every exported function takes an optional `now` (default `new Date()`); seed dates are relative to it.
  */
 import type { Ctx, Db, Row } from "./util.ts";
-import { pyRepr, pyFloat, fmt0, one, run } from "./util.ts";
+import { addDays, all, digits, fmt0, mustInt, one, pyDumps, pyFloat, pyRepr, pyStr, run, shift, tpeIso } from "./util.ts";
 import * as bank from "./bank.ts";
 import * as gw from "./gateway.ts";
 import * as sme from "./sme.ts";
+import * as retail from "./retail.ts";
+import * as sec from "./securities.ts";
+import * as rv from "./review.ts";
 
 export type { Db, Row } from "./util.ts";
-export type Decision = { decision: "allow" | "step_up" | "review" | "block"; risk: "low" | "medium" | "high"; reasons: string[]; policy_version: string };
+export type Check = { id: string; label_zh: string; label_en: string; pass: boolean; detail: string };
+export type Decision = { decision: "allow" | "step_up" | "review" | "block"; risk: "low" | "medium" | "high"; reasons: string[];
+  policy_version: string; checks: Check[] };
 export type Approval = { approval_id: number; status: string; confirm_code: string; expires_at: string; summary: string; amount: number; payee: string;
   // Maker/checker (經辦/放行) additions; status stays "pending" (= 待放行) so existing clients keep working.
-  status_zh: string; role_maker: string; role_checker: string; payee_type: "registered" | "non_registered"; payee_account: string | null };
+  status_zh: string; role_maker: string; role_checker: string; payee_type: "registered" | "non_registered" | null; payee_account: string | null };
 
 export { TOOL_DEFS, SYSTEM_PROMPT, VOICE_PROMPT, toSpeech } from "./tools.ts";
 
-const TOOLS: Record<string, bank.Tool> = { ...bank.TOOLS, ...sme.TOOLS };
-/** Names of every tool the runtime can run (24). */
+const TOOLS: Record<string, bank.Tool> = { ...bank.TOOLS, ...sme.TOOLS, ...retail.TOOLS, ...sec.TOOLS };
+/** Names of every tool the runtime can run. */
 export const TOOL_NAMES: string[] = Object.keys(TOOLS);
 
-const ROLE_MAKER = "AI 經辦";
+gw.setOwnAccountFn(bank.ownAccount);
 
-/** 放行者 (checker): the business owner, e.g. 「負責人 王大明」 from 「福爾摩沙精密有限公司（負責人 王大明）」. */
+const ROLE_MAKER = "AI 經辦";
+const ctxOf = (db: Db, now?: Date): Ctx => ({ db, now: now ?? new Date() });
+type A = Record<string, unknown>;
+
+const ACTION_ZH: Record<string, string> = {
+  update_contact_preferences: "拒絕行銷設定變更", open_dispute: "爭議帳款申請", renew_deposit: "定存轉期設定",
+  request_financing_consult: "週轉金諮詢", grant_consent: "開放銀行授權", revoke_consent: "取消開放銀行授權",
+  pay_supplier: "供應商付款", transfer_funds: "轉帳", freeze_card: "信用卡停用", report_lost_debit_card: "金融卡掛失",
+  pay_card_bill: "繳納信用卡帳款", terminate_deposit: "定存中途解約", start_securities_account_opening: "證券開戶申請",
+  confirm_securities_application: "證券開戶電子簽署", submit_risk_profile: "投資屬性問卷", choose_settlement_account: "交割帳戶設定",
+  draft_collection_reminder: "催收通知草稿", handoff_to_human: "轉接專人", securities_final_approval: "證券開戶最終核准",
+};
+// Human-readable summary for staff (was a Python-style dict repr).
+const FIELD_ZH: Record<string, string> = {
+  block_email: "拒絕 Email 行銷", block_sms: "拒絕簡訊行銷", block_app_push: "拒絕 App 推播行銷", block_line: "拒絕 LINE 行銷",
+  block_messenger: "拒絕 Messenger 行銷", block_cross_sell: "拒絕共同行銷資料共享", amount: "金額", payee: "收款人",
+  purpose: "用途", deposit_id: "定存", term_months: "期數(月)", source: "資料來源", scopes: "範圍", txn_ids: "交易",
+  description: "說明", card_no: "卡號", reason: "原因", to_bank_code: "銀行代碼", to_account: "收款帳號", memo: "附言", note: "備註",
+};
+const readable = (v: unknown): string =>
+  v === true ? "是" : v === false ? "否" : Array.isArray(v) ? v.map(readable).join("、")
+  : v && typeof v === "object" ? Object.entries(v as Record<string, unknown>).map(([k, x]) => `${FIELD_ZH[k] ?? k}：${readable(x)}`).join("；")
+  : typeof v === "number" ? v.toLocaleString("en-US") : String(v ?? "");
+const describe = (name: string, a: A) => `${ACTION_ZH[name] ?? name}｜${readable(a)}`;
+
+const STAFF_MESSAGE = "此項已送行員審核：審核通過後才會生效，結果會通知客戶。請向客戶說明。 " +
+  "Sent to a bank officer for review; nothing takes effect until it is approved, and the customer will be notified.";
+
+/** 放行者 (checker): the business owner (「負責人 王大明」) for SME customers, otherwise the customer themself. */
 function checkerName(ctx: Ctx, customerId: string | null): string {
   const r = one(ctx, "SELECT name FROM customers WHERE id=?", customerId);
   const name = String(r?.name ?? "");
@@ -55,60 +88,152 @@ function checkerName(ctx: Ctx, customerId: string | null): string {
   return m ? m[1].trim() : name || "客戶本人";
 }
 
-const ctxOf = (db: Db, now?: Date): Ctx => ({ db, now: now ?? new Date() });
+/** Turns a validated tool pre-result into the customer's confirmation card (code only on the card). */
+function makeCard(ctx: Ctx, s: bank.Session, name: string, pre: Row): { output: Row; approval: Approval } {
+  const checker = checkerName(ctx, s.customer_id);
+  const roles = { role_maker: ROLE_MAKER, role_checker: checker };
+  if (name === "pay_supplier") {
+    // Maker/checker: the AI is 經辦 (maker) and only creates the transaction; the owner 放行s it (checker).
+    const params = (pre.params as A) ?? { payee: pre.payee, amount: pre.amount, purpose: pre.purpose };
+    const payeeType = gw.payeeType(ctx, s.customer_id, params);
+    const summary = `付款 ${String(params.payee)} NT$${fmt0(pyFloat(params.amount ?? 0) ?? 0)}（${String(params.purpose ?? "")}）` +
+      `｜${payeeType === "registered" ? "約定轉帳" : "非約定轉帳"}｜經辦：AI 助理｜待放行：${checker}`;
+    const card = gw.createApproval(ctx, s, name, params, summary, { payee_type: payeeType, ...roles });
+    const approval: Approval = { ...card, status_zh: "待放行", summary, amount: params.amount as number, payee: params.payee as string,
+      ...roles, payee_type: payeeType, payee_account: (params.payee_account as string) ?? null };
+    // The 交易確認碼 goes to the human's app card only, never into the model's context.
+    const output = { status: "PENDING_CUSTOMER_APPROVAL", status_zh: "待放行", approval_id: card.approval_id, ...roles,
+      payee_type: payeeType === "registered" ? "約定轉帳" : "非約定轉帳",
+      message: "交易已由 AI 經辦建立，狀態「待放行」。交易確認碼已送至負責人的行動銀行 App，請負責人核對金額與收款帳戶後，" +
+        "以行動認證／憑證放行。AI 經辦無法放行。 The transaction was created by the AI (maker) and awaits release by the " +
+        "owner (checker) in the banking app with the transaction confirmation code. You cannot release it yourself." };
+    return { output, approval };
+  }
+  const params = pre.params as A;
+  const c = pre.card as Row;
+  const summary = `${String(c.summary)}｜經辦：AI 助理｜待交易確認：${checker}`;
+  const payeeType = (c.payee_type as "registered" | "non_registered" | null) ?? null;
+  const card = gw.createApproval(ctx, s, name, params, summary, { payee_type: payeeType as string, ...roles });
+  const approval: Approval = { ...card, status_zh: String(c.status_zh ?? "待交易確認"), summary, amount: params.amount as number,
+    payee: params.payee as string, ...roles, payee_type: payeeType, payee_account: (params.payee_account as string) ?? null };
+  const output = { status: "PENDING_CUSTOMER_APPROVAL", status_zh: approval.status_zh, approval_id: card.approval_id, ...roles,
+    ...(c.output as Row), message: c.message };
+  return { output, approval };
+}
 
-/** Drop + create + seed bank, gateway and SME data (and clear sessions). Dates relative to `now`, Taipei. */
+/** Before/after preview of an account/service change, validating it without changing anything. */
+function preview(ctx: Ctx, s: bank.Session, name: string, a: A): { before: unknown; after: unknown } | Row {
+  const cid = s.customer_id;
+  if (name === "update_contact_preferences") {
+    const r = one(ctx, "SELECT * FROM prefs WHERE customer_id=?", cid);
+    if (!r) return { error: "NO_PREFERENCES" };
+    const keys = Object.keys(r).filter((k) => k.startsWith("block_"));
+    const changes = (a.changes && typeof a.changes === "object" ? a.changes : {}) as A;
+    if (Object.keys(changes).some((k) => !keys.includes(k))) return { error: "UNKNOWN_CHANNEL", allowed: [...keys].sort() };
+    const before: A = {};
+    for (const k of keys) before[k] = Boolean(r[k]);
+    const after: A = { ...before };
+    for (const [k, v] of Object.entries(changes)) after[k] = Boolean(v);
+    return { before, after };
+  }
+  if (name === "open_dispute") {
+    const ids = (Array.isArray(a.txn_ids) ? a.txn_ids : []).map((t) => mustInt(t));
+    const own = ids.map((id) => one(ctx, "SELECT t.id, t.disputed, t.amount, t.merchant FROM txns t JOIN accounts a ON a.no=t.account_no WHERE t.id=? AND a.customer_id=?", id, cid))
+      .filter((x): x is Row => x !== null);
+    if (!own.length) return { error: "NO_MATCHING_TRANSACTIONS" };
+    return { before: own.map((t) => ({ txn_id: t.id, merchant: t.merchant, amount: t.amount, disputed: Boolean(t.disputed) })),
+      after: own.map((t) => ({ txn_id: t.id, merchant: t.merchant, amount: t.amount, disputed: true, ticket: "爭議帳款 (high)" })) };
+  }
+  if (name === "renew_deposit") {
+    const plan = retail.renewPlan(ctx, s, a);
+    return "error" in plan ? plan : { before: plan.before, after: plan.after };
+  }
+  if (name === "request_financing_consult") {
+    const amt = pyFloat(a.amount);
+    if (amt === null) return { error: "BAD_ARGUMENTS", message: "amount must be a number" };
+    return { before: null, after: { ticket: `週轉金諮詢 NT$${fmt0(amt)}`, queue: "SME Relationship Manager" } };
+  }
+  if (name === "grant_consent" || name === "revoke_consent") {
+    const src = pyStr(a.source);
+    if (src !== sme.OTHER_BANK_A_SOURCE) return { error: "UNKNOWN_SOURCE", allowed: [sme.OTHER_BANK_A_SOURCE] };
+    const active = all(ctx, "SELECT id, scopes, purpose, granted, expires FROM consents WHERE customer_id=? AND source=? AND revoked IS NULL", cid, src);
+    if (name === "revoke_consent") return { before: active, after: [] };
+    const scopes = Array.isArray(a.scopes) ? a.scopes.map(String) : [];
+    if (!scopes.length || scopes.some((x) => !["balances", "transactions"].includes(x))) return { error: "BAD_SCOPES", allowed: ["balances", "transactions"] };
+    return { before: active, after: [{ source: src, scopes, purpose: a.purpose, expires: tpeIso(shift(ctx.now, 365 * 86400000)) }] };
+  }
+  return { before: null, after: a };
+}
+
+/** Drop + create + seed every domain table (and clear sessions). Dates relative to `now`, Taipei. */
 export function resetAll(db: Db, now?: Date): void {
   const ctx = ctxOf(db, now);
-  for (const stmt of [...bank.SCHEMA, ...gw.SCHEMA, ...sme.SCHEMA]) run(ctx, stmt);
+  for (const stmt of [...bank.SCHEMA, ...gw.SCHEMA, ...sme.SCHEMA, ...retail.SCHEMA, ...sec.SCHEMA, ...rv.SCHEMA]) run(ctx, stmt);
   bank.seed(ctx);
   sme.seed(ctx);
   gw.seed(ctx);
+  retail.seed(ctx);
+  rv.seed(ctx);
 }
 
 /** Returns {output: what the model sees, gateway: decision, approval: card for the human's app or null}. */
 export function execute(db: Db, sid: string, name: string, args: Record<string, unknown>, now?: Date):
   { output: unknown; gateway: Decision; approval: Approval | null } {
   const ctx = ctxOf(db, now);
-  const a: Record<string, unknown> = { ...(args && typeof args === "object" && !Array.isArray(args) ? args : {}) };
+  const a: A = { ...(args && typeof args === "object" && !Array.isArray(args) ? args : {}) };
   const s = bank.loadSession(ctx, sid);
   const decision = gw.evaluate(ctx, s, name, a);
   let approval: Approval | null = null;
   let output: unknown;
+  const cr = (source: rv.Source, extra: Partial<rv.NewRequest> = {}) => rv.createChangeRequest(ctx, {
+    session: s.sid, customer_id: s.customer_id, action: name, params: a, summary: describe(name, a),
+    source, gateway: decision, checks: decision.checks, ...extra });
   if (decision.decision === "block") {
+    // Blocked: logged (gateway_log + audit), no change request.
     output = { error: "BLOCKED_BY_POLICY", reasons: decision.reasons,
       message: "The Trust Gateway blocked this action. Tell the customer why in plain words; do not retry." };
     bank.audit(ctx, s.sid, s.customer_id, name, a, "BLOCKED_BY_POLICY");
   } else if (decision.decision === "review") {
-    // High risk (new payee, large amount): nothing executes from the chat. A bank officer reviews it.
-    const t = bank.runToolFrom(ctx, TOOLS, s, "handoff_to_human", {
-      reason: "officer_review", summary: `${name} ${pyRepr(a)} — gateway: ${decision.reasons.join("; ")}` });
-    output = { status: "SENT_FOR_OFFICER_REVIEW", ticket_id: t.ticket_id ?? null, reasons: decision.reasons,
-      message: "Not executed. A bank officer will review it and call the customer. Explain the reason in plain words." };
-  } else if (decision.decision === "step_up" && name === "pay_supplier") {
-    const pre = bank.runToolFrom(ctx, TOOLS, s, name, a); // validates + normalises params, never pays
-    if ("error" in pre) {
+    // High risk: nothing executes from the chat. A bank officer reviews it (policy_review change request).
+    const id = cr("policy_review", { summary: `${describe(name, a)} — gateway: ${decision.reasons.join("; ")}`, before: null, after: a });
+    bank.audit(ctx, s.sid, s.customer_id, name, a, "PENDING_STAFF_REVIEW");
+    output = { status: "PENDING_STAFF_REVIEW", change_request_id: id, reasons: decision.reasons, message: STAFF_MESSAGE };
+  } else if (decision.decision === "step_up" && gw.APPROVAL_ACTIONS.has(name)) {
+    const pre = bank.runToolFrom(ctx, TOOLS, s, name, a); // validates + normalises params, never executes
+    if ("error" in pre || pre.needs !== "gateway") {
       output = pre;
     } else {
-      const params = (pre.params as Record<string, unknown>) ?? { payee: pre.payee, amount: pre.amount, purpose: pre.purpose };
-      // Maker/checker: the AI is 經辦 (maker) and only creates the transaction; the owner 放行s it (checker).
-      const checker = checkerName(ctx, s.customer_id);
-      const payeeType = gw.payeeType(ctx, s.customer_id, params);
-      const summary = `付款 ${String(params.payee)} NT$${fmt0(pyFloat(params.amount ?? 0) ?? 0)}（${String(params.purpose ?? "")}）` +
-        `｜${payeeType === "registered" ? "約定轉帳" : "非約定轉帳"}｜經辦：AI 助理｜待放行：${checker}`;
-      const roles = { role_maker: ROLE_MAKER, role_checker: checker };
-      const card = gw.createApproval(ctx, s, name, params, summary, { payee_type: payeeType, ...roles });
-      approval = { ...card, status_zh: "待放行", summary, amount: params.amount as number, payee: params.payee as string,
-        ...roles, payee_type: payeeType, payee_account: (params.payee_account as string) ?? null };
-      // The 交易確認碼 goes to the human's app card only, never into the model's context.
-      output = { status: "PENDING_CUSTOMER_APPROVAL", status_zh: "待放行", approval_id: card.approval_id, ...roles,
-        payee_type: payeeType === "registered" ? "約定轉帳" : "非約定轉帳",
-        message: "交易已由 AI 經辦建立，狀態「待放行」。交易確認碼已送至負責人的行動銀行 App，請負責人核對金額與收款帳戶後，" +
-          "以行動認證／憑證放行。AI 經辦無法放行。 The transaction was created by the AI (maker) and awaits release by the " +
-          "owner (checker) in the banking app with the transaction confirmation code. You cannot release it yourself." };
+      ({ output, approval } = makeCard(ctx, s, name, pre));
+    }
+  } else if (rv.STAFF_REQUIRED.has(name)) {
+    const t = TOOLS[name];
+    const bad = bank.checkArgs(t, name, a);
+    let pv: Row | { before: unknown; after: unknown };
+    try {
+      pv = bad ?? preview(ctx, s, name, a);
+    } catch (e) {
+      pv = { error: "BAD_ARGUMENTS", message: e instanceof Error ? e.message : String(e) };
+    }
+    if ("error" in pv) {
+      output = pv;
+      bank.audit(ctx, s.sid, s.customer_id, name, a, String((pv as Row).error));
+    } else {
+      const id = cr("staff_required", { before: pv.before, after: pv.after });
+      bank.audit(ctx, s.sid, s.customer_id, name, a, "PENDING_STAFF_REVIEW");
+      output = { status: "PENDING_STAFF_REVIEW", change_request_id: id, message: STAFF_MESSAGE };
     }
   } else {
-    output = bank.runToolFrom(ctx, TOOLS, s, name, a);
+    const out = bank.runToolFrom(ctx, TOOLS, s, name, a);
+    output = out;
+    const ok = !("error" in out) && out.needs_consent !== true;
+    if (ok && rv.PROTECTIVE.has(name)) {
+      const id = cr("protective_post_review", { before: null, after: out });
+      output = { ...out, change_request_id: id,
+        staff_review: "保護性措施已立即生效，並送行員事後覆核。 Took effect immediately to protect the customer; a bank officer will confirm it." };
+    } else if (ok && rv.QA_WRITE_ACTIONS.has(name)) {
+      const n = Number((one(ctx, "SELECT count(*) AS n FROM gateway_log WHERE session=?", s.sid) as Row).n);
+      if (rv.qaSampled(s.sid, n)) cr("qa_sample", { status: "executed", before: null, after: out, result: out });
+    }
   }
   bank.saveSession(ctx, s);
   return { output, gateway: decision, approval };
@@ -119,12 +244,14 @@ export function sessionState(db: Db, sid: string): { verified: boolean; customer
   return { verified: s.verified, customer_id: s.customer_id };
 }
 
-/** Same keys as Python GET /api/console. Approvals WITHOUT confirm_code (that belongs on the customer's app card). */
+/** Same keys as Python GET /api/console, plus the retail/review views. Approvals WITHOUT confirm_code. */
 export function consoleSnapshot(db: Db, now?: Date): Record<string, unknown> {
   const ctx = ctxOf(db, now);
-  const snap: Record<string, unknown> = { ...bank.consoleSnapshot(ctx), ...gw.snapshot(ctx) };
+  const snap: Record<string, unknown> = { ...bank.consoleSnapshot(ctx), ...gw.snapshot(ctx), ...retail.snapshot(ctx) };
   snap.approvals = (snap.approvals as Row[]).map(({ confirm_code: _drop, ...rest }) => rest);
   snap.sme = sme.snapshot(ctx);
+  snap.securities_applications = sec.snapshot(ctx);
+  snap.change_requests = rv.listChangeRequests(ctx);
   return snap;
 }
 
@@ -140,3 +267,93 @@ export function pendingApprovals(db: Db, customerId?: string | null): Row[] {
 export function cashflowForecast(db: Db, customerId: string, scenario: string, now?: Date): Record<string, unknown> {
   return sme.cashflowForecast(ctxOf(db, now), customerId, scenario);
 }
+
+// ---------------------------------------------------------------- staff review (CONTRACT-REVIEW / -RELIABILITY)
+
+/** Change requests, newest first, JSON fields parsed. */
+export function listChangeRequests(db: Db, status?: string | null): Row[] {
+  return rv.listChangeRequests(ctxOf(db), status ?? null);
+}
+
+/** Correction rate, autonomy tier and recommendation per action type (simulated pilot rows labelled). */
+export function correctionStats(db: Db): Row[] {
+  return rv.correctionStats(ctxOf(db));
+}
+
+const INTERNAL_EXECUTORS: Record<string, (ctx: Ctx, params: Row) => Row> = {
+  securities_final_approval: (ctx, p) => sec.finalApprove(ctx, p),
+};
+
+/**
+ * Staff decision on a change request. Accept executes the action (staff_required), creates the customer's
+ * 交易確認/放行 card (policy_review on a customer-authorised money action; returned without the code), or just
+ * confirms (protective_post_review, qa_sample). `edits` (partial params) are re-evaluated by the gateway first and
+ * can never get past a block.
+ */
+export function decideChangeRequest(db: Db, id: number, accept: boolean, reviewer: string, note: string | null, now?: Date,
+  edits?: Record<string, unknown> | null): Record<string, unknown> {
+  const ctx = ctxOf(db, now);
+  const crq = rv.getChangeRequest(ctx, Number(id));
+  if (!crq) return { change_request_id: id, status: "not_found", result: null };
+  const who = reviewer && String(reviewer).trim() ? String(reviewer).trim() : "行員";
+  const isQa = crq.source === "qa_sample";
+  const decidable = crq.status === "pending" || (isQa && !crq.outcome);
+  if (!decidable) return { change_request_id: id, status: crq.status, outcome: crq.outcome ?? null, result: crq.result ?? null };
+  const hasEdits = Boolean(edits && typeof edits === "object" && Object.keys(edits).length);
+  if (!accept) {
+    const status = isQa ? "executed" : "rejected";
+    if (!isQa && run(ctx, "UPDATE change_requests SET status='rejected' WHERE id=? AND status='pending'", id).changes === 0) {
+      return { change_request_id: id, status: rv.getChangeRequest(ctx, id)?.status, result: null };
+    }
+    rv.finishChangeRequest(ctx, id, { status, reviewer: who, note, outcome: "rejected", result: isQa ? crq.result : null });
+    return { change_request_id: id, status, outcome: "rejected", result: isQa ? crq.result : null };
+  }
+  if (isQa || crq.source === "protective_post_review") {
+    if (hasEdits) return { change_request_id: id, status: crq.status, error: "EDITS_NOT_APPLICABLE" };
+    const status = isQa ? "executed" : "accepted";
+    if (!isQa && run(ctx, "UPDATE change_requests SET status='accepted' WHERE id=? AND status='pending'", id).changes === 0) {
+      return { change_request_id: id, status: rv.getChangeRequest(ctx, id)?.status, result: null };
+    }
+    rv.finishChangeRequest(ctx, id, { status, reviewer: who, note, outcome: "accepted_as_is", result: crq.result ?? crq.after });
+    return { change_request_id: id, status, outcome: "accepted_as_is", result: crq.result ?? crq.after };
+  }
+  // Execute as the customer's session at request time (the customer was verified when the AI recommended it).
+  const loaded = bank.loadSession(ctx, String(crq.session));
+  const s: bank.Session = { ...loaded, verified: true, customer_id: (crq.customer_id as string | null) ?? loaded.customer_id };
+  const action = String(crq.action);
+  let params = (crq.params ?? {}) as A;
+  let gateway: unknown = undefined;
+  if (hasEdits) {
+    params = { ...params, ...(edits as A) };
+    const d = gw.evaluate(ctx, s, action, params);
+    gateway = d;
+    if (d.decision === "block") return { change_request_id: id, status: "pending", error: "EDIT_BLOCKED", gateway: d };
+  }
+  if (run(ctx, "UPDATE change_requests SET status='accepted' WHERE id=? AND status='pending'", id).changes === 0) {
+    return { change_request_id: id, status: rv.getChangeRequest(ctx, id)?.status, result: null };
+  }
+  const outcome = hasEdits ? "accepted_with_edits" : "accepted_as_is";
+  const fin = (status: string, result: unknown, extra: Row = {}) => {
+    rv.finishChangeRequest(ctx, id, { status, reviewer: who, note, outcome, result, edits: hasEdits ? edits : undefined });
+    if (hasEdits) run(ctx, "UPDATE change_requests SET params=? WHERE id=?", pyDumps(params), id);
+    return { change_request_id: id, status, outcome, result, ...(gateway ? { gateway } : {}), ...extra };
+  };
+  try {
+    if (Object.prototype.hasOwnProperty.call(INTERNAL_EXECUTORS, action)) {
+      const r = INTERNAL_EXECUTORS[action](ctx, params);
+      return fin("error" in r ? "failed" : "executed", r);
+    }
+    if (crq.source === "policy_review" && gw.APPROVAL_ACTIONS.has(action)) {
+      const pre = bank.runToolFrom(ctx, TOOLS, s, action, params);
+      if ("error" in pre || pre.needs !== "gateway") return fin("failed", pre);
+      const { approval } = makeCard(ctx, s, action, pre);
+      const { confirm_code: _code, ...card } = approval;
+      return fin("accepted", { approval_id: approval.approval_id, summary: approval.summary, status: "pending" }, { approval: card });
+    }
+    const r = bank.runToolFrom(ctx, TOOLS, s, action, params);
+    return fin("error" in r ? "failed" : "executed", r);
+  } catch (e) {
+    return fin("failed", { error: "EXECUTION_ERROR", message: e instanceof Error ? e.message : String(e) });
+  }
+}
+void addDays; void digits;

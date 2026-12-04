@@ -29,6 +29,8 @@
 		"IP_DAILY_LIMIT": "200",
 		"GLOBAL_DAILY_LIMIT": "2000",
 		"TOOL_IP_DAILY_LIMIT": "600"
+		// Optional LLM cross-check of change requests (advisory only), e.g. "claude-haiku-5-5". Unset = off.
+		// "CHECKER_MODEL": ""
 	},
 	"observability": { "enabled": true }
 }

@@ -14,7 +14,55 @@ export const SERVER_INFO = { name: "formosa-demo-bank", version: "1.0.0" };
 const INSTRUCTIONS =
   "Formosa Demo Bank (fictional). Every tool takes a session_id: use one per phone call; identity verification " +
   "(verify_identity, then confirm_otp) sticks to it. Every action passes the bank's Trust Gateway. Payments never " +
-  "execute from a tool call: a confirmation card goes to the customer's app and the confirm code is never returned here.";
+  "execute from a tool call: a confirmation card goes to the customer's app and the confirm code is never returned here. " +
+  "Account changes become change requests that a bank officer reviews. To keep the call on record, POST each audio clip " +
+  "to <this URL>/audio?session_id=&role=customer|agent (raw body, audio/webm|ogg|mp4|wav, max 2 MB) and call " +
+  "log_transcript with the text and the returned audio_id.";
+
+/** Worker-side MCP tool (no gateway): an external voice agent stores its own call transcript for staff review. */
+export const LOG_TRANSCRIPT: ToolDef = {
+  name: "log_transcript",
+  description:
+    "Store one line of this call's transcript for the bank's review log (no gateway; nothing changes in the bank). " +
+    "role is who spoke. audio_id is optional, from POST <mcp url>/audio.",
+  input_schema: {
+    type: "object",
+    properties: {
+      role: { type: "string", enum: ["customer", "agent"] },
+      text: { type: "string", description: "What was said, max 4000 characters" },
+      audio_id: { type: "integer", description: "Clip id returned by the audio upload" },
+    },
+    required: ["role", "text"],
+  },
+};
+
+// ---------- audio clips (shared by /api/audio and /mcp/:tenant/audio) ----------
+
+export const AUDIO_MAX_BYTES = 2_000_000; // DO SQLite caps a BLOB/row at 2 MB; leave room for the row's other columns
+const AUDIO_MIMES: Record<string, string> = {
+  "audio/webm": "audio/webm",
+  "audio/ogg": "audio/ogg",
+  "audio/mp4": "audio/mp4",
+  "audio/wav": "audio/wav",
+  "audio/x-wav": "audio/wav",
+  "audio/wave": "audio/wav",
+};
+
+/** Validate an uploaded clip: declared type in the allow-list AND matching magic bytes. */
+export function checkAudio(contentType: string | null, bytes: Uint8Array): { mime: string } | { error: string; status: number } {
+  const base = (contentType ?? "").split(";")[0].trim().toLowerCase();
+  const mime = AUDIO_MIMES[base];
+  if (!mime) return { error: "unsupported type; use audio/webm, audio/ogg, audio/mp4 or audio/wav", status: 415 };
+  if (bytes.byteLength === 0) return { error: "empty body", status: 400 };
+  if (bytes.byteLength > AUDIO_MAX_BYTES) return { error: `clip too large (max ${AUDIO_MAX_BYTES} bytes)`, status: 413 };
+  const ascii = (o: number, n: number) => String.fromCharCode(...bytes.subarray(o, o + n));
+  const ok =
+    mime === "audio/webm" ? bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3
+    : mime === "audio/ogg" ? ascii(0, 4) === "OggS"
+    : mime === "audio/wav" ? ascii(0, 4) === "RIFF" && ascii(8, 4) === "WAVE"
+    : ascii(4, 4) === "ftyp"; // mp4
+  return ok ? { mime } : { error: `body is not ${mime}`, status: 415 };
+}
 
 /** mcp_server.py _schema(): the tool's schema plus a required session_id. */
 export function mcpSchema(def: ToolDef): Record<string, unknown> {
@@ -61,7 +109,8 @@ async function one(msg: RpcMsg, tools: ToolDef[], exec: Executor): Promise<RpcOu
       delete args.session_id;
       try {
         const payload = await exec(sid, name, args);
-        return ok(id, { content: [{ type: "text", text: JSON.stringify(payload) }], isError: false });
+        const isError = !!payload && typeof payload === "object" && !Array.isArray(payload) && "error" in payload;
+        return ok(id, { content: [{ type: "text", text: JSON.stringify(payload) }], isError });
       } catch (e) {
         if (e instanceof RateLimited) return err(id, -32000, e.message);
         return ok(id, { content: [{ type: "text", text: JSON.stringify({ error: String((e as Error)?.message ?? e) }) }], isError: true });

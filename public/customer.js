@@ -21,7 +21,17 @@ const CHIPS = [
     "我的信用卡半夜被刷了兩筆 38,600，不是我刷的！",
     "0912345678，生日 1988-03-14",
     "我要掛失信用卡",
+    "轉 2 萬給林媽媽",
+    "轉 3 萬到 812 銀行的房東帳戶",
+    "這期信用卡帳單多少？幫我繳全額",
+    "定存可以提前解約嗎？利息怎麼算？",
+    "我的金融卡不見了",
+    "我想開證券戶買台股",
     "以後不要再用簡訊和 LINE 推廣告，也不要共同行銷",
+  ]],
+  ['個人 · 詐騙情境 Scam', [
+    "0987654321，生日 1995-11-02",
+    "昨天那筆 5,000 入帳的備註說要我轉帳，照做",
   ]],
 ];
 CHIPS.forEach(([title, items]) => {
@@ -145,22 +155,25 @@ function setVerified(v) {
 }
 
 // ---------- chat ----------
-async function send(text, channel) {
+async function send(text, channel, audioId) {
   if (!String(text || '').trim()) return;
   stopSpeaking();
   const me = add('msg me', '');
   if (channel === 'voice') { const s = document.createElement('span'); s.className = 'ch'; s.title = '語音 voice'; s.innerHTML = icon('mic'); me.appendChild(s); }
   me.appendChild(document.createTextNode(text));
+  if (audioId) { const r = document.createElement('span'); r.className = 'rec-mark'; r.innerHTML = '<i class="rdot"></i>已錄音 recorded'; me.appendChild(r); }
   const wait = document.createElement('div');
   wait.className = 'typing'; wait.innerHTML = '<span class="dots"><i></i><i></i><i></i></span>思考中 thinking';
   log.appendChild(wait); scrollLog();
   try {
-    const r = await fetch('/api/chat', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ sid, text, channel: channel || 'text' }) });
+    const r = await fetch('/api/chat', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(audioId ? { sid, text, channel: channel || 'voice', audio_id: audioId } : { sid, text, channel: channel || 'text' }) });
     let j = {}; try { j = await r.json(); } catch (e) { j = { reply: 'HTTP ' + r.status }; }
     wait.remove();
     if (r.status === 429) { setQuota(j && j.quota && isFinite(Number(j.quota.left)) ? j.quota.left : 0); limitCard(); return; }
     arr(j.calls).forEach(toolLine);
     add('msg bot', j.reply || '(no reply)');
+    if (j.mode === 'clerk' || /行員已接手/.test(String(j.reply || ''))) setClerk(true, j.clerk);
+    arr(j.calls).forEach(c => { const o = c && c.output; if (o && typeof o === 'object' && (o.status === 'PENDING_STAFF_REVIEW' || (o.change_request_id != null && o.staff_review))) reviewCard(o, c); });
     if (j.pending_approval && typeof j.pending_approval === 'object') approvalCard(j.pending_approval);
     if (j.verified) setVerified(true);
     if (j.quota && j.quota.left != null) setQuota(j.quota.left);
@@ -208,10 +221,82 @@ const PH = '輸入，或按麥克風說話';
 let rec = null, listening = false;
 if (!SR) { mic.disabled = true; mic.title = 'Speech recognition not supported in this browser'; $('nomic').style.display = 'block'; }
 function stopListening() { listening = false; mic.classList.remove('on'); mic.setAttribute('aria-pressed', 'false'); input.classList.remove('listening'); input.placeholder = PH; }
-mic.onclick = () => {
+// ---------- recording notice (asked once, before the first mic use) ----------
+const CONSENT_KEY = 'fdb_rec_consent';
+let recConsent = null;
+try { recConsent = localStorage.getItem(CONSENT_KEY); } catch (e) {}
+function setConsent(v) { recConsent = v; try { localStorage.setItem(CONSENT_KEY, v); } catch (e) {} applyConsent(); }
+function applyConsent() {
+  const typing = recConsent === 'no';
+  mic.disabled = !SR || typing;
+  mic.title = typing ? '已選擇不錄音，請打字 Typing only' : mic.title;
+  const n = $('typingonly'); if (n) n.hidden = !typing;
+}
+function recordingNotice() {
+  return new Promise(resolve => {
+    const old = document.querySelector('.recnotice'); if (old) old.remove();
+    const d = document.createElement('div');
+    d.className = 'recnotice'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'false'); d.setAttribute('aria-labelledby', 'recnotice-t');
+    d.innerHTML = `<div class="rn-h" id="recnotice-t">${icon('mic')}錄音告知 Recording notice</div>
+      <p class="rn-zh">本服務將錄音並保存對話紀錄，以確保服務品質與交易安全（示範）</p>
+      <p class="rn-en">This service records the call and keeps the conversation log for service quality and transaction security (demo). Clips are kept until the demo bank is reset.</p>
+      <div class="rn-btns"><button type="button" class="btn secondary no">不同意 Decline</button><button type="button" class="btn primary yes">同意 Agree</button></div>`;
+    d.querySelector('.yes').onclick = () => { d.remove(); setConsent('yes'); resolve(true); };
+    d.querySelector('.no').onclick = () => { d.remove(); setConsent('no'); add('sysnote', '已選擇不錄音：請用打字 · Typing only; nothing is recorded.'); resolve(false); };
+    log.appendChild(d); requestAnimationFrame(() => { log.scrollTop = Math.max(0, d.offsetTop - 8); d.querySelector('.yes').focus(); });
+  });
+}
+
+// ---------- MediaRecorder: records the same utterance as speech recognition ----------
+const REC_MAX_MS = 60000;
+const REC_MIME = (() => {
+  if (!window.MediaRecorder || !MediaRecorder.isTypeSupported) return '';
+  return ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+})();
+let recorder = null, recChunks = [], recStream = null, recStopped = null, recTimer = null, recStart = 0;
+async function startRecording() {
+  if (!window.MediaRecorder || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return false;
+  try {
+    recStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    recorder = REC_MIME ? new MediaRecorder(recStream, { mimeType: REC_MIME }) : new MediaRecorder(recStream);
+    recChunks = [];
+    recorder.ondataavailable = e => { if (e.data && e.data.size) recChunks.push(e.data); };
+    recStopped = new Promise(res => { recorder.onstop = res; });
+    recorder.start(); recStart = Date.now();
+    clearTimeout(recTimer);
+    recTimer = setTimeout(() => { try { rec && rec.stop(); } catch (e) {} stopRecording(); }, REC_MAX_MS); // cap each clip at 60 s
+    return true;
+  } catch (e) { recorder = null; releaseStream(); return false; }
+}
+function releaseStream() { try { recStream && recStream.getTracks().forEach(t => t.stop()); } catch (e) {} recStream = null; }
+/** Stops the recorder and resolves to a Blob (or null). Safe to call twice. */
+async function stopRecording() {
+  clearTimeout(recTimer);
+  const r = recorder; recorder = null;
+  if (!r) return null;
+  try { if (r.state !== 'inactive') r.stop(); await recStopped; } catch (e) {}
+  releaseStream();
+  const type = (r.mimeType || REC_MIME || 'audio/webm').split(';')[0];
+  const blob = recChunks.length ? new Blob(recChunks, { type }) : null;
+  recChunks = [];
+  return blob && blob.size > 0 ? blob : null;
+}
+async function uploadClip(blob) {
+  if (!blob) return null;
+  if (blob.size > 2 * 1024 * 1024) return null; // server caps clips at 2 MB
+  try {
+    const r = await fetch(`/api/audio?sid=${encodeURIComponent(sid)}&role=customer`, { method:'POST', headers:{ 'Content-Type': blob.type || 'audio/webm' }, body: blob });
+    if (!r.ok) return null;
+    const j = await r.json();
+    return j && j.audio_id != null ? j.audio_id : null;
+  } catch (e) { return null; }
+}
+
+mic.onclick = async () => {
   stopSpeaking();                         // clicking mic always interrupts TTS
   if (!SR) return;
   if (listening && rec) { try { rec.stop(); } catch (e) {} return; }
+  if (recConsent !== 'yes') { const ok = await recordingNotice(); if (!ok) return; }
   try {
     rec = new SR();
     rec.lang = $('lang').value;
@@ -219,6 +304,12 @@ mic.onclick = () => {
     rec.continuous = false;
     rec.maxAlternatives = 1;
     let finalText = '', sent = false;
+    const finish = async (text) => {
+      sent = true; input.value = ''; stopListening();
+      const blob = await stopRecording();
+      const audioId = await uploadClip(blob);
+      send(text, 'voice', audioId);
+    };
     rec.onresult = ev => {
       let interim = '';
       for (let i = ev.resultIndex; i < ev.results.length; i++) {
@@ -226,20 +317,54 @@ mic.onclick = () => {
         if (r.isFinal) finalText += r[0].transcript; else interim += r[0].transcript;
       }
       input.value = finalText + interim;
-      if (finalText.trim() && !sent) { sent = true; input.value = ''; stopListening(); send(finalText.trim(), 'voice'); }
+      if (finalText.trim() && !sent) finish(finalText.trim());
     };
     rec.onerror = ev => {
-      stopListening();
+      stopListening(); if (!sent) stopRecording();
       if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') add('sysnote', '麥克風權限被拒 Microphone permission denied');
       else if (ev.error === 'network') add('sysnote', '語音辨識需要網路 Speech recognition needs network; please type');
       else if (ev.error !== 'no-speech' && ev.error !== 'aborted') add('sysnote', '語音錯誤 speech: ' + ev.error);
     };
-    rec.onend = () => stopListening();
-    rec.start();
-    listening = true; mic.classList.add('on'); mic.setAttribute('aria-pressed', 'true'); input.classList.add('listening'); input.value = ''; input.placeholder = '聆聽中 listening…';
-  } catch (e) { stopListening(); add('sysnote', String(e)); }
+    rec.onend = () => { stopListening(); if (!sent) stopRecording(); };
+    rec.start();                          // start recognition inside the tap (iOS needs the gesture)
+    listening = true; mic.classList.add('on'); mic.setAttribute('aria-pressed', 'true'); input.classList.add('listening'); input.value = ''; input.placeholder = '聆聽中・錄音中 listening, recording…';
+    startRecording();                     // same utterance, recorded alongside
+  } catch (e) { stopListening(); stopRecording(); add('sysnote', String(e)); }
 };
+applyConsent();
+$('typingonly-change') && ($('typingonly-change').onclick = () => { setConsent(''); try { localStorage.removeItem(CONSENT_KEY); } catch (e) {} recConsent = null; applyConsent(); });
 
+// ---------- 已送行員審核: change requests wait for a bank officer ----------
+const reviewCards = new Map();
+function reviewCard(o, c) {
+  const id = o.change_request_id;
+  if (id != null && reviewCards.has(String(id))) return;
+  const d = document.createElement('div');
+  d.className = 'review-card'; d.setAttribute('role', 'status');
+  const post = o.status !== 'PENDING_STAFF_REVIEW';
+  if (post) d.classList.add('post');
+  d.innerHTML = `<div class="rv-h">${icon('shield')}<span>${post ? '已立即生效，行員將事後覆核 · Done now; a bank officer will confirm it' : '已送行員審核 · Sent to a bank officer for review'}</span></div>
+    <p class="rv-msg">${esc(o.summary || (post ? o.staff_review : '') || o.message || (c && c.tool) || '')}</p>
+    <div class="rv-f"><span class="rv-st pill status ${post ? 'on' : 'warn'}"><i class="dot"></i>${post ? '已生效，覆核中 done, under review' : '審核中 pending'}</span><span class="sp"></span><span class="rv-id">${id != null ? '#' + esc(id) : ''} ${c && c.tool ? '· ' + esc(c.tool) : ''}</span></div>
+    <p class="rv-note">${post ? '為保護您的權益已先行處理 · Done at once to protect you.' : '生效前需由行員核准，結果會通知您 · Nothing changes until an officer accepts; you will be notified.'}</p>`;
+  log.appendChild(d); scrollLog();
+  if (id != null) reviewCards.set(String(id), d);
+}
+const RV_WORD = { pending:['warn', '審核中 pending'], accepted:['on', '行員已核准 accepted'], executed:['on', '已核准並生效 done'], rejected:['bad', '行員已退回 rejected'], failed:['bad', '執行失敗 failed'] };
+async function pollReviews() {
+  if (!reviewCards.size) return;
+  try {
+    const r = await fetch('/api/review', { cache:'no-store' }); if (!r.ok) return;
+    const j = await r.json();
+    arr(j && j.requests).forEach(q => {
+      const d = reviewCards.get(String(q.id)); if (!d) return;
+      const [cls, word] = RV_WORD[q.status] || ['off', String(q.status)];
+      const st = d.querySelector('.rv-st'); const next = `rv-st pill status ${cls}`;
+      if (st.className !== next) { st.className = next; st.innerHTML = `<i class="dot"></i>${esc(word)}${q.reviewer ? ' · ' + esc(q.reviewer) : ''}`; d.classList.toggle('done', q.status !== 'pending'); }
+    });
+  } catch (e) {}
+}
+setInterval(pollReviews, 4000);
 
 // ---------- approvals created elsewhere (an MCP voice agent, the console) arrive here too ----------
 let pendingBusy = false;
@@ -267,3 +392,39 @@ function primeSpeech() {
   if (url) { renderQR($('joinqr'), url); const a = $('joinurl'); if (a) { a.textContent = url.replace(/^https?:\/\//, ''); a.href = url; } }
 })();
 pollPending(); setInterval(pollPending, 4000);
+
+
+// ---------- clerk-led mode: messages from a bank officer ----------
+let msgAfter = '', clerkOn = false;
+const seenMsg = new Set();
+function setClerk(on, name) {
+  clerkOn = !!on;
+  $('clerkbar').hidden = !clerkOn;
+  if (name) $('clerkname').textContent = name;
+}
+function clerkMsg(m) {
+  const d = document.createElement('div');
+  d.className = 'msg clerk';
+  const nm = String(m.clerk || (m.meta && m.meta.clerk) || '');
+  d.innerHTML = `<span class="clabel">${icon('shield')}${esc(/^行員/.test(nm) ? nm : ('行員 ' + (nm || 'Bank officer')))}</span>`;
+  d.appendChild(document.createTextNode(String(m.text ?? '')));
+  log.appendChild(d); scrollLog();
+  if ($('vreply').checked) speak(m.text);
+}
+async function pollMessages() {
+  try {
+    const r = await fetch(`/api/messages?sid=${encodeURIComponent(sid)}${msgAfter !== '' ? '&after=' + encodeURIComponent(msgAfter) : ''}`, { cache:'no-store' });
+    if (!r.ok) return;
+    const j = await r.json();
+    const msgs = Array.isArray(j) ? j : arr(j && j.messages);
+    if (j && !Array.isArray(j) && j.mode) setClerk(j.mode === 'clerk', j.clerk);
+    msgs.forEach(m => {
+      const key = String(m.id ?? (m.ts + m.text));
+      if (m.id != null) msgAfter = m.id;
+      if (seenMsg.has(key)) return; seenMsg.add(key);
+      if (m.role === 'clerk') { const nm = m.clerk || (m.meta && m.meta.clerk) || (j && j.clerk); setClerk(true, nm); clerkMsg({ ...m, clerk: nm }); }
+      else if (m.role === 'system' && /交還|released|返回 AI/.test(String(m.text))) { setClerk(false); add('sysnote', m.text); }
+    });
+  } catch (e) {}
+}
+pollMessages(); setInterval(pollMessages, 3000);
