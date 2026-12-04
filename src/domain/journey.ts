@@ -760,7 +760,13 @@ function precheckSmeLoan(ctx: Ctx, s: Session, a: A): Row {
     : "SMEG standard guarantee (demo)";
   const documents = loanDocs(ctx, cid, p, effective(ctx, c).acct);
   const missing = documents.filter((x) => x.status === "missing").length;
-  const loan = { product: "週轉金貸款（信保保證，示範）", amount, suggested_amount: suggested,
+  // One plain line saying which of the three limits set the suggested amount (the full basis stays in `basis`).
+  const why = suggested === gapBased
+    ? { zh: `現金缺口 NT$${fmt0(gap)} × 1.2（保留安全水位），取整為 NT$${fmt0(suggested)}`, en: `Cash gap NT$${fmt0(gap)} × 1.2 (a safety buffer), rounded to NT$${fmt0(suggested)}` }
+    : suggested === affordable
+      ? { zh: `依還款能力（DSCR ≥ ${MIN_DSCR}）最多可負擔 NT$${fmt0(suggested)}`, en: `What repayments allow (DSCR ≥ ${MIN_DSCR}): up to NT$${fmt0(suggested)}` }
+      : { zh: `信保「即時保」上限 NT$${fmt0(suggested)}`, en: `The SMEG instant-guarantee cap: NT$${fmt0(suggested)}` };
+  const loan = { product: "週轉金貸款（信保保證，示範）", amount, suggested_amount: suggested, why_zh: why.zh, why_en: why.en,
     basis: `取低者：現金缺口 NT$${fmt0(gap)} × 1.2（${fmt0(gapBased)}）、DSCR ≥ ${MIN_DSCR} 可負擔額（${affordable === null ? "—" : fmt0(affordable)}）、即時保上限 NT$100 萬`,
     rate: LOAN_RATE, term_months: LOAN_TERM_MONTHS, monthly_payment: payment, dscr_before: atp?.dscr ?? null, dscr_after: dscrAfter,
     program, program_en: programEn, eligibility: checks, documents, stages: loanStages("prechecked", missing), use_of_funds: "支付日本供應商進口貨款及營運週轉", use_of_funds_en: "Pay the Japanese supplier's import invoice and working capital",
@@ -1043,10 +1049,12 @@ export function opportunities(ctx: Ctx): Row[] {
   const rows: Row[] = [];
   for (const p of all(ctx, "SELECT customer_id, company FROM company_profiles ORDER BY customer_id")) {
     const cid = String(p.customer_id);
-    const cust = one(ctx, "SELECT segment FROM customers WHERE id=?", cid);
+    const cust = one(ctx, "SELECT segment, tags FROM customers WHERE id=?", cid);
     const prospect = cust?.segment === "PROSPECT";
     const c = latestCase(ctx, cid);
-    const base = { customer_id: cid, company: p.company, prospect, case_no: c?.case_no ?? null, demo: true };
+    // A prospect whose Hua Nan account was opened in this case is a new customer won by the check-up.
+    const won = !prospect && String(cust?.tags ?? "").includes("潛在客戶") && c?.acct_status === "opened";
+    const base = { customer_id: cid, company: p.company, prospect, won, case_no: c?.case_no ?? null, demo: true };
     if (prospect && !consentValid(ctx, cid, PLATFORM_SOURCE, "einvoice")) {
       const pub = cid === "C008" ? "公開資訊：月營收年增 12.4%（MOPS 示範）" : "潛在客戶：尚未授權資料";
       const pubEn = cid === "C008" ? "Public data: monthly revenue +12.4% YoY (MOPS, demo)" : "Prospect: no data consent yet";
@@ -1080,9 +1088,10 @@ export function opportunities(ctx: Ctx): Row[] {
     const monthly = rev12 > 0 ? rev12 / 12 : 0;
     const bar = gap > 0 && monthly > 0
       ? { kind: "gap", value: Math.min(1, gap / monthly), label: `缺口＝月營收 ${Math.round((gap / monthly) * 100)}%`, label_en: `Gap = ${Math.round((gap / monthly) * 100)}% of monthly revenue`,
-        short: `缺口 ${Math.round((gap / monthly) * 100)}%`, short_en: `Gap ${Math.round((gap / monthly) * 100)}%` }
+        // The list shows the amount, which a banker reads first; the bar length stays the share of monthly revenue.
+        short: `缺口 ${(gap / 10_000).toFixed(1)} 萬`, short_en: `Gap NT$${fmtK(gap)}` }
       : ar > 0 ? { kind: "overdue", value: Math.min(1, share), marker: 0.3, label: `逾期 ${Math.round(share * 100)}%（警戒 30%）`, label_en: `Overdue ${Math.round(share * 100)}% (alert at 30%)`,
-        short: `逾期 ${Math.round(share * 100)}%`, short_en: `Overdue ${Math.round(share * 100)}%` }
+        short: `逾期應收 ${Math.round(share * 100)}%`, short_en: `Overdue AR ${Math.round(share * 100)}%` }
       : null;
     rows.push({ ...base, rank_score: gap + overdue * 0.5 + fx * 0.1, signal: signals.join("；") || "現金流穩定", signal_en: signalsEn.join("; ") || "Stable cash flow",
       answer, answer_en: answerEn, product, product_en: productEn, bar, action: c ? "open_case" : "start_checkup" });

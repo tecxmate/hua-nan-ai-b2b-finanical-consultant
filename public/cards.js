@@ -122,7 +122,9 @@
     const docIcon = s => (s === 'missing' ? ['✗', 'bad'] : s === 'pending' ? ['…', 'warn'] : ['✓', 'ok']);
     const docs = arr(d.documents).map(x => { const [i, c] = docIcon(x.status); return `<li class="tc-chk ${c}"><b>${i}</b><span>${esc(L(x, 'doc'))}<small>${esc(L(x, 'source') || '')}</small></span></li>`; }).join('');
     const stages = arr(d.stages).map(s => `<li class="tc-stg ${STC[s.status] || ''}" title="${esc(s.who || '')}"><b>${ST[s.status] || '·'}</b>${esc(en() ? s.title_en : s.title_zh)}</li>`).join('');
-    const table = `<table class="tc-kv">${kv(t('c.amount'), esc(ntd(d.amount)), 'num strong')}${kv(t('c.ratet'), esc(`${num(d.rate) != null ? (num(d.rate) * 100).toFixed(1) + '%' : '—'} · ${d.term_months ?? '—'} ${en() ? 'months' : '期'}${paren(t('c.demo'))}`), 'num')}
+    // why this amount, in one line (shown on the customer page too: it links the cash gap to the loan)
+    const why = d.why_zh && Number(d.amount) === Number(d.suggested_amount) ? `<small class="tc-why">${esc(en() ? d.why_en : d.why_zh)}</small>` : '';
+    const table = `<table class="tc-kv">${kv(t('c.amount'), esc(ntd(d.amount)) + why, 'num strong')}${kv(t('c.ratet'), esc(`${num(d.rate) != null ? (num(d.rate) * 100).toFixed(1) + '%' : '—'} · ${d.term_months ?? '—'} ${en() ? 'months' : '期'}${paren(t('c.demo'))}`), 'num')}
       ${kv(t('c.pay'), esc(ntd(d.monthly_payment)), 'num')}${kv(t('c.dscr'), esc(`${d.dscr_before ?? '—'} → ${d.dscr_after ?? '—'}`), 'num')}${kv(t('c.prog'), esc(L(d, 'program') || ''), '')}</table>`;
     return head(t('c.loan'), t('c.indic'), d.demo) + `<div class="tc-body">${table}<h4 class="tc-h4">${esc(t('c.docs'))}</h4><ul class="tc-chks">${docs}</ul><h4 class="tc-h4">${esc(t('c.stages'))}</h4><ol class="tc-stgs">${stages}</ol></div>` + foot(d.sources);
   }

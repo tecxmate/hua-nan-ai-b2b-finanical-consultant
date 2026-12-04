@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PULSE Demo</title>
+<link rel="icon" href="brand/pulse-mark.svg">
+<link rel="stylesheet" href="app.css">
+<!-- /demo: the two sides on one screen for the projector and the video.
+     Left: what the SME sees (the chat, /?simple). Right: what only the bank sees (/console).
+     Both frames share this browser's cookie, so they are the same demo bank: what the SME says on the left
+     shows up as a grade, a limit and a decision on the right. No server change; nothing here is stored. -->
+<style>
+  html, body { height:100%; margin:0; }
+  /* app.css makes every body a header/main/footer grid at the screen height: this page is one block instead */
+  body { display:block !important; height:100vh; height:100dvh; overflow:hidden; background:var(--bg, #f5f5f7); color:var(--ink); font-family:system-ui, -apple-system, "Noto Sans TC", "PingFang TC", sans-serif; }
+  .dm { display:grid; grid-template-columns:minmax(360px, 430px) 1fr; gap:20px; height:100vh; height:100dvh; box-sizing:border-box; padding:16px 20px 20px; }
+  .dm-col { display:flex; flex-direction:column; min-width:0; min-height:0; }
+  .dm-h { margin:0 0 10px; font-size:18px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .dm-h small { font-weight:400; color:var(--ink-2); margin-left:8px; font-size:14px; }
+  .dm-h.bank { color:var(--night, #141A26); }
+  .dm-f { flex:1; width:100%; min-height:0; border:1px solid var(--border, #e5e5ea); background:var(--card, #fff); }
+  .dm-f.sme { border-radius:28px; border-width:6px; border-color:var(--ink, #1d1d1f); }
+  .dm-f.bank { border-radius:12px; border-top:4px solid var(--night, #141A26); }
+  @media (max-width: 900px) {
+    body { overflow:auto; height:auto; } .dm { grid-template-columns:1fr; height:auto; }
+    .dm-f.sme { height:80vh; } .dm-f.bank { height:100vh; }
+  }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .dm-h.bank { color:var(--ink); } }
+  :root[data-theme="dark"] .dm-h.bank { color:var(--ink); }
+</style>
+</head>
+<body>
+<main class="dm">
+  <section class="dm-col">
+    <h1 class="dm-h" id="h-sme"></h1>
+    <iframe class="dm-f sme" id="f-sme" src="/?simple" title="SME"></iframe>
+  </section>
+  <section class="dm-col">
+    <h1 class="dm-h bank" id="h-bank"></h1>
+    <iframe class="dm-f bank" id="f-bank" src="/console" title="Bank"></iframe>
+  </section>
+</main>
+<script>
+(() => {
+  const T = {
+    zh: { sme: '企業看到的', smeS: '建議與服務', bank: '只有銀行看到的', bankS: '評等、額度、核決' },
+    en: { sme: 'What the SME sees', smeS: 'advice and services', bank: 'What only the bank sees', bankS: 'grade, limit, approval' },
+  };
+  const get = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  function paint() {
+    const lang = get('lang') === 'en' ? 'en' : 'zh';
+    const t = T[lang];
+    document.documentElement.lang = lang === 'en' ? 'en' : 'zh-Hant';
+    document.getElementById('h-sme').innerHTML = `${t.sme}<small>${t.smeS}</small>`;
+    document.getElementById('h-bank').innerHTML = `${t.bank}<small>${t.bankS}</small>`;
+    const th = get('theme');
+    if (th === 'dark' || th === 'light') document.documentElement.setAttribute('data-theme', th);
+    else document.documentElement.removeAttribute('data-theme');
+  }
+  paint();
+  // A language or theme switch inside either frame writes localStorage; the 'storage' event reaches this page.
+  window.addEventListener('storage', (e) => { if (e.key === 'lang' || e.key === 'theme') paint(); });
+  // Inside the frames: hide the 客戶端 | 行內 switch (each frame is already one side) and the prototype footer.
+  const CSS = '.vswitch, .vlabel, .proto-foot { display:none !important; }';
+  for (const id of ['f-sme', 'f-bank']) {
+    const f = document.getElementById(id);
+    f.addEventListener('load', () => {
+      try { const d = f.contentDocument; const s = d.createElement('style'); s.textContent = CSS; d.head.appendChild(s); } catch (e) {}
+    });
+  }
+})();
+</script>
+</body>
+</html>
