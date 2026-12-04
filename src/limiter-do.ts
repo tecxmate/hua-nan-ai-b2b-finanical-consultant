@@ -6,6 +6,8 @@
 // so check-then-increment cannot interleave. Order is tenant → IP → global; a refused request counts nothing.
 import { DurableObject } from "cloudflare:workers";
 import type { Env } from "./index.ts";
+import { type Answers, CHECKUP_SCHEMA, type CheckupStats, type Offer, checkupStats, saveCheckup } from "./domain/checkup.ts";
+import type { Db } from "./domain/util.ts";
 
 export type Limits = { tenant: number; ipDaily: number; globalDaily: number };
 export type QuotaResult = { allowed: boolean; reason: "tenant" | "network" | "global" | null; left: number };
@@ -21,7 +23,16 @@ export class LimiterDO extends DurableObject<Env> {
     this.sql = ctx.storage.sql;
     // day = '' for lifetime counters (per tenant); a Taipei date for daily ones.
     this.sql.exec("CREATE TABLE IF NOT EXISTS counters (k TEXT PRIMARY KEY, n INTEGER NOT NULL, day TEXT NOT NULL)");
+    // The anonymous check-up answers (src/domain/checkup.ts). Option codes only; never joined to the counters above.
+    this.sql.exec(CHECKUP_SCHEMA);
+    const sql = this.sql;
+    this.db = {
+      all: (q, ...p) => [...sql.exec(q, ...p)] as Record<string, unknown>[],
+      run: (q, ...p) => ({ lastId: 0, changes: sql.exec(q, ...p).rowsWritten }),
+    };
   }
+
+  private db: Db;
 
   private get(k: string): number {
     const r = [...this.sql.exec<{ n: number }>("SELECT n FROM counters WHERE k = ?", k)];
@@ -93,6 +104,26 @@ export class LimiterDO extends DurableObject<Env> {
     this.bump(ik, day);
     this.bump(gk, day);
     return true;
+  }
+
+  /** One anonymous check-up: at most `perBrowser` per visitor cookie (lifetime), `ipDaily` per network and
+   *  `globalDaily` in all per Taipei day. A venue's Wi-Fi puts the whole room behind one IP, so the network cap is high. */
+  checkup(tenant: string, ipHash: string, a: Answers, perBrowser: number, ipDaily: number, globalDaily: number):
+    { ok: true; offers: Offer[] } | { ok: false; reason: "browser" | "network" | "global" } {
+    const day = taipeiDay();
+    this.purge(day);
+    const tk = `ck:${tenant}`, ik = `ci:${ipHash}:${day}`, gk = `cg:${day}`;
+    if (this.get(tk) >= perBrowser) return { ok: false, reason: "browser" };
+    if (this.get(ik) >= ipDaily) return { ok: false, reason: "network" };
+    if (this.get(gk) >= globalDaily) return { ok: false, reason: "global" };
+    this.bump(tk, "");
+    this.bump(ik, day);
+    this.bump(gk, day);
+    return { ok: true, ...saveCheckup(this.db, a, Math.floor(Date.now() / 1000)) };
+  }
+
+  checkupStats(sinceS: number): CheckupStats {
+    return checkupStats(this.db, sinceS);
   }
 
   turnsLeft(tenant: string, limit: number): number {

@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PULSE 匿名健檢</title>
+<meta name="description" content="A five-tap anonymous check-up for small businesses. No name, no company, no IP stored.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#16171d" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/svg+xml" href="brand/pulse-mark.svg">
+<link rel="stylesheet" href="app.css">
+<script>
+  try { const t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
+<!-- /check: the anonymous check-up people reach from the QR code on the projector (/demo).
+     Five taps; only the option codes go to the server (POST /api/checkup). The SME sees advice; the grade is shown
+     only on the bank side of /demo, and only as totals. -->
+<style>
+  html, body { margin:0; }
+  /* app.css makes every body a fixed-height grid: this page scrolls like a normal phone page */
+  body { display:block !important; height:auto !important; min-height:100vh; min-height:100dvh; overflow:auto !important; background:var(--bg); color:var(--ink); }
+  .ck { max-width:480px; margin:0 auto; padding:max(12px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); box-sizing:border-box; }
+  .ck-top { display:flex; align-items:center; gap:10px; height:48px; }
+  .ck-top .pulse-wm { height:22px; }
+  .ck-bank { font-size:15px; font-weight:600; color:var(--ink); white-space:nowrap; }
+  .ck-lang { margin-left:auto; display:flex; border:1px solid var(--border-md); border-radius:999px; overflow:hidden; }
+  .ck-lang button { appearance:none; border:0; background:transparent; color:var(--ink-2); font:600 13px/1 var(--sans); padding:8px 12px; min-width:44px; min-height:36px; cursor:pointer; }
+  .ck-lang button[aria-pressed="true"] { background:var(--ink); color:var(--bg); }
+  .ck-h { font-size:24px; line-height:1.3; font-weight:700; margin:20px 0 6px; }
+  .ck-sub { margin:0 0 16px; color:var(--ink-2); font-size:14px; line-height:1.5; }
+  .ck-anon { display:flex; gap:8px; align-items:flex-start; margin:0 0 18px; padding:10px 12px; border-radius:12px; background:var(--surface-2); color:var(--ink-2); font-size:13px; line-height:1.5; }
+  .ck-anon svg { flex:none; width:16px; height:16px; margin-top:2px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+  .ck-prog { display:flex; align-items:center; gap:6px; margin:4px 0 0; }
+  .ck-prog i { flex:1; height:4px; border-radius:2px; background:var(--border); transition:background .2s; }
+  .ck-prog i.on { background:var(--purple); }
+  .ck-step { margin:14px 0 0; font-size:13px; color:var(--ink-2); }
+  .ck-q { font-size:20px; line-height:1.35; font-weight:700; margin:4px 0 14px; }
+  .ck-opts { display:grid; gap:10px; }
+  .ck-opt { appearance:none; display:flex; align-items:center; width:100%; min-height:54px; padding:12px 16px; box-sizing:border-box; border:1px solid var(--border-md); border-radius:14px; background:var(--card); color:var(--ink); font:500 16px/1.35 var(--sans); text-align:left; cursor:pointer; -webkit-tap-highlight-color:transparent; transition:border-color .15s, transform .1s; }
+  .ck-opt:active { transform:scale(.98); }
+  .ck-opt[aria-pressed="true"] { border-color:var(--purple); box-shadow:0 0 0 1px var(--purple); }
+  @media (hover:hover) { .ck-opt:hover { border-color:var(--border-hover); } }
+  .ck-back { appearance:none; border:0; background:none; color:var(--ink-2); font:500 14px/1 var(--sans); padding:14px 0; margin-top:6px; cursor:pointer; min-height:44px; }
+  .ck-res { list-style:none; padding:0; margin:0 0 16px; display:grid; gap:10px; }
+  .ck-res li { padding:14px 16px; border-radius:14px; background:var(--card); border:1px solid var(--border); }
+  .ck-res b { display:block; font-size:16px; line-height:1.35; margin-bottom:4px; }
+  .ck-res span { color:var(--ink-2); font-size:14px; line-height:1.5; }
+  .ck-res li:first-child { border-color:var(--purple); box-shadow:0 0 0 1px var(--purple); }
+  .ck-cta { display:flex; align-items:center; justify-content:center; width:100%; min-height:50px; border-radius:14px; background:var(--purple); color:#fff; font:600 16px/1 var(--sans); text-decoration:none; box-sizing:border-box; }
+  .ck-again { display:block; width:100%; margin-top:6px; text-align:center; }
+  .ck-foot { margin-top:28px; color:var(--ink-3); font-size:12px; line-height:1.5; text-align:center; }
+  .ck-err { margin:12px 0 0; color:var(--purple-dark); font-size:14px; }
+  .ck-busy { opacity:.6; pointer-events:none; }
+</style>
+</head>
+<body>
+<main class="ck" id="app" aria-live="polite"></main>
+<script>
+(() => {
+  'use strict';
+  const QS = ['ind', 'rev', 'prob', 'ar', 'fx'];
+  const OPTS = {
+    ind: ['mfg', 'trade', 'food', 'tech', 'other'],
+    rev: ['lt10', 'm10_50', 'm50_200', 'gt200'],
+    prob: ['cash', 'late', 'fx', 'cost', 'none'],
+    ar: ['lt10', 'p10_30', 'gt30', 'unknown'],
+    fx: ['no', 'some', 'often'],
+  };
+  const T = {
+    zh: {
+      bank: '華南銀行', title: '中小企業 匿名健檢', sub: '5 個問題，約 20 秒。PULSE 的 AI 會給您建議。',
+      anon: '匿名：不問姓名、不問公司名，不存 IP。銀行端只看到所有人的匿名統計。',
+      step: '第 {i} 題，共 5 題', back: '‹ 上一題', sending: '送出中…',
+      q: { ind: '您的行業？', rev: '一年營收大約多少？', prob: '現在最頭痛的「錢」事？', ar: '客戶欠您的帳款，逾期的大約多少？', fx: '有外幣收付嗎？' },
+      o: {
+        ind: { mfg: '製造', trade: '批發零售', food: '餐飲服務', tech: '科技', other: '其他' },
+        rev: { lt10: '1,000 萬以下', m10_50: '1,000 萬 – 5,000 萬', m50_200: '5,000 萬 – 2 億', gt200: '2 億以上' },
+        prob: { cash: '現金不夠週轉', late: '客戶付款慢', fx: '匯率波動', cost: '成本一直上漲', none: '沒有特別的' },
+        ar: { lt10: '不到 10%', p10_30: '10% – 30%', gt30: '超過 30%', unknown: '不清楚' },
+        fx: { no: '沒有', some: '偶爾', often: '經常' },
+      },
+      resH: '給您的建議', resSub: '依您的回答，PULSE 會先幫您做這些：',
+      offer: {
+        loan: ['週轉金貸款（信保保證）', 'AI 先算出缺多少、何時缺，再建議額度，不用自己估。'],
+        receivables: ['應收帳款提醒與融資', '自動提醒逾期客戶；需要時，先把應收帳款變成現金。'],
+        fx_hedge: ['外匯避險', '外幣帳戶加預購遠期外匯，先鎖定匯率。'],
+        purchase: ['購料融資', '進貨款由銀行先付，減輕成本上漲的壓力。'],
+        invest: ['閒置資金理財', '現金流健康：讓暫時用不到的錢也有收益。'],
+      },
+      resAnon: '您看到的是建議。銀行端只看到匿名統計（評等分布、需求數），沒有您的姓名或公司。',
+      cta: '看完整示範', again: '再做一次',
+      err: '送不出去，請再試一次。', limit: '這支手機已達示範上限，謝謝參與！',
+      foot: '示範原型，非真實銀行服務 · NTU × 華南銀行 FinTech 黑客松',
+    },
+    en: {
+      bank: 'Hua Nan Bank', title: 'Anonymous business check-up', sub: '5 questions, about 20 seconds. PULSE’s AI gives you advice.',
+      anon: 'Anonymous: no name, no company name, no IP stored. The bank side sees only everyone’s anonymous totals.',
+      step: 'Question {i} of 5', back: '‹ Back', sending: 'Sending…',
+      q: { ind: 'Your industry?', rev: 'Yearly revenue, roughly?', prob: 'Your biggest money worry right now?', ar: 'Of what customers owe you, how much is overdue?', fx: 'Do you pay or get paid in foreign currency?' },
+      o: {
+        ind: { mfg: 'Manufacturing', trade: 'Wholesale and retail', food: 'Food and services', tech: 'Technology', other: 'Other' },
+        rev: { lt10: 'Under NT$10M', m10_50: 'NT$10M – 50M', m50_200: 'NT$50M – 200M', gt200: 'Over NT$200M' },
+        prob: { cash: 'Cash runs short', late: 'Customers pay late', fx: 'Exchange rates swing', cost: 'Costs keep rising', none: 'Nothing in particular' },
+        ar: { lt10: 'Under 10%', p10_30: '10% – 30%', gt30: 'Over 30%', unknown: 'Not sure' },
+        fx: { no: 'No', some: 'Sometimes', often: 'Often' },
+      },
+      resH: 'What we suggest', resSub: 'From your answers, PULSE would start with:',
+      offer: {
+        loan: ['Working-capital loan (SMEG-backed)', 'The AI works out how much cash is missing and when, then suggests an amount.'],
+        receivables: ['Receivables reminders and financing', 'Automatic reminders to late payers; turn invoices into cash when you need to.'],
+        fx_hedge: ['FX hedging', 'A foreign-currency account and forward contracts to lock in the rate.'],
+        purchase: ['Purchase financing', 'The bank pays your suppliers first, easing the cost squeeze.'],
+        invest: ['Idle-cash investing', 'Your cash flow is healthy: put money you don’t need yet to work.'],
+      },
+      resAnon: 'You see advice. The bank side sees only anonymous totals (grade mix, needs), never your name or company.',
+      cta: 'See the full demo', again: 'Start again',
+      err: 'Couldn’t send. Please try again.', limit: 'This phone has reached the demo limit. Thank you!',
+      foot: 'A demo prototype, not a real bank service · NTU × Hua Nan Bank FinTech Hackathon',
+    },
+  };
+  const get = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const set = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // Same rule as the app (common.js): the saved choice, else the browser's language.
+  let lang = get('lang') === 'en' || get('lang') === 'zh' ? get('lang') : /^zh/i.test(navigator.language || '') ? 'zh' : 'en';
+  const t = () => T[lang];
+  const S = { i: -1, a: {}, offers: null, err: '', busy: false };
+  const app = document.getElementById('app');
+  const MARK = '<svg class="pulse-wm" viewBox="0 0 112 24" width="112" height="24" role="img" aria-label="PULSE"><rect width="24" height="24" rx="6" fill="#B3000E"/><path d="M3.5 12.8h3.8l2.3-5.3 3.8 9.8 2.3-4.5h4.6" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><text x="31" y="18.5" fill="currentColor" font-family="-apple-system, BlinkMacSystemFont, \'Segoe UI\', Helvetica, Arial, sans-serif" font-size="17" font-weight="700" letter-spacing="2.2">PULSE</text></svg>';
+  const LOCK = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
+
+  function top() {
+    const b = l => `<button type="button" data-lang="${l}" aria-pressed="${lang === l}">${l === 'zh' ? '中' : 'EN'}</button>`;
+    return `<header class="ck-top">${MARK}<span class="ck-bank">${esc(t().bank)}</span><div class="ck-lang" role="group" aria-label="Language 語言">${b('zh')}${b('en')}</div></header>`;
+  }
+  function render() {
+    document.documentElement.lang = lang === 'en' ? 'en' : 'zh-Hant';
+    const x = t();
+    let body = '';
+    if (S.offers) {
+      const items = S.offers.map(o => x.offer[o] ? `<li><b>${esc(x.offer[o][0])}</b><span>${esc(x.offer[o][1])}</span></li>` : '').join('');
+      body = `<h1 class="ck-h">${esc(x.resH)}</h1><p class="ck-sub">${esc(x.resSub)}</p><ul class="ck-res">${items}</ul>
+        <p class="ck-anon">${LOCK}<span>${esc(x.resAnon)}</span></p>
+        <a class="ck-cta" href="/?simple">${esc(x.cta)} ›</a>
+        <button type="button" class="ck-back ck-again" data-again>${esc(x.again)}</button>`;
+    } else {
+      const i = Math.max(0, S.i), k = QS[i];
+      const intro = i === 0 ? `<h1 class="ck-h">${esc(x.title)}</h1><p class="ck-sub">${esc(x.sub)}</p><p class="ck-anon">${LOCK}<span>${esc(x.anon)}</span></p>` : '';
+      const prog = QS.map((_, j) => `<i class="${j <= i ? 'on' : ''}"></i>`).join('');
+      const opts = OPTS[k].map(v => `<button type="button" class="ck-opt" data-k="${k}" data-v="${v}" aria-pressed="${S.a[k] === v}">${esc(x.o[k][v])}</button>`).join('');
+      body = `${intro}<div class="ck-prog" aria-hidden="true">${prog}</div><p class="ck-step">${esc(x.step.replace('{i}', i + 1))}</p>
+        <h2 class="ck-q">${esc(x.q[k])}</h2><div class="ck-opts${S.busy ? ' ck-busy' : ''}">${opts}</div>
+        ${S.busy ? `<p class="ck-step">${esc(x.sending)}</p>` : ''}${S.err ? `<p class="ck-err" role="alert">${esc(S.err)}</p>` : ''}
+        ${i > 0 && !S.busy ? `<button type="button" class="ck-back" data-back>${esc(x.back)}</button>` : ''}`;
+    }
+    app.innerHTML = top() + body + `<p class="ck-foot">${esc(x.foot)}</p>`;
+  }
+  async function send() {
+    S.busy = true; S.err = ''; render();
+    try {
+      const r = await fetch('/api/checkup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ a: S.a }) });
+      if (r.status === 429) { S.err = t().limit; S.busy = false; render(); return; }
+      if (!r.ok) throw new Error(String(r.status));
+      const j = await r.json();
+      S.offers = Array.isArray(j.offers) && j.offers.length ? j.offers : ['invest'];
+    } catch (e) { S.err = t().err; }
+    S.busy = false; render(); window.scrollTo(0, 0);
+  }
+  app.addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.lang) { lang = b.dataset.lang === 'en' ? 'en' : 'zh'; set('lang', lang); render(); return; }
+    if (b.dataset.back !== undefined) { S.i = Math.max(0, S.i - 1); S.err = ''; render(); return; }
+    if (b.dataset.again !== undefined) { S.i = 0; S.a = {}; S.offers = null; S.err = ''; render(); window.scrollTo(0, 0); return; }
+    if (b.dataset.k && !S.busy) {
+      S.a[b.dataset.k] = b.dataset.v;
+      const i = Math.max(0, S.i);
+      if (i < QS.length - 1) { S.i = i + 1; render(); window.scrollTo(0, 0); }
+      else send();
+    }
+  });
+  S.i = 0;
+  render();
+})();
+</script>
+</body>
+</html>
