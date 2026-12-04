@@ -42,6 +42,8 @@ export const CUSTOMER_ROUTES: [string, RegExp][] = [
   ["POST", /^\/api\/tts$/],
   // The SME case tracker (service plan steps only; the bank-side credit view is in /api/console, which stays staff-only).
   ["GET", /^\/api\/case$/],
+  // Structured forms in the customer workspace (the tool allow-list and per-IP limit are in index.ts).
+  ["POST", /^\/api\/form\/[a-z_]{1,64}$/],
 ];
 export const customerMay = (method: string, path: string) => CUSTOMER_ROUTES.some(([m, re]) => m === method && re.test(path));
 

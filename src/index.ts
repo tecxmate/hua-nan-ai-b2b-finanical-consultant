@@ -76,6 +76,11 @@ const COOKIE_MAX_AGE = 30 * 24 * 3600;
 const TENANT_RE = /^[0-9a-f]{16}$/;
 const roleToken = (env: Env, role: Role, tenant: string) => auth.roleToken(env.IP_SALT ?? "", role, tenant);
 const checkPair = (env: Env, role: Role, pair: string | null) => auth.checkPair(env.IP_SALT ?? "", role, pair);
+/** Tools a customer may run from a structured form (POST /api/form/:tool). */
+const FORM_TOOLS = new Set(["verify_identity", "confirm_otp", "start_business_checkup", "business_health_report", "create_service_plan",
+  "get_service_plan", "get_credit_factors", "gather_external_profile", "start_corporate_account_opening", "precheck_sme_loan",
+  "apply_sme_loan", "prepare_fx_remittance", "request_rm", "list_accounts", "get_transactions", "get_card_statement", "get_linked_accounts",
+  "get_cashflow_forecast", "transfer_funds", "pay_card_bill"]);
 const STAFF_ONLY = "此功能僅限行員 Staff only: this link grants the customer app (chat, approvals, messages) only.";
 const MAX_TEXT = 2000;
 const AUDIO_LIMIT = AUDIO_MAX_BYTES;
@@ -355,6 +360,19 @@ async function api(req: Request, env: Env, url: URL, who: Auth): Promise<Respons
   if (req.method === "GET" && path === "/api/forecast") return json(await bank.forecast(url.searchParams.get("scenario") || "base"));
   if (req.method === "GET" && path === "/api/tools") return json(await bank.tools());
   if (req.method === "GET" && path === "/api/approvals/pending") return json(await bank.pending(url.searchParams.get("customer_id")));
+  const mf = post ? path.match(/^\/api\/form\/([a-z_]{1,64})$/) : null;
+  if (mf) {
+    // Structured forms in the customer workspace. Only these tools; the same execute() and Trust Gateway as chat.
+    if (!FORM_TOOLS.has(mf[1])) return json({ detail: "tool not allowed from a form" }, 403);
+    if (!(await toolAllowed(req, env))) return json({ detail: LIMIT_REACHED }, 429);
+    const b = await readJson(req);
+    const sid = String(b.sid ?? "").slice(0, 64);
+    const args = b.args && typeof b.args === "object" && !Array.isArray(b.args) ? (b.args as Record<string, unknown>) : {};
+    if (!sid) return json({ detail: "sid is required" }, 400);
+    if (tooLong(args)) return json({ detail: "argument too long" }, 400);
+    const r = await bank.formTool(sid, mf[1], args);
+    return r ? json(r) : json({ detail: "unknown tool" }, 404);
+  }
   if (req.method === "GET" && path === "/api/case") return json(await bank.caseFor(String(url.searchParams.get("sid") ?? "").slice(0, 64)));
   if (post && path === "/api/reset") {
     if (!(await toolAllowed(req, env))) return json({ detail: LIMIT_REACHED }, 429);

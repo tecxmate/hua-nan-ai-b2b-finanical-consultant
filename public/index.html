@@ -33,20 +33,25 @@
   </div>
 </div></header>
 
-<div class="gpage">
-  <main class="gmain">
+<nav class="wstabs" role="tablist" aria-label="Workspace / Assistant">
+  <button type="button" role="tab" data-tab="ws" aria-selected="true" data-i18n="ws.tab">工作區</button>
+  <button type="button" role="tab" data-tab="chat" aria-selected="false" data-i18n="ws.chat">助理</button>
+</nav>
+<div class="gpage ws-layout">
+  <section class="ws" id="ws" aria-label="Workspace"></section>
+  <main class="gmain chatpane">
     <h1 class="title" data-i18n="chat.title">AI 行員</h1>
     <p class="sub"><span data-i18n="bank">Formosa Demo Bank</span> · <span id="vbadge" class="vstate">未驗證</span></p>
 
     <div id="log" class="chatlog" aria-live="polite">
       <div class="msg bot" data-i18n="greet">您好，我是 Formosa Demo Bank 的 AI 行員，可以用說的。請問今天可以怎麼幫您？</div>
-      <div class="suggest" id="suggest" role="group" data-i18n-attr="aria-label:sug.label"></div>
     </div>
 
     <p class="gfoot note" id="typingonly" hidden><span data-i18n="typingonly">已選擇不錄音，只能打字。</span> <button type="button" class="linkbtn" id="typingonly-change" data-i18n="typingonly.change">改為同意錄音</button></p>
     <p class="gfoot note" id="nomic" data-i18n="nomic">此瀏覽器不支援語音辨識，請直接打字。</p>
 
     <div class="composer-wrap">
+      <div class="suggest pills" id="suggest" role="group" data-i18n-attr="aria-label:sug.label"></div>
       <form id="f" class="grp composer">
         <div class="row">
           <textarea id="t" class="field" rows="1" enterkeyhint="send" data-i18n-attr="aria-label:msg,placeholder:ph" placeholder="輸入，或按麥克風說話"></textarea>
@@ -54,6 +59,7 @@
           <button type="submit" class="primary send" data-i18n="send">送出</button>
         </div>
       </form>
+      <p class="ws-hint" data-i18n="ws.hint">示範銀行：請使用示範身分的手機與生日</p>
     </div>
   </main>
 
@@ -88,5 +94,6 @@
 <script src="cards.js"></script>
 <script src="sme.js"></script>
 <script src="customer.js"></script>
+<script src="workspace.js"></script>
 </body>
 </html>

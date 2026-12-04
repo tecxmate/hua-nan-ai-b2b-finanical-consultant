@@ -672,10 +672,11 @@ function stepsFor(lines) {
   const apprById = new Map(arr(lastConsole && lastConsole.approvals).map(a => [String(a.id ?? a.approval_id), a]));
   const turns = []; let cur = null;
   lines.forEach(l => {
-    if (l.role === 'customer' || !cur) { cur = { steps: [], ts: l.ts }; turns.push(cur); }
+    if (l.role === 'customer' || l.role === 'customer_form' || !cur) { cur = { steps: [], ts: l.ts }; turns.push(cur); }
     const viaMcp = l.channel === 'mcp';
     const S = (k, actor, verb, html, extra) => cur.steps.push({ key: l.id + ':' + k, actor: actor === 'ai' && viaMcp ? 'mcp' : actor, verb, html, ts: l.ts, ...extra });
     if (l.role === 'customer') S('h', 'cust', T('st.heard'), `「${esc(short(l.text, 120))}」${l.audio_id != null ? clipBtn(l.audio_id) : ''}`, { cls: 'heard' });
+    else if (l.role === 'customer_form') { const m = l.meta || {}; S('h', 'cust', T('st.form'), `${esc(actLabel(m.tool || ''))} · ${esc(short(Object.entries(m.fields || {}).map(([k, v]) => `${k}=${typeof v === 'object' ? JSON.stringify(v) : v}`).join('，'), 120))}`, { cls: 'heard' }); }
     else if (l.role === 'agent') S('r', 'ai', T('st.reply'), esc(short(l.text)), { cls: 'reply' });
     else if (l.role === 'clerk') S('c', 'staff', T('st.clerk'), esc(short(l.text)), { cls: 'reply' });
     else if (l.role === 'system') { if (/change request|accepted|rejected|核准|退回/i.test(String(l.text))) return; S('s', 'staff', T('st.sys'), esc(short(l.text, 60)), { cls: 'sys' }); }

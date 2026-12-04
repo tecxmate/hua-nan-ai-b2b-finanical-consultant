@@ -6,11 +6,14 @@ const state = { verified: false };
 // ---------- suggested prompts: three, only before the first message ----------
 // In English mode the prompts keep the Chinese payee name, so the bank's matching still works.
 // sug.sme (the SME acquisition journey, the default demo) comes first; its sent text carries the demo login.
+// The pills sit right above the composer on every turn; the workspace swaps them for the active persona's next steps.
+let suggestKeys = ['sug.sme', 'sug.c008', 'sug.1'];
 function renderSuggest() { const box = $('suggest'); if (!box) return; box.innerHTML = '';
-  ['sug.sme', 'sug.c008', 'sug.1'].forEach(k => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = T(k);
-    b.onclick = () => send(k === 'sug.sme' || k === 'sug.c008' ? T(k + '.send') : T(k), 'text'); box.appendChild(b); }); }
+  suggestKeys.forEach(k => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = T(k);
+    b.onclick = () => send(I18N.zh[k + '.send'] ? T(k + '.send') : T(k), 'text'); box.appendChild(b); }); }
+window.setSuggest = keys => { suggestKeys = keys; renderSuggest(); };
 renderSuggest();
-function hideSuggest() { const s = $('suggest'); if (s) s.remove(); }
+function hideSuggest() {}
 
 // ---------- 設定 sheet (DataTecx pattern: a <dialog> with grouped rows) ----------
 const sheet = $('settings');
@@ -28,7 +31,7 @@ ta.addEventListener('input', grow);
 ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('f').requestSubmit(); } });
 
 // The page scrolls (not the log): keep the newest line just above the pinned composer.
-function scrollLog() { requestAnimationFrame(() => window.scrollTo({ top: document.documentElement.scrollHeight })); }
+function scrollLog() { requestAnimationFrame(() => { const p = document.querySelector('.chatpane'); if (p && p.scrollHeight > p.clientHeight + 4) p.scrollTop = p.scrollHeight; else window.scrollTo({ top: document.documentElement.scrollHeight }); }); }
 function bringIntoView(d) { requestAnimationFrame(() => { const room = window.innerHeight - 190; d.scrollIntoView({ block: d.offsetHeight <= room ? 'end' : 'start' }); }); }
 function add(cls, text) { const d = document.createElement('div'); d.className = cls; d.textContent = text; log.appendChild(d); scrollLog(); return d; }
 
@@ -159,7 +162,11 @@ async function send(text, channel, audioId) {
     if (r.status === 429) { setQuota(j && j.quota && isFinite(Number(j.quota.left)) ? j.quota.left : 0); limitCard(); return; }
     arr(j.calls).forEach(toolLine);
     add('msg bot', String(j.reply || '(no reply)').replace(/\*\*(.+?)\*\*/g, '$1').replace(/^#+\s*/gm, ''));
-    if (window.Cards) arr(j.cards).forEach(cd => { const el = Cards.el(cd); log.appendChild(el); if (cd.template === 'service_plan' && window.SME) SME.adopt(el, cd.data); });
+    if (j.demo_sms) demoSms(j.demo_sms);
+    // Dashboard and plan cards go to the workspace (left); the rest show inline under the reply.
+    const rest = window.Workspace ? Workspace.takeCards(arr(j.cards)) : arr(j.cards);
+    if (window.Cards) rest.forEach(cd => { const el = Cards.el(cd); log.appendChild(el); if (cd.template === 'service_plan' && window.SME) SME.adopt(el, cd.data); });
+    if (window.Workspace) Workspace.afterChat(j);
     if (j.mode === 'clerk' || /行員已接手/.test(String(j.reply || ''))) setClerk(true, j.clerk);
     arr(j.calls).forEach(c => { const o = c && c.output; if (o && typeof o === 'object' && (o.status === 'PENDING_STAFF_REVIEW' || (o.change_request_id != null && o.staff_review))) reviewCard(o, c); });
     if (j.pending_approval && typeof j.pending_approval === 'object') approvalCard(j.pending_approval);
@@ -417,3 +424,12 @@ window.addEventListener('langchange', () => {
   const q = $('quota'); if (q && /\d/.test(q.textContent)) setQuota(q.textContent.match(/\d+/)[0]);
   if (!listening) input.placeholder = PH();
 });
+
+// ---------- demo bank: the simulated SMS shown on screen (示範), since a phone user cannot see the console ----------
+function demoSms(body) {
+  const d = document.createElement('div');
+  d.className = 'sysnote smsnote';
+  d.textContent = '📱 ' + T('sms.demo') + '：' + String(body).replace(/^\[[^\]]*\]\s*/, '');
+  log.appendChild(d); scrollLog();
+}
+window.demoSms = demoSms;

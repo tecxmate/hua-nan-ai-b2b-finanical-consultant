@@ -19,7 +19,7 @@ test('role tokens: per role, per tenant, per salt; checkPair verifies', async ()
 })
 
 test('customer route allow-list', () => {
-  for (const [m, p] of [['POST', '/api/chat'], ['POST', '/api/audio'], ['GET', '/api/approvals/pending'], ['POST', '/api/approve/3'], ['POST', '/api/reject/3'], ['GET', '/api/messages'], ['GET', '/api/whoami'], ['GET', '/api/case']])
+  for (const [m, p] of [['POST', '/api/chat'], ['POST', '/api/audio'], ['GET', '/api/approvals/pending'], ['POST', '/api/approve/3'], ['POST', '/api/reject/3'], ['GET', '/api/messages'], ['GET', '/api/whoami'], ['GET', '/api/case'], ['POST', '/api/form/verify_identity']])
     assert.ok(customerMay(m, p), `${m} ${p}`)
   for (const [m, p] of [['GET', '/api/console'], ['GET', '/api/review'], ['POST', '/api/review/1'], ['GET', '/api/interactions'], ['GET', '/api/sessions'], ['GET', '/api/review/stats'], ['GET', '/api/tools'], ['POST', '/api/tools/verify_identity'], ['POST', '/api/reset'], ['GET', '/api/audio/1'], ['POST', '/api/sessions/x/send'], ['GET', '/api/chat'], ['GET', '/api/forecast']])
     assert.ok(!customerMay(m, p), `${m} ${p}`)

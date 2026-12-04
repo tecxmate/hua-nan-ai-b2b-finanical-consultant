@@ -30,7 +30,7 @@ const REFUSAL = "抱歉，這個問題我無法處理，已為您轉接專人。
 const TOO_MANY = "Sorry, that took too many steps. A human agent will follow up.";
 const SME_CUSTOMER = "C004"; // app.py forecast(): the demo's SME customer
 
-type Role = "customer" | "customer_reported" | "agent" | "tool" | "system" | "clerk";
+type Role = "customer" | "customer_reported" | "customer_form" | "agent" | "tool" | "system" | "clerk";
 type ListCR = (db: Db, status?: string | null) => Record<string, unknown>[];
 type DecideCR = (
   db: Db, id: number, accept: boolean, reviewer: string, note: string | null, now?: Date, edits?: Record<string, unknown>,
@@ -104,6 +104,8 @@ export type ChatOut = {
   speak: string;
   calls: Call[];
   pending_approval?: unknown;
+  /** Demo bank only: the simulated SMS text, shown on the customer's screen (示範), never given to the model. */
+  demo_sms?: unknown;
   /** Template cards for this turn's tool results, in call order. */
   cards?: Card[];
   verified?: boolean;
@@ -286,7 +288,9 @@ export class BankDO extends DurableObject<Env> {
         return { reply: HOLD, speak: HOLD, calls: [], verified, mode: "clerk", suggestion_id };
       }
       this.log(sid, "agent", reply, channel);
-      return { reply, speak, calls, pending_approval: pending, cards, verified, mode: "agent" };
+      const demo_sms = calls.some((c) => c.tool === "verify_identity" && (c.output as Record<string, unknown>)?.step === "OTP_SENT")
+        ? this.safeAll("SELECT body FROM sms ORDER BY id DESC LIMIT 1")[0]?.body ?? null : null;
+      return { reply, speak, calls, pending_approval: pending, cards, verified, mode: "agent", ...(demo_sms ? { demo_sms } : {}) };
     };
     try {
       for (let round = 0; round < MAX_ROUNDS; round++) {
@@ -372,9 +376,10 @@ export class BankDO extends DurableObject<Env> {
   }
 
   /** The SME case tracker for this conversation's verified customer (customer app), or {case: null}. */
-  caseFor(sid: string): { case: Record<string, unknown> | null } {
+  caseFor(sid: string): { case: Record<string, unknown> | null; verified: boolean; customer_id: string | null } {
     const f = (domain as unknown as { caseForSession?: (db: Db, sid: string) => Record<string, unknown> | null }).caseForSession;
-    return { case: typeof f === "function" && sid ? f(this.db, sid) : null };
+    const st = sid ? sessionState(this.db, sid) : { verified: false, customer_id: null };
+    return { case: typeof f === "function" && sid ? f(this.db, sid) : null, verified: st.verified, customer_id: st.verified ? st.customer_id : null };
   }
 
   forecast(scenario = "base"): Record<string, unknown> {
@@ -407,6 +412,25 @@ export class BankDO extends DurableObject<Env> {
     this.logTool(sid, via, name, input, r.output, r.gateway, card);
     this.afterExecute(sid, name, input, r);
     return { output: r.output, gateway: r.gateway, approval_id: r.approval?.approval_id ?? null, card };
+  }
+
+  /** A customer's structured-form submit (POST /api/form/:tool): same execute() and gateway as chat, logged as customer_form. */
+  formTool(sid: string, name: string, args: Record<string, unknown>): Record<string, unknown> | null {
+    if (!TOOL_DEFS.some((t) => t.name === name)) return null;
+    const input = { ...(args ?? {}) };
+    const shown = Object.fromEntries(Object.entries(input).filter(([k]) => k !== "code")); // never log the OTP itself
+    this.log(sid, "customer_form", `${name} ${JSON.stringify(shown)}`, "form", null, { tool: name, fields: shown });
+    const r = this.exec(sid, name, input, "form");
+    const card = this.cardOf(sid, name, r.output);
+    this.logTool(sid, "form", name, input, r.output, r.gateway, card);
+    this.afterExecute(sid, name, input, r);
+    // Tell the model what happened outside the chat, so the conversation stays true (read on its next turn).
+    const brief = `［客戶以表單完成：${name}${r.approval ? "（已建立待確認卡片）" : ""}］`;
+    this.sql.exec("INSERT INTO _sessions (sid, mode, note) VALUES (?, 'agent', ?) ON CONFLICT(sid) DO UPDATE SET note = COALESCE(note || char(10), '') || excluded.note", sid, brief);
+    const out: Record<string, unknown> = { output: r.output, gateway: r.gateway, approval_id: r.approval?.approval_id ?? null, card, verified: sessionState(this.db, sid).verified };
+    // Demo bank only: the simulated SMS (示範) is shown on the customer's screen, never sent to the model.
+    if (name === "verify_identity") out.demo_sms = this.safeAll("SELECT body FROM sms ORDER BY id DESC LIMIT 1")[0]?.body ?? null;
+    return out;
   }
 
   pending(customerId: string | null = null): { approvals: Record<string, unknown>[] } {
@@ -492,9 +516,11 @@ export class BankDO extends DurableObject<Env> {
    * policy_review money action re-creates the customer's 放行 card with the corrected values (domain behaviour).
    * Clerk-executed actions skip this: a human already chose the values.
    */
-  private exec(sid: string, name: string, input: Record<string, unknown>, via: "chat" | "http" | "mcp"): ReturnType<typeof execute> {
+  private exec(sid: string, name: string, input: Record<string, unknown>, via: "chat" | "http" | "mcp" | "form"): ReturnType<typeof execute> {
     const r = execute(this.db, sid, name, input);
     if (!r.approval) return r;
+    // A structured form the customer filled in and submitted: the fields ARE the customer's own words (no said-vs-done check).
+    if (via === "form") return r;
     const lines = this.rows(sid) as unknown as Line[];
     const heard = lines.some(isCustomerLine);
     // Staff over /api/tools with nothing said: a pure API caller, nothing to compare against. Over MCP the caller is
