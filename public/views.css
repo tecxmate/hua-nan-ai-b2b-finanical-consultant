@@ -338,3 +338,9 @@ body.simple .gpage.ws-layout { display:flex !important; justify-content:center; 
 body.simple .chatpane { display:flex !important; width:100%; box-sizing:border-box; min-width:0; max-width:560px; margin:0 auto; border-left:0 !important; padding-left:16px !important; padding-right:16px; }
 @media (max-width: 760px) { body.simple .vlabel, body.simple .vswitch { display:none !important; } body.simple .gpage.ws-layout { display:block !important; } body.simple .chatpane { max-width:100%; } }
 
+
+/* Customer page: cards show the headline only (label + number). Explanations, source lines and the repeated
+   gap/date table stay in the bank console, where staff need them. */
+.page-chat .tc-hrt, .page-chat .tc-hrs, .page-chat .tc-src, .page-chat .tcard .cfoot,
+.page-chat .tc-cashflow_chart .tc-kv, .page-chat .tc-health_report .cfoot { display:none !important; }
+.page-chat .tc-hr { padding-top:8px; padding-bottom:8px; }
