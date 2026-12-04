@@ -1,0 +1,5 @@
+# Copy to .dev.vars for `npm run dev`. Never commit .dev.vars.
+ANTHROPIC_API_KEY=sk-ant-...
+IP_SALT=any-long-random-string
+# ANTHROPIC_BASE_URL=https://<litellm-gateway-host>
+# TENANT_TURN_LIMIT=40
