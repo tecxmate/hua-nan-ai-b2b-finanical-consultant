@@ -12,6 +12,11 @@
     'c.due':'本期應繳', 'c.min':'最低應繳', 'c.duedate':'繳款截止', 'c.unbilled':'未出帳', 'c.months':'{n} 個月', 'c.disputed':'爭議中',
     'c.next':'下一步：{s}', 'c.alldone':'全部完成，客戶經理會與您聯繫', 'c.caseno':'案件 {n}',
     'c.valcaveat':'僅供融資討論參考，非鑑價或投資建議', 'st.card':'顯示',
+    'c.credsme':'影響融資條件的因素', 'c.credsmefoot':'核貸與利率由本行審核決定；聯徵由行員於授權後查詢。', 'c.credbank':'授信檢視（行員）',
+    'c.grade':'評等', 'c.limit':'建議額度', 'c.req':'申請', 'c.band':'利率區間（示範）', 'c.factors':'計分因子', 'c.alerts':'貸後警示', 'c.products':'產品建議',
+    'c.officer':'AI 試算，行員決定；AI 不核准。', 'c.ext':'外部',
+    'c.ext.h':'外部公開資訊', 'c.close':'收盤價', 'c.mcap':'市值', 'c.turn':'日均成交', 'c.yoy':'月營收年增', 'c.q4':'近 4 季（MOPS）', 'c.rev':'營收', 'c.gm':'毛利率', 'c.dr':'負債比',
+    'c.reg':'商工登記', 'c.cap':'資本額', 'c.rep':'負責人', 'c.est':'設立日期', 'c.sig':'新聞訊號（待查核）', 'c.noadv':'非投資建議',
   };
   const EN = {
     'c.cash':'Cash-flow forecast (next 60 days)', 'c.cash90':'Cash-flow forecast (next 90 days)', 'c.base':'Paid on time', 'c.delay':'Collections late', 'c.neg':'Negative on day {d}', 'c.gap':'Largest gap',
@@ -24,6 +29,11 @@
     'c.due':'Total due', 'c.min':'Minimum due', 'c.duedate':'Due date', 'c.unbilled':'Unbilled', 'c.months':'{n} months', 'c.disputed':'disputed',
     'c.next':'Next: {s}', 'c.alldone':'All done; your relationship manager will call', 'c.caseno':'Case {n}',
     'c.valcaveat':'For financing discussions only; not a valuation or investment advice', 'st.card':'Showed',
+    'c.credsme':'What shapes your financing terms', 'c.credsmefoot':'The bank decides approval and pricing; JCIC is checked by staff after your authorisation.', 'c.credbank':'Credit view (staff)',
+    'c.grade':'Grade', 'c.limit':'Suggested limit', 'c.req':'requested', 'c.band':'Rate band (示範)', 'c.factors':'Scorecard factors', 'c.alerts':'Watch after lending', 'c.products':'Product match',
+    'c.officer':'AI computes, the officer decides; the AI never approves.', 'c.ext':'external',
+    'c.ext.h':'Public information', 'c.close':'Last close', 'c.mcap':'Market cap', 'c.turn':'Avg daily turnover', 'c.yoy':'Monthly revenue YoY', 'c.q4':'Last 4 quarters (MOPS)', 'c.rev':'Revenue', 'c.gm':'Gross margin', 'c.dr':'Debt ratio',
+    'c.reg':'Company registry', 'c.cap':'Capital', 'c.rep':'Representative', 'c.est':'Established', 'c.sig':'News signals (to check)', 'c.noadv':'not investment advice',
   };
   const SRC = {
     zh: { own:'本行交易', ob:'他行（開放銀行）', einv:'電子發票（融資服務平台）', f401:'401 營業稅申報（融資服務平台）', labor:'勞保（融資服務平台）', jcic:'聯徵（行員查詢）',
@@ -141,7 +151,58 @@
     return head(t('c.acct'), '', false) + `<div class="tc-body"><table class="tc-tbl tc-acct"><tbody>${rows}<tr class="tc-tot"><td>${esc(t('c.total'))} TWD</td><td class="num">${esc(ntd(d.total_twd))}</td></tr></tbody></table></div>` + foot(d.sources);
   }
 
-  const R = { cashflow_chart: cashflow, health_report: health, loan_precheck: loan, fx_remittance: fx, service_plan: plan, transactions_table: tx, account_summary: accts };
+
+  // ---------- credit_view: SME variant (factors, how to improve) and bank variant (grade, factors, limit, rate, alerts, products) ----------
+  const LV = { strong: ['ok', '✓'], fair: ['warn', '•'], weak: ['bad', '!'] };
+  function credit(d) {
+    const bank = d.variant === 'bank';
+    const factors = arr(d.factors).map(f => {
+      const [c, i] = LV[f.level] || ['', '·'];
+      const imp = en() ? f.improve_en : f.improve_zh;
+      return `<li class="tc-chk ${c}"><b>${i}</b><span>${esc(en() ? f.label_en : f.label_zh)}${f.external ? ` <small class="mut">${esc(t('c.ext'))}</small>` : ''}
+        <small>${esc(f.display || '')}${bank && f.reason_zh ? ' · ' + esc(f.reason_zh) : ''}</small>${imp ? `<small class="tc-imp">→ ${esc(imp)}</small>` : ''}</span>${bank ? `<em class="tc-pts">${esc(f.points)}/${esc(f.max)}</em>` : ''}</li>`;
+    }).join('');
+    if (!bank) return head(t('c.credsme'), d.company || '', d.demo) + `<div class="tc-body"><ul class="tc-chks">${factors}</ul></div>` + foot(null, t('c.credsmefoot'));
+    const alerts = arr(d.alerts).map(a => `<li class="tc-chk ${a.level === 'high' ? 'bad' : 'warn'}"><b>!</b><span>${esc(a.zh)}</span></li>`).join('');
+    const prods = arr(d.products).map(p => `<li class="tc-chk ${p.fit ? 'ok' : ''}"><b>${p.fit ? '✓' : '·'}</b><span>${esc(p.product)}<small>${esc(p.reason || '')}</small></span></li>`).join('');
+    const table = `<table class="tc-kv">${kv(t('c.grade'), `<b class="tc-grade">${esc(d.grade)}</b> <span class="mut">${esc(d.score)} / 100</span>`, '')}
+      ${kv(t('c.limit'), esc(ntd(d.suggested_limit)) + (d.requested ? ` <small class="mut">${esc(t('c.req'))} ${esc(ntd(d.requested))}</small>` : ''), 'num')}
+      ${kv(t('c.band'), esc(d.rate_band || '—'), 'num')}</table>`;
+    return head(t('c.credbank'), d.company || '', true) + `<div class="tc-body">${table}<p class="mut sm">${esc(d.limit_basis || '')}</p>
+      <h4 class="tc-h4">${esc(t('c.factors'))}</h4><ul class="tc-chks">${factors}</ul>
+      <h4 class="tc-h4">${esc(t('c.alerts'))}</h4><ul class="tc-chks">${alerts}</ul>
+      <h4 class="tc-h4">${esc(t('c.products'))}</h4><ul class="tc-chks">${prods}</ul></div>` + foot(null, t('c.officer'));
+  }
+
+  // ---------- external_profile: sparkline, 4 quarters, registry, news signals ----------
+  function spark(prices) {
+    const ps = arr(prices).map(p => num(p.close)).filter(v => v != null); if (ps.length < 2) return '';
+    const W = 300, H = 56, lo = Math.min(...ps), hi = Math.max(...ps), r = hi - lo || 1;
+    const pts = ps.map((v, i) => `${(i * W / (ps.length - 1)).toFixed(1)},${(H - 4 - (v - lo) / r * (H - 8)).toFixed(1)}`).join(' ');
+    return `<svg class="tc-spark" viewBox="0 0 ${W} ${H}" role="img" aria-label="6M"><polyline points="${pts}" class="tc-line tc-base"/></svg>`;
+  }
+  function extp(d) {
+    const st = d.stock || {}, fin = d.financials || {}, reg = d.registry || {}, sig = d.signals || {};
+    const q = arr(fin.quarters);
+    const qt = `<table class="tc-tbl tc-q"><thead><tr><th></th>${q.map(x => `<th class="num">${esc(x.q)}</th>`).join('')}</tr></thead><tbody>
+      <tr><td>${esc(t('c.rev'))}</td>${q.map(x => `<td class="num">${esc(money(x.revenue))}</td>`).join('')}</tr>
+      <tr><td>${esc(t('c.gm'))}</td>${q.map(x => `<td class="num">${esc(pct(x.gross_margin))}</td>`).join('')}</tr>
+      <tr><td>EPS</td>${q.map(x => `<td class="num">${esc(x.eps)}</td>`).join('')}</tr>
+      <tr><td>${esc(t('c.dr'))}</td>${q.map(x => `<td class="num">${esc(pct(x.debt_ratio))}</td>`).join('')}</tr></tbody></table>`;
+    const tone = { positive: ['ok', '+'], neutral: ['', '·'], watch: ['warn', '?'] };
+    const news = arr(sig.items).map(n => { const [c, i] = tone[n.tone] || ['', '·']; return `<li class="tc-chk ${c}"><b>${i}</b><span>${esc(n.text)}<small>${esc(n.date || '')}</small></span></li>`; }).join('');
+    const regRows = `<table class="tc-kv">${kv(t('c.cap'), esc(ntd(reg.capital)), 'num')}${kv(t('c.rep'), esc(reg.representative || '—'), '')}${kv(t('c.est'), esc(reg.founded || '—'), 'num')}
+      ${arr(reg.changes).map(c => kv(c.date, esc(c.item), '')).join('')}</table>`;
+    const top = `<table class="tc-kv">${kv(t('c.close'), esc(`${st.last_close ?? '—'}（6M ${num(st.change_6m) != null ? (num(st.change_6m) >= 0 ? '+' : '') + pct(st.change_6m) : '—'}）`), 'num strong')}
+      ${kv(t('c.mcap'), esc(money(st.market_cap)), 'num')}${kv(t('c.turn'), esc(money(st.avg_daily_turnover)), 'num')}${kv(t('c.yoy'), esc(pct(fin.monthly_revenue_yoy)) + ` <small class="mut">${esc(fin.monthly_revenue_month || '')}</small>`, 'num')}</table>`;
+    const srcs = [st.src, fin.src, reg.src, sig.src].filter(Boolean);
+    return head(t('c.ext.h'), `${d.company || ''} · ${d.ticker || ''} ${d.market || ''}`, d.demo)
+      + `<div class="tc-body">${spark(st.prices)}${top}<h4 class="tc-h4">${esc(t('c.q4'))}</h4><div class="tc-scroll">${qt}</div>
+        <h4 class="tc-h4">${esc(t('c.reg'))}</h4>${regRows}<h4 class="tc-h4">${esc(t('c.sig'))}</h4><p class="mut sm">${esc(pickLang(sig.note || ''))}</p><ul class="tc-chks">${news}</ul></div>`
+      + `<p class="cfoot tc-src">${esc(t('c.src'))}：${esc(srcs.join(' · '))} · ${esc(t('c.noadv'))}</p>`;
+  }
+
+  const R = { cashflow_chart: cashflow, health_report: health, loan_precheck: loan, fx_remittance: fx, service_plan: plan, transactions_table: tx, account_summary: accts, credit_view: credit, external_profile: extp };
   /** HTML for a card (no wrapper), or '' for an unknown template. */
   function html(card) {
     const f = card && R[card.template];

@@ -92,6 +92,7 @@ export const EXPLICIT: Record<string, [DecisionKind, Risk]> = {
   choose_settlement_account: ["allow", "low"],
   start_business_checkup: ["allow", "medium"],
   business_health_report: ["allow", "low"],
+  gather_external_profile: ["allow", "low"],
   create_service_plan: ["allow", "low"],
   precheck_sme_loan: ["allow", "low"],
   request_rm: ["allow", "low"],

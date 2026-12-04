@@ -40,6 +40,8 @@ export const CUSTOMER_ROUTES: [string, RegExp][] = [
   ["GET", /^\/api\/messages$/],
   ["GET", /^\/api\/whoami$/],
   ["POST", /^\/api\/tts$/],
+  // The SME case tracker (service plan steps only; the bank-side credit view is in /api/console, which stays staff-only).
+  ["GET", /^\/api\/case$/],
 ];
 export const customerMay = (method: string, path: string) => CUSTOMER_ROUTES.some(([m, re]) => m === method && re.test(path));
 

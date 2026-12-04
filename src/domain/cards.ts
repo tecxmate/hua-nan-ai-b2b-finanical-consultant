@@ -9,7 +9,8 @@ import { cashflowForecast } from "./sme.ts";
 import { caseForCustomer, HORIZON_DAYS } from "./journey.ts";
 
 export type Card = { template: string; data: Row };
-export const TEMPLATES = ["cashflow_chart", "health_report", "loan_precheck", "fx_remittance", "service_plan", "transactions_table", "account_summary"];
+export const TEMPLATES = ["cashflow_chart", "health_report", "loan_precheck", "fx_remittance", "service_plan", "transactions_table", "account_summary",
+  "credit_view", "external_profile"];
 
 const isObj = (v: unknown): v is Row => !!v && typeof v === "object" && !Array.isArray(v);
 const parse = (v: unknown): unknown => {
@@ -59,6 +60,12 @@ export function cardFor(ctx: Ctx, s: Session, tool: string, output: unknown): Ca
       return checkupChart(ctx, cid);
     case "get_cashflow_forecast":
       return forecastChart(ctx, cid);
+    case "get_credit_factors":
+      // The SME variant: factors and how to improve. The bank variant (grade, limit, rate band) is built only in the console.
+      return { template: "credit_view", data: { variant: "sme", company: output.company, factors: output.factors, demo: true } };
+    case "gather_external_profile":
+      return { template: "external_profile", data: { company: output.company, ticker: output.ticker, market: output.market, stock: output.stock,
+        financials: output.financials, registry: output.registry, signals: output.signals, demo: true } };
     case "business_health_report":
       return { template: "health_report", data: { company: output.company, as_of: output.as_of, rows: output.rows, demo: true } };
     case "precheck_sme_loan":

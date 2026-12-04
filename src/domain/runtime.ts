@@ -35,6 +35,8 @@ import * as sme from "./sme.ts";
 import * as retail from "./retail.ts";
 import * as sec from "./securities.ts";
 import * as jr from "./journey.ts";
+import * as cr from "./credit.ts";
+import * as ext from "./external.ts";
 import { cardFor as buildCard } from "./cards.ts";
 import * as rv from "./review.ts";
 import { ACTION_ZH } from "./labels.ts";
@@ -49,7 +51,7 @@ export type Approval = { approval_id: number; status: string; confirm_code: stri
 
 export { TOOL_DEFS, SYSTEM_PROMPT, VOICE_PROMPT, toSpeech } from "./tools.ts";
 
-const TOOLS: Record<string, bank.Tool> = { ...bank.TOOLS, ...sme.TOOLS, ...retail.TOOLS, ...sec.TOOLS, ...jr.TOOLS };
+const TOOLS: Record<string, bank.Tool> = { ...bank.TOOLS, ...sme.TOOLS, ...retail.TOOLS, ...sec.TOOLS, ...jr.TOOLS, ...cr.TOOLS, ...ext.TOOLS };
 /** Names of every tool the runtime can run. */
 export const TOOL_NAMES: string[] = Object.keys(TOOLS);
 
@@ -168,10 +170,12 @@ function preview(ctx: Ctx, s: bank.Session, name: string, a: A): { before: unkno
 /** Drop + create + seed every domain table (and clear sessions). Dates relative to `now`, Taipei. */
 export function resetAll(db: Db, now?: Date): void {
   const ctx = ctxOf(db, now);
-  for (const stmt of [...bank.SCHEMA, ...gw.SCHEMA, ...sme.SCHEMA, ...retail.SCHEMA, ...sec.SCHEMA, ...jr.SCHEMA, ...rv.SCHEMA]) run(ctx, stmt);
+  for (const stmt of [...bank.SCHEMA, ...gw.SCHEMA, ...sme.SCHEMA, ...retail.SCHEMA, ...sec.SCHEMA, ...jr.SCHEMA, ...cr.SCHEMA, ...rv.SCHEMA]) run(ctx, stmt);
   bank.seed(ctx);
   sme.seed(ctx);
   jr.seed(ctx);
+  ext.seed(ctx);
+  cr.seed(ctx);
   gw.seed(ctx);
   retail.seed(ctx);
   rv.seed(ctx);
@@ -252,7 +256,8 @@ export function consoleSnapshot(db: Db, now?: Date): Record<string, unknown> {
   snap.approvals = (snap.approvals as Row[]).map(({ confirm_code: _drop, ...rest }) => rest);
   snap.sme = sme.snapshot(ctx);
   snap.securities_applications = sec.snapshot(ctx);
-  snap.sme_cases = jr.snapshot(ctx);
+  // Bank-side only: the console (staff route) gets the grade, limit and rate band; customer/MCP paths never do.
+  snap.sme_cases = jr.snapshot(ctx).map((v) => ({ ...v, credit: cr.creditAssessment(ctx, v.customer_id as string) }));
   snap.change_requests = rv.listChangeRequests(ctx);
   return snap;
 }

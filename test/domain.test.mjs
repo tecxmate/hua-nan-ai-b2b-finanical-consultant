@@ -72,9 +72,9 @@ const verifyAs = (db, sid, cid) => {
 
 // ---------------------------------------------------------------- module surface
 
-test("TOOL_DEFS: 43 tools, Anthropic format, all runnable", () => {
-  assert.equal(rt.TOOL_DEFS.length, 43);
-  assert.equal(new Set(rt.TOOL_DEFS.map((t) => t.name)).size, 43);
+test("TOOL_DEFS: 45 tools, Anthropic format, all runnable", () => {
+  assert.equal(rt.TOOL_DEFS.length, 45);
+  assert.equal(new Set(rt.TOOL_DEFS.map((t) => t.name)).size, 45);
   assert.deepEqual(new Set(rt.TOOL_DEFS.map((t) => t.name)), new Set(rt.TOOL_NAMES));
   for (const t of rt.TOOL_DEFS) {
     assert.equal(typeof t.description, "string");
@@ -1046,7 +1046,7 @@ test("correctionStats: simulated pilot rows + live outcomes, autonomy tiers, rec
 
 // ================================================================ full test-and-fix pass
 
-const CUSTOMERS = ["C001", "C002", "C003", "C004", "C005", "C006", "C007"];
+const CUSTOMERS = ["C001", "C002", "C003", "C004", "C005", "C006", "C007", "C008"];
 /** Plausible arguments per tool (some will legitimately fail for some customers). */
 const VALID = {
   verify_identity: { phone: "0912345678", birthday: "1988-03-14" }, confirm_otp: { code: "123456" },
@@ -1065,7 +1065,7 @@ const VALID = {
   start_securities_account_opening: { purpose: "投資" }, submit_risk_profile: { answers: ["a", "b", "c", "b", "a"] },
   choose_settlement_account: { account_id: "4455" }, confirm_securities_application: {}, get_securities_application: {},
   start_business_checkup: { consent_confirmed: true, goal: "付日本貨款" }, create_service_plan: { goal: "付日本貨款" },
-  get_service_plan: {}, business_health_report: {}, prepare_fx_remittance: { invoice_id: 1 }, precheck_sme_loan: { amount: 600000 },
+  get_service_plan: {}, business_health_report: {}, get_credit_factors: {}, gather_external_profile: {}, prepare_fx_remittance: { invoice_id: 1 }, precheck_sme_loan: { amount: 600000 },
   apply_sme_loan: { amount: 600000 }, start_corporate_account_opening: { owner_confirmed: true }, request_rm: { note: "請來電" },
 };
 const GARBAGE = [null, 0, -1, 1e308, NaN, "", "abc", [], [null], {}, { x: { y: 1 } }, true];
@@ -1098,7 +1098,7 @@ function userText(r) {
     replacement: o.replacement, next_steps: o.next_steps, reason: o.error === "NEEDS_CONSENT" ? o.reason : undefined };
 }
 
-test("sweep: all 43 tools × C001–C007 × valid/garbage/extra args, verified and unverified — clean errors, never a throw", () => {
+test("sweep: all 45 tools × C001–C008 × valid/garbage/extra args, verified and unverified — clean errors, never a throw", () => {
   let calls = 0;
   for (const cid of CUSTOMERS) {
     const db = fresh();
@@ -1750,6 +1750,77 @@ test("cards: fixed templates chosen by code from the tool, same output → same 
   const s4 = verifyAs(db, "k4", "C004");
   const f4 = rt.cardFor(db, s4, "get_cashflow_forecast", ex(db, s4, "get_cashflow_forecast").output, T0);
   assert.equal(f4.data.series[1].points.length, 4);
+});
+
+test("credit: transparent scorecard → grade, limit, rate band, alerts, products; collecting overdue AR moves the grade", () => {
+  const db = fresh();
+  const sid = verify(db, "cr1", "0922555777", "1983-09-17");
+  const nc = ex(db, sid, "start_business_checkup", {}).output;
+  assert.match(nc.purpose, /本行授信評估/);
+  assert.ok(nc.used_for.some((x) => /本行授信評估/.test(x)));
+  ex(db, sid, "start_business_checkup", { consent_confirmed: true });
+  ex(db, sid, "precheck_sme_loan", {});
+  const a = rt.consoleSnapshot(db, T0).sme_cases[0].credit;
+  const pts = Object.fromEntries(a.factors.map((f) => [f.key, f.points]));
+  assert.deepEqual(pts, { dscr: 12, leverage: 15, receivables: 8, stability: 15, jcic: 15, industry: 6 });
+  assert.equal(a.score, 71);
+  assert.equal(a.grade, "C");
+  assert.equal(a.rate_band, "2.9–3.6%");
+  assert.equal(a.suggested_limit, 550_000); // 690k × 0.8, floored
+  assert.ok(a.factors.every((f) => f.reason_zh && f.src.length));
+  assert.ok(a.alerts.some((x) => /轉負/.test(x.zh)) && a.alerts.some((x) => /逾期應收/.test(x.zh)));
+  assert.deepEqual(a.products.filter((p) => p.fit).map((p) => p.product), ["信保「即時保」週轉金", "一般週轉金貸款", "應收帳款承購"]);
+  // the SME view: factors and how to improve, no grade/score/limit/price, no JCIC
+  const f = ex(db, sid, "get_credit_factors").output;
+  assert.ok(f.factors.some((x) => x.key === "receivables" && /收回逾期帳款 NT\$525,000/.test(x.improve_zh)));
+  assert.ok(!f.factors.some((x) => x.key === "jcic"));
+  // collecting the overdue receivables lifts the factor and the grade (bank side)
+  db.run("UPDATE invoices SET status='paid' WHERE customer_id='C007' AND due < '2026-12-04'");
+  const b = rt.consoleSnapshot(db, T0).sme_cases[0].credit;
+  assert.equal(b.factors.find((x) => x.key === "receivables").points, 20);
+  assert.equal(b.grade, "B");
+});
+
+test("credit: grade, score, limit and rate band never reach customer or MCP paths (tool outputs, cards, /api/case)", () => {
+  const db = fresh();
+  const sid = verify(db, "cr2", "0922555777", "1983-09-17");
+  const leak = /"(grade|score|rate_band|suggested_limit|credit_bureau|debt_balance)"|評等|利率區間|建議額度/;
+  const flow = [["start_business_checkup", { consent_confirmed: true }], ["business_health_report"], ["get_credit_factors"], ["create_service_plan"],
+    ["precheck_sme_loan"], ["start_corporate_account_opening", { owner_confirmed: true }], ["apply_sme_loan"], ["get_service_plan"], ["request_rm"]];
+  for (const [name, args] of flow) {
+    const r = ex(db, sid, name, args ?? {});
+    assert.ok(!leak.test(JSON.stringify(r.output)), `${name} output leaks: ${JSON.stringify(r.output).match(leak)}`);
+    assert.ok(!leak.test(JSON.stringify(r.approval ?? {})), `${name} approval leaks`);
+    const card = rt.cardFor(db, sid, name, r.output, T0);
+    assert.ok(!leak.test(JSON.stringify(card ?? {})), `${name} card leaks`);
+  }
+  assert.ok(!leak.test(JSON.stringify(rt.caseForSession(db, sid, T0))));
+  assert.equal(rt.cardFor(db, sid, "get_credit_factors", ex(db, sid, "get_credit_factors").output, T0).data.variant, "sme");
+  // the officer's review item (staff route) does carry the bank view
+  const crq = rt.listChangeRequests(db, null).find((c) => c.action === "sme_credit_review");
+  if (crq) assert.match(String(crq.after.評等), /^[A-E]/);
+});
+
+test("external: one listed demo case (C008) → public profile card and bank-side external factors", () => {
+  const db = fresh();
+  const s1 = verifyAs(db, "x1", "C001");
+  assert.equal(ex(db, s1, "gather_external_profile").output.error, "NO_PUBLIC_DATA");
+  const sid = verify(db, "x8", "0911666888", "1975-02-20");
+  const r = ex(db, sid, "gather_external_profile");
+  assert.equal(r.gateway.decision, "allow");
+  assert.equal(r.output.ticker, "9999");
+  assert.equal(r.output.stock.prices.length, 26);
+  assert.equal(r.output.financials.quarters.length, 4);
+  assert.match(r.output.signals.note, /不是結論/);
+  assert.ok(r.output.signals.items.some((x) => x.tone === "neutral"));
+  const card = rt.cardFor(db, sid, "gather_external_profile", r.output, T0);
+  assert.equal(card.template, "external_profile");
+  ex(db, sid, "start_business_checkup", { consent_confirmed: true });
+  const a = rt.consoleSnapshot(db, T0).sme_cases[0].credit;
+  const extf = a.factors.filter((f) => f.external).map((f) => [f.key, f.points]);
+  assert.deepEqual(extf, [["ext_liquidity", 3], ["ext_momentum", 5], ["ext_disclosure", 5]]);
+  // external factors are bank-side only
+  assert.ok(!ex(db, sid, "get_credit_factors").output.factors.some((f) => f.key.startsWith("ext_")));
 });
 
 test("journey: rejected e-sign and declined credit show truthfully on the tracker", () => {

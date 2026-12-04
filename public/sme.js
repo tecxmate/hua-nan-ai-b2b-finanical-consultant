@@ -7,6 +7,8 @@
     'sug.sme.send':'下個月要付日本供應商 ¥3,000,000 貨款，但現金好像不夠。我們還不是貴行客戶。我是旭日食品貿易的負責人陳雅婷，手機 0922555777，生日 1983-09-17。',
     'ap.esign':'待本人電子簽署', 'ap.fx':'待放行 · 外匯匯款', 'ap.item':'申請項目', 'ap.sign':'簽署', 'ap.signed':'已完成電子簽署', 'ap.fxok':'已放行，預約於付款日匯出',
     'ap.amount.approx':'金額（約）',
+    'sug.c008':'北辰精密 想申請 NT$5,000,000 週轉金',
+    'sug.c008.send':'我是北辰精密科技的負責人周文彥，想申請 NT$5,000,000 週轉金。手機 0911666888，生日 1975-02-20。',
   };
   const EN = {
     'sme.none':'No business case yet', 'sme.none2':'A case appears here after the free AI business check-up.',
@@ -14,6 +16,8 @@
     'sug.sme.send':'We must pay a Japanese supplier ¥3,000,000 next month, but cash looks tight. We are not yet a customer. I am 陳雅婷, owner of 旭日食品貿易; mobile 0922555777, birthday 1983-09-17.',
     'ap.esign':'E-sign (本人電子簽署)', 'ap.fx':'Approve FX remittance (放行)', 'ap.item':'Application', 'ap.sign':'Sign', 'ap.signed':'Signed', 'ap.fxok':'Approved; scheduled for the due date',
     'ap.amount.approx':'Amount (approx.)',
+    'sug.c008':'北辰精密 wants a NT$5,000,000 working-capital loan',
+    'sug.c008.send':'I am 周文彥, chairman of 北辰精密科技, and we want a NT$5,000,000 working-capital loan. Mobile 0911666888, birthday 1975-02-20.',
   };
   try { Object.assign(I18N.zh, ZH); Object.assign(I18N.en, EN); } catch (e) {}
   const t = (k, v) => (typeof T === 'function' ? T(k, v) : (ZH[k] || k).replace(/\{(\w+)\}/g, (m, x) => (v || {})[x] ?? ''));
@@ -76,7 +80,9 @@
     const cases = Array.isArray(j && j.sme_cases) ? j.sme_cases : [];
     const sig = JSON.stringify(cases.slice(0, 3).map(sigOf).concat([lang()]));
     if (list.dataset.sig === sig) return; list.dataset.sig = sig;
-    list.innerHTML = cases.length ? cases.slice(0, 3).map(v => `<article class="sme-case tcard tc-service_plan">${Cards.html({ template: 'service_plan', data: v })}</article>`).join('')
+    // Bank view (staff route only): the plan, then the credit view with grade, factors, limit, rate band, alerts, products.
+    list.innerHTML = cases.length ? cases.slice(0, 3).map(v => `<article class="sme-case tcard tc-service_plan">${Cards.html({ template: 'service_plan', data: v })}</article>`
+      + (v.credit && !v.credit.error ? `<article class="sme-case tcard tc-credit_view">${Cards.html({ template: 'credit_view', data: { ...v.credit, variant: 'bank' } })}</article>` : '')).join('')
       : `<div class="calm"><p>${esc(t('sme.none'))}</p><p class="mut sm">${esc(t('sme.none2'))}</p></div>`;
   }
   if (document.getElementById('smecase')) { refreshConsole(); setInterval(refreshConsole, 3000); }

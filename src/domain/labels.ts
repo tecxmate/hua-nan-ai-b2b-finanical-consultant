@@ -9,7 +9,7 @@ export const ACTION_ZH: Record<string, string> = {
   draft_collection_reminder: "催收通知草稿", handoff_to_human: "轉接專人", securities_final_approval: "證券開戶最終核准",
   verify_identity: "身分驗證", confirm_otp: "簡訊驗證碼確認", get_fx_rates: "匯率查詢", search_faq: "常見問題查詢",
   get_securities_application: "證券開戶進度查詢",
-  start_business_checkup: "免費企業財務健檢", business_health_report: "企業財務健檢報告", create_service_plan: "建立服務計畫", get_service_plan: "服務計畫查詢",
+  start_business_checkup: "免費企業財務健檢", business_health_report: "企業財務健檢報告", get_credit_factors: "融資條件影響因素", gather_external_profile: "外部公開資訊彙整", create_service_plan: "建立服務計畫", get_service_plan: "服務計畫查詢",
   prepare_fx_remittance: "外匯匯款（申報書預填）", precheck_sme_loan: "信保／週轉金預審", apply_sme_loan: "週轉金貸款申請電子簽署",
   start_corporate_account_opening: "線上法人開戶", request_rm: "轉介客戶經理", sme_credit_review: "授信審核 · 專員",
   corporate_kyc_review: "法人開戶 KYC 覆核 · 專員", get_card_statement: "信用卡帳單查詢", list_consents: "授權查詢",

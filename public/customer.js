@@ -7,8 +7,8 @@ const state = { verified: false };
 // In English mode the prompts keep the Chinese payee name, so the bank's matching still works.
 // sug.sme (the SME acquisition journey, the default demo) comes first; its sent text carries the demo login.
 function renderSuggest() { const box = $('suggest'); if (!box) return; box.innerHTML = '';
-  ['sug.sme', 'sug.1', 'sug.3'].forEach(k => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = T(k);
-    b.onclick = () => send(k === 'sug.sme' ? T('sug.sme.send') : T(k), 'text'); box.appendChild(b); }); }
+  ['sug.sme', 'sug.c008', 'sug.1'].forEach(k => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = T(k);
+    b.onclick = () => send(k === 'sug.sme' || k === 'sug.c008' ? T(k + '.send') : T(k), 'text'); box.appendChild(b); }); }
 renderSuggest();
 function hideSuggest() { const s = $('suggest'); if (s) s.remove(); }
 

@@ -83,3 +83,15 @@
 .tc-service_plan .sme-next { margin:6px 0 2px; }
 /* console timeline: a card under the step that produced it */
 .steps .tcard { margin:6px 0 2px; max-width:440px; box-shadow:none; border:1px solid var(--border); border-radius:var(--r-lg); }
+
+/* credit_view / external_profile */
+.tc-chk span { flex:1; min-width:0; }
+.tc-imp { color:var(--purple-dark) !important; }
+.tc-pts { flex:none; font-style:normal; font-variant-numeric:tabular-nums; font-size:12px; color:var(--ink-2); }
+.tc-grade { font-size:18px; color:var(--purple-dark); }
+.tc-spark { display:block; width:100%; height:56px; margin:2px 0 6px; }
+.tc-spark .tc-line { fill:none; stroke:var(--purple); stroke-width:2; }
+.tc-scroll { overflow-x:auto; }
+.tc-q th { font-weight:400; color:var(--ink-2); font-size:11px; padding:0 0 4px 6px; }
+.tc-q td { font-size:12px; }
+.smecase .sme-case { flex:none; }

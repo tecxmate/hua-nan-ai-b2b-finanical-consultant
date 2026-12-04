@@ -9,6 +9,7 @@ import { isExternal, maskAcct, needVerified } from "./bank.ts";
 import { consentRow, consentValid, grantConsent } from "./consent.ts";
 import { registerExecutor } from "./gateway.ts";
 import { createChangeRequest } from "./review.ts";
+import { creditAssessment } from "./credit.ts";
 import { OTHER_BANK_A_SOURCE } from "./sme.ts";
 
 type A = Record<string, unknown>;
@@ -22,7 +23,8 @@ export const NO_ADVICE = "僅提供營運與財務分析，不提供投資建議
   "Business and financial analysis only, never investment advice. We read your data; we do not keep your books.";
 export const CREDIT_NOTE = "初步評估，非核貸承諾；授信由本行授信專員審核決定，AI 不做授信決定。" +
   "Indicative only, not an offer: a credit officer decides; the AI makes no credit decision.";
-export const CHECKUP_PURPOSE = "免費企業財務健檢（現金流預測）";
+/** Plain wording: the same consented data is used for the free check-up AND the bank's credit assessment. No hidden use. */
+export const CHECKUP_PURPOSE = "免費企業財務健檢（現金流預測）及本行授信評估";
 export const CHECKUP_CONSENT_DAYS = 90;
 /** 信保「即時保」(示範, per research): first-time cases up to NT$1M, 95% coverage, same-day approval. */
 export const INSTANT_GUARANTEE_CAP = 1_000_000;
@@ -216,7 +218,7 @@ export function computeCheckup(ctx: Ctx, cid: string | null): Row {
   const events: Ev[] = [];
   const overdue: Row[] = [];
   // Receivables and payables: e-invoices via the platform (a prospect) or our own records (an existing customer).
-  const invSrc: SrcKey = cid === PROSPECT_ID ? "einv" : "own";
+  const invSrc: SrcKey = viaPlatform(ctx, cid) ? "einv" : "own";
   const invOk = invSrc === "own" || okPlatform;
   for (const r of invOk ? all(ctx, "SELECT * FROM invoices WHERE customer_id=? AND status='open' ORDER BY due", cid) : []) {
     const day = daysBetween(T, String(r.due));
@@ -240,7 +242,7 @@ export function computeCheckup(ctx: Ctx, cid: string | null): Row {
       events.push({ day, date: addDays(T, day), label: `外匯匯出｜${String(f.supplier)} ${String(f.currency)} ${fmt0(Number(f.amount))}`, amount: -twd, kind: "fx", src: "invoice" });
     }
   }
-  const recSrc: SrcKey = cid === PROSPECT_ID ? "ob" : "own";
+  const recSrc: SrcKey = viaPlatform(ctx, cid) ? "ob" : "own";
   if (recSrc === "own" || okOb) {
     for (const rc of (p.recurring as Recurring[]) ?? []) {
       for (const day of rc.days) if (day <= HORIZON_DAYS) events.push({ day, date: addDays(T, day), label: rc.label, amount: -rc.amount, kind: "recurring", src: recSrc });
@@ -466,7 +468,7 @@ function startBusinessCheckup(ctx: Ctx, s: Session, a: A): Row {
   if (e) return e;
   const cid = s.customer_id;
   const granted: Row[] = [];
-  const prospect = cid === PROSPECT_ID;
+  const prospect = viaPlatform(ctx, cid);
   const needOb = !consentValid(ctx, cid, OTHER_BANK_A_SOURCE, "transactions");
   const needPlatform = prospect && !consentValid(ctx, cid, PLATFORM_SOURCE, "einvoice");
   if (needOb || needPlatform) {
@@ -478,7 +480,8 @@ function startBusinessCheckup(ctx: Ctx, s: Session, a: A): Row {
         ],
         not_read: ["聯徵 JCIC：僅行員於授權後查詢", "本行不代記帳；帳務仍由記帳士或貴公司軟體處理"],
         purpose: CHECKUP_PURPOSE, validity: `${CHECKUP_CONSENT_DAYS} 天，可隨時撤回`,
-        message: "需負責人本人同意才能讀取上列資料。請先說明並詢問；同意後以 consent_confirmed=true 再呼叫。" };
+        used_for: ["免費企業財務健檢（給貴公司）", "本行授信評估（給本行，用於額度與條件）"],
+        message: "需負責人本人同意才能讀取上列資料。請明白告知：這些資料同時用於免費健檢與「本行授信評估」，可隨時撤回。同意後以 consent_confirmed=true 再呼叫。" };
     }
     if (needPlatform) granted.push(grantConsent(ctx, cid, PLATFORM_SOURCE, PLATFORM_SCOPES, `${PLATFORM_AUTH}：${CHECKUP_PURPOSE}`, CHECKUP_CONSENT_DAYS));
     if (needOb) granted.push(grantConsent(ctx, cid, OTHER_BANK_A_SOURCE, ["balances", "transactions"], CHECKUP_PURPOSE, CHECKUP_CONSENT_DAYS));
@@ -737,6 +740,15 @@ function creditMemo(ctx: Ctx, c: Row, amount: number): string {
   ].filter(Boolean).join("\n");
 }
 
+/** Bank-side credit view for the officer's review item (grade, limit, rate band, products). Staff route only. */
+function creditBrief(ctx: Ctx, cid: string): Row {
+  const a = creditAssessment(ctx, cid);
+  if ("error" in a) return {};
+  return { 評等: `${String(a.grade)}（${String(a.score)} 分，示範）`, 建議額度: `NT$${fmt0(Number(a.suggested_limit))}`, 利率區間: String(a.rate_band),
+    建議產品: (a.products as Row[]).filter((p) => p.fit).map((p) => String(p.product)).join("、") || "—",
+    貸後警示: (a.alerts as Row[]).map((x) => String(x.zh)).join("；") };
+}
+
 function executeLoanEsign(ctx: Ctx, ap: Row): Row {
   const p = (ap.params ?? {}) as Row;
   const c = one(ctx, "SELECT * FROM sme_cases WHERE id=? AND customer_id=?", Number(p.case_id), ap.customer_id as string);
@@ -750,7 +762,7 @@ function executeLoanEsign(ctx: Ctx, ap: Row): Row {
     params: { case_id: c.id, amount: Number(p.amount), credit_memo: memo },
     summary: `授信審核 · 專員｜${String(ck.company)} 週轉金（信保，示範）NT$${fmt0(Number(p.amount))}｜案件 ${String(c.case_no)}` +
       `｜現金缺口 NT$${fmt0(Number(ck.cash_gap))}（${String(ck.first_negative_date)} 轉負）｜缺件：${missing.join("、") || "無"}`,
-    before: { status: "授信審核中" }, after: { status: "核准（由專員決定）", 徵信摘要: "AI 草擬，行員核閱" }, source: "staff_required",
+    before: { status: "授信審核中" }, after: { status: "核准（由專員決定）", 徵信摘要: "AI 草擬，行員核閱", ...creditBrief(ctx, ap.customer_id as string) }, source: "staff_required",
   });
   touch(ctx, c.id, { loan: { ...loan, stages: loanStages("under_review", missing.length) }, loan_status: "under_review", loan_cr: crId });
   return { status: "under_review", status_zh: "授信審核中", change_request_id: crId, queue: "授信審核 · 專員",
@@ -883,4 +895,9 @@ export function caseForCustomer(ctx: Ctx, cid: string | null): Row | null {
 
 export function snapshot(ctx: Ctx): Row[] {
   return all(ctx, "SELECT * FROM sme_cases ORDER BY id DESC").map((c) => caseView(ctx, c));
+}
+
+/** A prospect whose data comes through the SME financing platform (401 rows exist) rather than our own books. */
+function viaPlatform(ctx: Ctx, cid: string | null): boolean {
+  return Boolean(one(ctx, "SELECT 1 AS x FROM sme_401 WHERE customer_id=? LIMIT 1", cid));
 }

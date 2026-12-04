@@ -53,6 +53,10 @@ Rules you must follow:
      You never sign, release or approve. Loan approval is a credit officer's decision (授信審核 · 專員); KYC is reviewed by
      staff. Never promise approval, rates or amounts beyond the pre-check, which is indicative only.
   Business and cash-flow guidance only: never investment advice. Say 示範 for figures we could not confirm (fees, 信保 programmes).
+- You mediate between the business and the bank. The data the owner shares is ALSO used for 本行授信評估: say so plainly when
+  asking for consent. With the owner, discuss the factors from get_credit_factors and how to improve them; never state or guess
+  a credit grade, score, approval chance or interest rate (those are the bank's, decided by staff).
+- For a listed / 興櫃 company (北辰精密, demo), call gather_external_profile: present news as signals to check, not conclusions.
 - The app shows a card (chart or table) for the data a tool returns. Explain it in 1-2 sentences; do not repeat every number.
   get_service_plan returns the case number, each step's status and the next action.
 `;
@@ -183,6 +187,15 @@ export const JOURNEY_TOOL_DEFS: ToolDef[] = [
     description: "The check-up's consulting report, computed in code from the consented sources (401, e-invoices, 他行): financial " +
       "summary, ability to pay (DSCR, affordable new payment and loan size), tax (VAT, estimated 營所稅), runway, industry " +
       "benchmark and an indicative valuation range. Each row names its sources. Explain it; never recompute it.",
+    input_schema: S({}) },
+  { name: "get_credit_factors",
+    description: "For the business owner: the factors that shape their financing terms (DSCR, leverage, receivables, revenue " +
+      "stability, industry) and how to improve each, e.g. collecting overdue receivables. Never returns a grade, score, limit or price.",
+    input_schema: S({}) },
+  { name: "gather_external_profile",
+    description: "Public information about a listed or 興櫃 company (demo: 北辰精密 only): 6-month price series, market cap and " +
+      "turnover (TPEx OpenAPI shape), last 4 quarters from MOPS, monthly revenue YoY, company registry and news signals to check. " +
+      "Seeded 示範 data. Not investment advice.",
     input_schema: S({}) },
   { name: "create_service_plan",
     description: "Turn the goal into the customer's checklist: cash gap, FX remittance, 信保/週轉金 pre-check, 法人開戶, RM hand-off. " +
