@@ -106,9 +106,9 @@
     }
     const biz = S.mode === 'biz';
     const seg = `<div class="si-seg" role="tablist"><button type="button" role="tab" data-mode="personal" aria-selected="${!biz}">${esc(t('si.personal'))}</button><button type="button" role="tab" data-mode="biz" aria-selected="${biz}">${esc(t('si.business'))}</button></div>`;
-    const fields = `${biz ? fldTop(t('si.taxid'), S.inp.taxid, 'id="si-taxid" inputmode="numeric" maxlength="8" autocomplete="off"') : ''}
-      ${fldTop(biz ? t('si.repphone') : t('ws.phone'), S.inp.phone, 'id="si-phone" inputmode="tel" maxlength="10" autocomplete="tel"')}
-      ${fldTop(biz ? t('si.repbday') : t('ws.bday'), S.inp.bday, `id="si-bday" inputmode="numeric" maxlength="10" autocomplete="bday" placeholder="${esc(t('si.bdayph'))}"`)}`;
+    const fields = `${biz ? fldTop(t('si.taxid'), S.inp.taxid, 'id="si-taxid" inputmode="numeric" autocomplete="off"') : ''}
+      ${fldTop(biz ? t('si.repphone') : t('ws.phone'), S.inp.phone, 'id="si-phone" inputmode="tel" autocomplete="tel"')}
+      ${fldTop(biz ? t('si.repbday') : t('ws.bday'), S.inp.bday, `id="si-bday" inputmode="numeric" autocomplete="bday" placeholder="${esc(t('si.bdayph'))}"`)}`;
     const otp = S.otpSent ? `<div class="si-otp"><p class="si-sent">${esc(t('si.sent', { p: S.sentTo }))}</p>
       <label class="ws-f"><span>${esc(t('si.otp'))}</span><input id="si-code" class="si-code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" value=""></label>
       <div class="ws-acts"><button type="button" class="primary si-big" id="si-login">${esc(t('si.login'))}</button><button type="button" class="btn" id="si-resend">${esc(t('si.resend'))}</button></div></div>` : '';
@@ -199,10 +199,11 @@
   }
   function wire() {
     const q = id => ws.querySelector('#' + id);
-    const keep = () => { if (q('si-phone')) S.inp.phone = q('si-phone').value.trim(); if (q('si-bday')) S.inp.bday = q('si-bday').value.trim(); if (q('si-taxid')) S.inp.taxid = q('si-taxid').value.trim(); };
+    const keep = () => { const ph = q('si-phone'); if (ph) { const v = ph.value.replace(/[^\d+]/g, ''); if (v !== ph.value) ph.value = v; } const tx = q('si-taxid'); if (tx) { const v = tx.value.replace(/\D/g, ''); if (v !== tx.value) tx.value = v; } if (q('si-phone')) S.inp.phone = q('si-phone').value.trim(); if (q('si-bday')) S.inp.bday = q('si-bday').value.trim(); if (q('si-taxid')) S.inp.taxid = q('si-taxid').value.trim(); };
     ws.querySelectorAll('.si-seg button').forEach(b => b.onclick = () => { keep(); S.mode = b.dataset.mode; S.err = ''; render(); });
     if (q('si-bday')) q('si-bday').addEventListener('input', e => { const d = e.target.value.replace(/\D/g, '').slice(0, 8);
       e.target.value = d.length > 6 ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}` : d.length > 4 ? `${d.slice(0, 4)}-${d.slice(4)}` : d; });
+    ['si-phone', 'si-taxid'].forEach(id => { const el = q(id); if (el) el.addEventListener('input', () => { const v = el.value.replace(id === 'si-phone' ? /[^\d+]/g : /\D/g, ''); if (v !== el.value) el.value = v; }); });
     if (q('si-get')) q('si-get').onclick = () => { keep(); const h = hintOf(); if (h) { S.err = h; render(); return; } sendCode(); };
     if (q('si-resend')) q('si-resend').onclick = () => { S.otpSent = false; sendCode(); };
     if (q('si-login')) q('si-login').onclick = () => confirmCode(q('si-code').value.trim());
