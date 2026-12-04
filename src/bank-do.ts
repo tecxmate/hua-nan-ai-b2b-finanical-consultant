@@ -61,6 +61,9 @@ const LANG_PROMPT: Record<string, string> = {
   en: "\nThe customer's screen is in English. Reply only in English: no Chinese words and no Chinese glosses in brackets. Only registered names of companies and people stay as registered.\n",
   zh: "\n客戶畫面為繁體中文。只用繁體中文回覆，不要夾雜英文或括號英文註解；公司與人名依登記名稱。\n",
 };
+// Video / simple mode (/?simple): short answers a viewer can read in a screen recording.
+const SIMPLE_PROMPT = "\nSimple mode: answer in at most two short sentences (about 40 characters each). No lists, no headings, " +
+  "no extra offers or side topics; mention only what the customer asked about, and ask at most one question.\n";
 const CLERK_PROMPT = `
 A human bank clerk has taken over this conversation. You are now the clerk's assistant: nothing you write reaches the
 customer. Look things up with read-only tools, then write the reply you would suggest (the clerk edits and sends it).
@@ -237,11 +240,11 @@ export class BankDO extends DurableObject<Env> {
 
   // ---------------- RPC ----------------
 
-  async chat(sid: string, text: string, channel = "text", audioId: number | null = null, lang: string | null = null): Promise<ChatOut> {
-    return this.serial(sid, () => this.turn(sid, text, channel, audioId, lang));
+  async chat(sid: string, text: string, channel = "text", audioId: number | null = null, lang: string | null = null, simple = false): Promise<ChatOut> {
+    return this.serial(sid, () => this.turn(sid, text, channel, audioId, lang, simple));
   }
 
-  private async turn(sid: string, text: string, channel: string, audioId: number | null, lang: string | null): Promise<ChatOut> {
+  private async turn(sid: string, text: string, channel: string, audioId: number | null, lang: string | null, simple = false): Promise<ChatOut> {
     // Logged before anything can fail: the customer's words are part of the record even if the model never answers.
     this.log(sid, "customer", text, channel, this.audioRef(audioId));
     const calls: Call[] = [];
@@ -287,7 +290,7 @@ export class BankDO extends DurableObject<Env> {
     const cards: Card[] = [];
     let pending: unknown = null;
     // Stable prefix first (SYSTEM_PROMPT), per-turn additions after it: voice, clerk mode, then language.
-    const system = SYSTEM_PROMPT + (channel === "voice" && !clerk ? VOICE_PROMPT : "") + (clerk ? CLERK_PROMPT : "") + (lang ? LANG_PROMPT[lang] ?? "" : "");
+    const system = SYSTEM_PROMPT + (channel === "voice" && !clerk ? VOICE_PROMPT : "") + (clerk ? CLERK_PROMPT : "") + (lang ? LANG_PROMPT[lang] ?? "" : "") + (simple ? SIMPLE_PROMPT : "");
     const done = (reply: string, speak: string): ChatOut => {
       this.save(sid, messages);
       if (sess.note) this.sql.exec("UPDATE _sessions SET note = NULL WHERE sid = ?", sid);
