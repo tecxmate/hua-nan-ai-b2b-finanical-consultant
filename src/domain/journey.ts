@@ -412,11 +412,29 @@ export function caseView(ctx: Ctx, c: Row): Row {
   const ck = parse(c.checkup) as Row | null;
   const loan = parse(c.loan) as Row | null;
   const st = effective(ctx, c);
-  const step = (key: string, zh: string, en: string, status: string, detail: string, next: string) =>
-    ({ key, title_zh: zh, title_en: en, status, status_zh: STEP_STATUS_ZH[status], status_en: STEP_STATUS_EN[status], detail, next });
+  const step = (key: string, zh: string, en: string, status: string, detail: string, next: string, detailEn = "") =>
+    ({ key, title_zh: zh, title_en: en, status, status_zh: STEP_STATUS_ZH[status], status_en: STEP_STATUS_EN[status], detail, detail_en: detailEn || detail, next });
   const gapTxt = ck ? (ck.first_negative_date
     ? `${String(ck.first_negative_date)}（第 ${String(ck.first_negative_day)} 天）轉負；最大缺口 NT$${fmt0(Number(ck.cash_gap))}`
     : "未來 60 天現金未轉負") : "";
+  const gapEn = ck ? (ck.first_negative_date
+    ? `Negative from ${String(ck.first_negative_date)} (day ${String(ck.first_negative_day)}); largest gap NT$${fmt0(Number(ck.cash_gap))}`
+    : "Cash stays positive for 60 days") : "";
+  // English detail for each Chinese status line (same facts, one language per mode on screen)
+  const EN: Record<string, string> = {
+    "申報書已預填，待法人開戶後送出放行": "Declaration pre-filled; sent for release after the corporate account opens",
+    "待負責人於 App 放行": "Waiting for the owner to release in the app", "已放行，預約於付款日匯出": "Released; scheduled for the payment date",
+    "尚未準備": "Not prepared yet", "待負責人電子簽署貸款申請": "Waiting for the owner's e-signature on the loan application",
+    "授信審核 · 專員 審核中": "Credit officer reviewing", "授信專員已核准（示範）": "Approved by the credit officer (demo)",
+    "授信專員未核准；客戶經理將說明": "Not approved by the credit officer; the RM will explain", "尚未預審": "Not pre-checked yet",
+    "開戶資料已預填，待負責人確認實質受益人": "Account form pre-filled; waiting for the owner to confirm beneficial owners",
+    "待負責人電子簽署開戶申請": "Waiting for the owner's e-signature on the account application",
+    "法人開戶 KYC 覆核 · 專員 審核中": "KYC officer reviewing the account opening", "開戶審核未通過；客戶經理將聯繫": "Account opening not approved; the RM will contact you",
+    "尚未開始": "Not started", "尚未轉介": "Not handed off yet", "尚未健檢": "No check-up yet",
+  };
+  const en = (zh: string) => EN[zh] ?? (zh.startsWith("預審完成") ? `Pre-check done, suggested NT$${fmt0(Number(loan?.amount ?? 0))}; ${missing} document(s) missing`
+    : zh.startsWith("開戶完成") ? `Account opened ${c.acct_no ? maskAcct(String(c.acct_no)) : ""}`.trim()
+    : zh.startsWith("已轉介") ? `Handed off, ticket #${String(c.rm_ticket)}; contact within 1 business day` : zh);
   const fxMap: Record<string, [string, string, string]> = {
     prepared: ["in_progress", "申報書已預填，待法人開戶後送出放行", "start_corporate_account_opening"],
     pending_release: ["waiting_customer", "待負責人於 App 放行", "在 App 放行外匯匯款"],
@@ -441,12 +459,13 @@ export function caseView(ctx: Ctx, c: Row): Row {
   };
   const acctS = st.acct && acctMap[st.acct] ? acctMap[st.acct] : ["todo", "尚未開始", "start_corporate_account_opening"];
   const steps = [
-    step("cashflow_gap", "確認現金缺口", "Cash-flow gap confirmed", ck ? "done" : "todo", gapTxt || "尚未健檢", ck ? "—" : "start_business_checkup"),
-    step("fx_remittance", "外匯匯款準備（申報書預填）", "FX remittance prepared", fxS[0], fxS[1], fxS[2]),
-    step("loan_precheck", "信保／週轉金 預審", "Guaranteed working-capital loan pre-check", loanS[0], loanS[1], loanS[2]),
-    step("account_opening", "線上法人開戶", "Online corporate account opening", acctS[0], acctS[1], acctS[2]),
+    step("cashflow_gap", "確認現金缺口", "Cash-flow gap confirmed", ck ? "done" : "todo", gapTxt || "尚未健檢", ck ? "—" : "start_business_checkup", gapEn || en("尚未健檢")),
+    step("fx_remittance", "外匯匯款準備（申報書預填）", "FX remittance prepared", fxS[0], fxS[1], fxS[2], en(fxS[1])),
+    step("loan_precheck", "信保／週轉金 預審", "Guaranteed working-capital loan pre-check", loanS[0], loanS[1], loanS[2], en(loanS[1])),
+    step("account_opening", "線上法人開戶", "Online corporate account opening", acctS[0], acctS[1], acctS[2], en(acctS[1])),
     step("rm_handoff", "轉介客戶經理", "Hand-off to a relationship manager", c.rm_ticket ? "done" : "todo",
-      c.rm_ticket ? `已轉介，工單 #${String(c.rm_ticket)}；1 個營業日內聯繫` : "尚未轉介", c.rm_ticket ? "—" : "request_rm"),
+      c.rm_ticket ? `已轉介，工單 #${String(c.rm_ticket)}；1 個營業日內聯繫` : "尚未轉介", c.rm_ticket ? "—" : "request_rm",
+      en(c.rm_ticket ? `已轉介，工單 #${String(c.rm_ticket)}；1 個營業日內聯繫` : "尚未轉介")),
   ];
   // Work order a → d → c → b → e (the FX debit needs the corporate account); prefer a step the customer can act on now.
   const order = ["cashflow_gap", "account_opening", "loan_precheck", "fx_remittance", "rm_handoff"].map((k) => steps.find((x) => x.key === k) as Row);
@@ -909,6 +928,7 @@ function viaPlatform(ctx: Ctx, cid: string | null): boolean {
 /** Opportunity list for the console: SMEs ranked by a deterministic signal, with the suggested product, including the ones
  *  where the answer is 「目前不需新增融資」 (this is not a loan-pushing list). Prospects are analysed only after their own
  *  check-up consent; before that the row is an invitation to the free check-up. Never reads 聯徵 (JCIC firewall). 示範. */
+const fmtK = (n: number) => (Math.abs(n) >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : `${Math.round(n / 1000)}k`);
 export function opportunities(ctx: Ctx): Row[] {
   const rows: Row[] = [];
   for (const p of all(ctx, "SELECT customer_id, company FROM company_profiles ORDER BY customer_id")) {
@@ -919,7 +939,9 @@ export function opportunities(ctx: Ctx): Row[] {
     const base = { customer_id: cid, company: p.company, prospect, case_no: c?.case_no ?? null, demo: true };
     if (prospect && !consentValid(ctx, cid, PLATFORM_SOURCE, "einvoice")) {
       const pub = cid === "C008" ? "公開資訊：月營收年增 12.4%（MOPS 示範）" : "潛在客戶：尚未授權資料";
-      rows.push({ ...base, rank_score: -1, signal: pub, answer: "邀請免費經營健檢", product: "免費 AI 經營健檢", action: "invite" });
+      const pubEn = cid === "C008" ? "Public data: monthly revenue +12.4% YoY (MOPS, demo)" : "Prospect: no data consent yet";
+      rows.push({ ...base, rank_score: -1, signal: pub, signal_en: pubEn, answer: "邀請免費經營健檢", answer_en: "Invite to free check-up",
+        product: "免費 AI 經營健檢", product_en: "Free AI business check-up", action: "invite", bar: null });
       continue;
     }
     const ck = computeCheckup(ctx, cid);
@@ -932,10 +954,26 @@ export function opportunities(ctx: Ctx): Row[] {
       overdue > 0 ? `逾期應收 NT$${fmt0(overdue)}（${Math.round(share * 100)}%）` : null,
       fx > 0 ? `外匯付款需求約 NT$${fmt0(fx)}` : null,
     ].filter(Boolean);
+    const signalsEn = [
+      gap > 0 ? `Cash gap NT$${fmtK(gap)} from ${String(ck.first_negative_date)}` : null,
+      overdue > 0 ? `Overdue receivables NT$${fmtK(overdue)} (${Math.round(share * 100)}%)` : null,
+      fx > 0 ? `FX payments about NT$${fmtK(fx)}` : null,
+    ].filter(Boolean);
     const [answer, product] = gap > 0 ? ["建議融資", "信保「即時保」／週轉金" + (fx > 0 ? "＋外匯匯款" : "")]
       : share >= 0.25 ? ["目前不需新增融資", "應收帳款管理（承購選配）"] : ["目前不需新增融資", "維持現況，定期健檢"];
-    rows.push({ ...base, rank_score: gap + overdue * 0.5 + fx * 0.1, signal: signals.join("；") || "現金流穩定", answer, product,
-      action: c ? "open_case" : "start_checkup" });
+    const [answerEn, productEn] = gap > 0 ? ["Financing suggested", "SMEG-guaranteed working capital" + (fx > 0 ? " + FX remittance" : "")]
+      : share >= 0.25 ? ["No new financing needed", "Receivables management (factoring optional)"] : ["No new financing needed", "Keep as is; regular check-ups"];
+    // The one bar per row: the main signal. Cash gap as a share of monthly revenue (401), else overdue share vs a 30% line.
+    const rev12 = all(ctx, "SELECT sales FROM sme_401 WHERE customer_id=?", cid).reduce((t, r) => t + Number(r.sales), 0);
+    const monthly = rev12 > 0 ? rev12 / 12 : 0;
+    const bar = gap > 0 && monthly > 0
+      ? { kind: "gap", value: Math.min(1, gap / monthly), label: `缺口＝月營收 ${Math.round((gap / monthly) * 100)}%`, label_en: `Gap = ${Math.round((gap / monthly) * 100)}% of monthly revenue`,
+        short: `缺口 ${Math.round((gap / monthly) * 100)}%`, short_en: `Gap ${Math.round((gap / monthly) * 100)}%` }
+      : ar > 0 ? { kind: "overdue", value: Math.min(1, share), marker: 0.3, label: `逾期 ${Math.round(share * 100)}%（警戒 30%）`, label_en: `Overdue ${Math.round(share * 100)}% (alert at 30%)`,
+        short: `逾期 ${Math.round(share * 100)}%`, short_en: `Overdue ${Math.round(share * 100)}%` }
+      : null;
+    rows.push({ ...base, rank_score: gap + overdue * 0.5 + fx * 0.1, signal: signals.join("；") || "現金流穩定", signal_en: signalsEn.join("; ") || "Stable cash flow",
+      answer, answer_en: answerEn, product, product_en: productEn, bar, action: c ? "open_case" : "start_checkup" });
   }
   return rows.sort((a, b) => Number(b.rank_score) - Number(a.rank_score));
 }

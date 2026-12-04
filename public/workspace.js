@@ -7,7 +7,7 @@
     'ws.s1':'登入', 'ws.s2':'資料授權', 'ws.s3':'經營儀表板', 'ws.s4':'服務計畫',
     'ws.try':'用示範身分試用', 'ws.trysub':'全部是虛構資料；點一下即可登入（示範）。', 'ws.use':'使用此身分',
     'ws.or':'或自行輸入', 'ws.phone':'手機號碼', 'ws.bday':'生日', 'ws.send':'傳送驗證碼', 'ws.otp':'簡訊驗證碼', 'ws.confirm':'確認',
-    'ws.signed':'已登入', 'ws.switch':'切換身分', 'ws.hint':'示範銀行：請使用示範身分的手機與生日',
+    'ws.signed':'已登入', 'ws.switch':'登出', 'ws.hint':'示範銀行：請使用示範身分的手機與生日',
     'ws.shortcut':'示範：已模擬完成身分驗證與資料授權',
     'ws.c.lead':'以下資料將用於：', 'ws.c.items':'讀取的資料', 'ws.c.dur':'期間', 'ws.c.agree':'我同意上述資料用於經營健檢及本行授信評估，並了解可隨時撤回。',
     'ws.c.btn':'同意並開始健檢', 'ws.c.done':'已授權', 'ws.c.notread':'不讀取', 'ws.c.na':'此身分為個人戶，無需企業資料授權。',
@@ -38,7 +38,7 @@
     'ws.s1':'Sign in', 'ws.s2':'Data consent', 'ws.s3':'Business dashboard', 'ws.s4':'Service plan',
     'ws.try':'Try as a demo persona', 'ws.trysub':'All fictional; one tap signs you in (示範 demo).', 'ws.use':'Use this persona',
     'ws.or':'Or enter it yourself', 'ws.phone':'Mobile', 'ws.bday':'Birthday', 'ws.send':'Send code', 'ws.otp':'SMS code', 'ws.confirm':'Confirm',
-    'ws.signed':'Signed in', 'ws.switch':'Switch persona', 'ws.hint':"Demo bank: use a persona's phone and birthday",
+    'ws.signed':'Signed in', 'ws.switch':'Sign out', 'ws.hint':"Demo bank: use a persona's phone and birthday",
     'ws.shortcut':'Demo: sign-in and data consent were simulated in one step (示範)',
     'ws.c.lead':'This data is used for:', 'ws.c.items':'Data read', 'ws.c.dur':'Duration', 'ws.c.agree':'I agree this data is used for the business check-up and the bank’s credit assessment (本行授信評估), and I can revoke it at any time.',
     'ws.c.btn':'Agree and run the check-up', 'ws.c.done':'Consent given', 'ws.c.notread':'Not read', 'ws.c.na':'A personal customer: no business data consent needed.',
@@ -77,7 +77,7 @@
     formosa: { mode: 'biz', taxid: '90040044', phone: '0933222111', bday: '1979-05-08' }, lin: { mode: 'personal', phone: '0912345678', bday: '1988-03-14' } };
   const preset = (() => { try { return AS[new URLSearchParams(location.search).get('as') || ''] || null; } catch (e) { return null; } })();
   // customers created on the fly (N…): business tab → SME journey, personal tab → retail
-  const kindOf = id => PERSONAS.find(x => x.id === id) || (id ? { id, sme: S.mode === 'biz', biz: false } : undefined);
+  const kindOf = id => PERSONAS.find(x => x.id === id) || (id ? { id, sme: S.segment ? S.segment === 'PROSPECT' : S.mode === 'biz', biz: false } : undefined);
   const ws = document.getElementById('ws');
   if (!ws) return;
   const S = { verified: false, customer: null, persona: null, consented: false, dash: {}, plan: null, otpSent: false, smsCode: '', busy: false,
@@ -102,7 +102,7 @@
   const sec = (n, title, body, state) => `<section class="ws-sec ${state || ''}" id="ws-s${n}"><h2 class="ws-h"><span class="ws-n">${n}</span>${esc(title)}</h2>${body}</section>`;
   function signIn() {
     if (S.verified) {
-      return `<div class="grp ws-done"><div class="row"><span class="txt"><span class="t b">${esc(t('ws.signed'))}</span></span><button type="button" class="btn ws-switch">${esc(t('ws.switch'))}</button></div></div>`;
+      return `<div class="grp ws-done"><div class="row"><span class="txt"><span class="t b">${esc(t('ws.signed'))}</span></span><button type="button" class="linkbtn ws-switch">${esc(t('ws.switch'))}</button></div></div>`;
     }
     const biz = S.mode === 'biz';
     const seg = `<div class="si-seg" role="tablist"><button type="button" role="tab" data-mode="personal" aria-selected="${!biz}">${esc(t('si.personal'))}</button><button type="button" role="tab" data-mode="biz" aria-selected="${biz}">${esc(t('si.business'))}</button></div>`;
@@ -209,7 +209,7 @@
     if (q('ws-agree')) q('ws-agree').onchange = e => { q('ws-consent-btn').disabled = !e.target.checked; };
     if (q('ws-consent-btn')) q('ws-consent-btn').onclick = () => giveConsent();
     if (q('ws-plan-btn')) q('ws-plan-btn').onclick = () => run(async () => { const j = await form('create_service_plan'); if (j.output && j.output.case) S.plan = j.output.case; });
-    const sw = ws.querySelector('.ws-switch'); if (sw) sw.onclick = () => location.reload();
+    const sw = ws.querySelector('.ws-switch'); if (sw) sw.onclick = () => { hideBanner(); location.reload(); };
     ws.querySelectorAll('[data-load]').forEach(b => b.onclick = () => run(() => loadForm(b.dataset.load)));
     if (q('acct-ok')) q('acct-ok').onchange = e => { q('acct-go').disabled = !e.target.checked; };
     if (q('acct-go')) q('acct-go').onclick = () => run(async () => { await form('start_corporate_account_opening', { owner_confirmed: true }); await refreshPlan(); });
@@ -268,20 +268,28 @@
   }
   // ---------- the OTP arrives like a real SMS: a phone notification banner (illustration of the delivery channel) ----------
   let bannerEl = null, bannerT = null;
-  function hideBanner() { if (bannerEl) { bannerEl.classList.remove('on'); clearTimeout(bannerT); } }
+  function hideBanner() {
+    if (!bannerEl) return;
+    const el = bannerEl; el.classList.remove('on'); clearTimeout(bannerT);
+    bannerT = setTimeout(() => { if (!el.classList.contains('on')) el.hidden = true; }, 400);
+  }
+  window.hideOtpBanner = hideBanner;
   function otpBanner(code) {
     if (!bannerEl) { bannerEl = document.createElement('button'); bannerEl.type = 'button'; bannerEl.className = 'otp-banner'; document.body.appendChild(bannerEl); }
     bannerEl.innerHTML = `<span class="ob-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z"/></svg></span>
       <span class="ob-tx"><span class="ob-h"><b>${esc(t('si.notify'))}</b><span>${esc(t('si.now'))}</span></span><span class="ob-m">${esc(t('si.sms', { c: code }))}</span><span class="ob-tap">${esc(t('si.tap'))}</span></span>`;
-    bannerEl.onclick = () => { const i = document.getElementById('si-code'); if (i) { i.value = code; i.focus({ preventScroll: true }); } hideBanner(); };
-    requestAnimationFrame(() => bannerEl.classList.add('on'));
+    bannerEl.onclick = (e) => { e.preventDefault(); hideBanner(); bannerEl.blur(); const i = document.getElementById('si-code'); if (i) { i.value = code; i.focus({ preventScroll: true }); }
+      else { const tx = document.getElementById('t'); if (tx && !S.verified) { tx.value = code; tx.focus({ preventScroll: true }); } } };
+    bannerEl.hidden = false;
+    requestAnimationFrame(() => requestAnimationFrame(() => bannerEl.classList.add('on')));
     clearTimeout(bannerT); bannerT = setTimeout(hideBanner, 8000);
   }
   window.otpBanner = otpBanner;
   async function afterLogin() {
     const st = await whoIs();
-    S.verified = true; S.customer = st.customer_id;
+    S.verified = true; S.customer = st.customer_id; S.segment = st.segment || null; hideBanner();
     if (typeof setVerified === 'function') setVerified(true);
+    syncSuggest();
     const p = kindOf(S.customer);
     if (p && (p.sme || p.biz)) {
       const j = await form('start_business_checkup', {});
@@ -343,7 +351,7 @@
     if (arr(j && j.calls).some(c => /^(apply_sme_loan|start_corporate_account_opening|prepare_fx_remittance|request_rm|precheck_sme_loan)$/.test(c.tool))) { await refreshPlan(); render(); }
     if (j && j.verified && !S.verified) {
       const st = await whoIs();
-      if (st.verified) { S.verified = true; S.customer = st.customer_id; render(); syncSuggest(); }
+      if (st.verified) { S.verified = true; S.customer = st.customer_id; S.segment = st.segment || null; hideBanner(); render(); syncSuggest(); }
     }
   }
   // live plan status (approvals and staff decisions happen outside the chat)
@@ -359,6 +367,7 @@
     const p = kindOf(S.customer);
     if (!S.verified || !p) setSuggest(['sug.sme', 'sug.c008', 'sug.1']);
     else if (p.id === 'C007') setSuggest(['sug.biz', 'sug.acct', 'sug.loan', 'sug.fx', 'sug.factors']);
+    else if (p.sme && !p.ext && p.id !== 'C008') setSuggest(['sug.biz', 'sug.acct', 'sug.loan', 'sug.fx', 'sug.factors']);
     else if (p.id === 'C008') setSuggest(['sug.ext', 'sug.factors', 'sug.loan', 'sug.biz']);
     else if (p.biz) setSuggest(['sug.cash', 'sug.1', 'sug.biz']);
     else setSuggest(['sug.tx', 'sug.1', 'sug.3']);

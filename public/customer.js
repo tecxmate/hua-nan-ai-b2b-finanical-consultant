@@ -172,7 +172,7 @@ async function send(text, channel, audioId) {
     arr(j.calls).forEach(c => { const o = c && c.output; if (o && typeof o === 'object' && (o.status === 'PENDING_STAFF_REVIEW' || (o.change_request_id != null && o.staff_review))) reviewCard(o, c); });
     if (j.pending_approval && typeof j.pending_approval === 'object') approvalCard(j.pending_approval);
     if (window.SME) SME.afterChat(j, sid);
-    if (j.verified) setVerified(true);
+    if (j.verified) { setVerified(true); if (window.hideOtpBanner) hideOtpBanner(); }
     speak(j.speak || j.reply || '');
     if (j.quota && j.quota.left != null) setQuota(j.quota.left);
   } catch (e) { wait.remove(); add('msg bot', T('conn.err') + e); }

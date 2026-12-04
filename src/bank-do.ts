@@ -15,6 +15,7 @@ import {
   execute,
   pendingApprovals,
   resetAll,
+  otpPending,
   sessionState,
   toSpeech,
 } from "./domain/runtime.ts";
@@ -261,7 +262,11 @@ export class BankDO extends DurableObject<Env> {
     const sess = this.session(sid);
     const clerk = sess.mode === "clerk";
     // What the clerk sent since the model last spoke, so its picture of the conversation stays true.
-    const userText = sess.note ? `${sess.note}\n\n${text}` : text;
+    const idNow = sessionState(this.db, sid);
+    const idLine = idNow.verified
+      ? `［系統：本對話已完成身分驗證（客戶 ${idNow.customer_id}）。不要再要求手機、生日或簡訊驗證碼，直接協助。］`
+      : "";
+    const userText = [idLine, sess.note ?? "", text].filter(Boolean).join("\n\n");
     const last = messages.at(-1);
     if (last?.role === "user") {
       // A previous turn failed after some tool rounds: its tool_results are kept (the actions really ran), and this
@@ -288,7 +293,8 @@ export class BankDO extends DurableObject<Env> {
         return { reply: HOLD, speak: HOLD, calls: [], verified, mode: "clerk", suggestion_id };
       }
       this.log(sid, "agent", reply, channel);
-      const demo_sms = calls.some((c) => c.tool === "verify_identity" && (c.output as Record<string, unknown>)?.step === "OTP_SENT")
+      // Whenever a code is outstanding (sent this turn or earlier, not yet confirmed), the simulated SMS shows again.
+      const demo_sms = calls.some((c) => c.tool === "verify_identity" && (c.output as Record<string, unknown>)?.step === "OTP_SENT") || otpPending(this.db, sid)
         ? this.safeAll("SELECT body FROM sms ORDER BY id DESC LIMIT 1")[0]?.body ?? null : null;
       return { reply, speak, calls, pending_approval: pending, cards, verified, mode: "agent", ...(demo_sms ? { demo_sms } : {}) };
     };
@@ -376,10 +382,12 @@ export class BankDO extends DurableObject<Env> {
   }
 
   /** The SME case tracker for this conversation's verified customer (customer app), or {case: null}. */
-  caseFor(sid: string): { case: Record<string, unknown> | null; verified: boolean; customer_id: string | null } {
+  caseFor(sid: string): { case: Record<string, unknown> | null; verified: boolean; customer_id: string | null; segment?: string | null } {
     const f = (domain as unknown as { caseForSession?: (db: Db, sid: string) => Record<string, unknown> | null }).caseForSession;
     const st = sid ? sessionState(this.db, sid) : { verified: false, customer_id: null };
-    return { case: typeof f === "function" && sid ? f(this.db, sid) : null, verified: st.verified, customer_id: st.verified ? st.customer_id : null };
+    const cid = st.verified ? st.customer_id : null;
+    const segment = cid ? (this.safeAll(`SELECT segment FROM customers WHERE id='${String(cid).replace(/[^A-Za-z0-9]/g, "")}'`)[0]?.segment as string | undefined) ?? null : null;
+    return { case: typeof f === "function" && sid ? f(this.db, sid) : null, verified: st.verified, customer_id: cid, segment };
   }
 
   forecast(scenario = "base"): Record<string, unknown> {
@@ -799,12 +807,13 @@ export class BankDO extends DurableObject<Env> {
     const sessions = groups.map((g) => {
       const s = this.session(g.sid);
       const last = [...this.sql.exec("SELECT id, ts, role, text FROM _interactions WHERE id = ?", g.last_id)][0] ?? null;
+      const lastCustomer = [...this.sql.exec("SELECT text FROM _interactions WHERE sid = ? AND role = 'customer' ORDER BY id DESC LIMIT 1", g.sid)][0]?.text ?? null;
       const unread = s.mode === "clerk"
         ? Number(this.sql.exec("SELECT COUNT(*) AS n FROM _interactions WHERE sid = ? AND role IN ('customer', 'customer_reported') AND id > ?", g.sid, s.mark).one().n)
         : 0;
       const st = sessionState(this.db, g.sid);
       const name = st.customer_id ? (this.safeAll("SELECT name FROM customers WHERE id = ?", st.customer_id)[0]?.name ?? null) : null;
-      return { sid: g.sid, mode: s.mode, clerk: s.clerk, customer_id: st.customer_id, customer_name: name, verified: st.verified, lines: Number(g.n), last, unread };
+      return { sid: g.sid, mode: s.mode, clerk: s.clerk, customer_id: st.customer_id, customer_name: name, verified: st.verified, lines: Number(g.n), last, last_customer: lastCustomer, unread };
     });
     return { sessions };
   }

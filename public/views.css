@@ -122,3 +122,57 @@
 
 @media (max-width: 430px) { .vlabel { display:none; } }
 @media (max-width: 760px) { .vlabel { margin-left:8px; font-size:12px; } }
+
+/* ===== App shell (desktop ≥1024px): the page never scrolls. Body = header / main (fills) / footer;
+   each column scrolls inside itself; composer and suggestion pills stay pinned. 100vh fallback, then 100dvh. ===== */
+@media (min-width: 1024px) {
+  html, body.page-chat, body.page-console { height:100%; overflow:hidden !important; }
+  body.page-chat, body.page-console { height:100vh !important; height:100dvh !important; min-height:0 !important;
+    display:flex !important; flex-direction:column; overflow:hidden !important; }
+  body.page-chat > *, body.page-console > * { flex:none; }
+  body.page-chat > .tmbar, body.page-console > .tmbar { position:relative !important; top:auto !important; }
+  /* customer: two columns, each its own scroller */
+  .page-chat .gpage.ws-layout:has(.ws) { flex:1 1 auto; min-height:0; height:auto !important; width:100%; margin:0 auto !important;
+    overflow:hidden; align-items:stretch; grid-template-rows:minmax(0,1fr); }
+  .page-chat .ws { overflow-y:auto; overflow-x:hidden; min-height:0; height:100%; box-sizing:border-box; padding-right:12px; overscroll-behavior:contain; }
+  .page-chat .chatpane { position:relative !important; top:auto !important; height:100% !important; max-height:none !important;
+    min-height:0 !important; overflow:hidden !important; display:flex !important; flex-direction:column; }
+  .page-chat .chatpane .chatlog { flex:1 1 auto; min-height:0; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; }
+  .page-chat .chatpane > .title, .page-chat .chatpane > .sub, .page-chat .chatpane > .gfoot { flex:none; }
+  .page-chat .chatpane .composer-wrap { position:relative !important; bottom:auto; flex:none; margin-top:0; }
+  .page-chat .proto-foot, .page-console .proto-foot { margin:0 !important; padding:4px 24px; }
+  /* console: main fills; each of the three columns scrolls inside */
+  .page-console main.work:not([hidden]) { flex:1 1 auto; min-height:0; height:auto !important; overflow:hidden; grid-template-rows:minmax(0,1fr); align-items:stretch; }
+  .page-console main.work > .card { min-height:0; height:100%; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; box-sizing:border-box; }
+  .page-console main.work > .card > .ch { position:sticky; top:0; z-index:3; background:var(--bg); }
+  .page-console main.work .tlwrap, .page-console main.work .sme-list { overflow:visible !important; max-height:none !important; }
+  /* System: scrolls inside main (inner markup is the lead's) */
+  .page-console main.sys-scroll:not([hidden]) { flex:1 1 auto; min-height:0; width:100%; max-width:none !important; box-sizing:border-box; padding-inline:max(24px, calc((100% - 1400px) / 2)) !important; overflow-y:auto !important; overflow-x:hidden; overscroll-behavior:contain; }
+  .page-console main.sys-scroll { --hdr-h:0px; }
+}
+/* never a horizontal page scroll */
+html, body { max-width:100%; overflow-x:hidden; }
+/* phone: tabs stay; composer sits above the safe area */
+@media (max-width: 1023px) { .page-chat .composer-wrap { padding-bottom:calc(12px + env(safe-area-inset-bottom)); } }
+
+/* console Work, simpler (owner): opportunity = one row: name · one bar · recommendation */
+.opp-row { display:grid !important; grid-template-columns:minmax(0,max-content) minmax(70px,1fr) auto; align-items:center; gap:12px; padding:9px 0 !important; }
+.opp-name { font-weight:600; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--ink); text-decoration:none; }
+a.opp-name:hover { text-decoration:underline; }
+.opp-bar { display:flex; align-items:center; gap:8px; min-width:0; }
+.opp-bar .track { flex:1; min-width:40px; }
+.opp-name { max-width:11em; }
+.opp-bar .track { position:relative; height:6px; border-radius:3px; background:var(--surface-2, #eee); overflow:visible; }
+.opp-bar .track i { position:absolute; left:0; top:0; bottom:0; border-radius:3px; background:var(--purple); }
+.opp-bar.overdue .track i { background:#b25d00; }
+.opp-bar .track em { position:absolute; top:-3px; bottom:-3px; width:2px; background:var(--ink-2); }
+.opp-bar .v { font-size:11px; color:var(--ink-3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.opp-bar.none { visibility:hidden; }
+.opp-ans { text-align:right; }
+.opp-h { cursor:help; }
+/* timeline: one-line replies; level text first */
+.step.reply .s-txt { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.step .s-line { min-width:0; } .step .s-body { min-width:0; }
+.older[hidden] { display:none !important; }
+.oconv span { color:var(--ink-3); }
+.needs .calm-s { padding:8px 0; }

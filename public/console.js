@@ -619,7 +619,7 @@ function renderNeeds() {
   const n = staff.length + qa.length;
   $('n-needs').textContent = n ? String(n) : '';
   const html = staff.map(q => needCard(q, 'staff')).join('') + qa.map(q => needCard(q, 'qa')).join('') + cust.map(q => needCard(q, 'cust')).join('');
-  $('needs').innerHTML = html || `<div class="calm"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><p>${esc(T('nd.calm'))}</p><p class="mut sm">${esc(T('nd.calm2'))}</p></div>`;
+  $('needs').innerHTML = html || `<p class="calm-s">${esc(T('nd.calm'))}</p>`;
   $('needs').querySelectorAll('.need').forEach(card => {
     const id = card.dataset.id;
     card.querySelectorAll('.fin').forEach(i => i.addEventListener('input', () => {
@@ -674,7 +674,7 @@ function paramsText(input) {
 const L2_TOOLS = /^(business_health_report|get_credit_factors|gather_external_profile|get_cashflow_forecast|precheck_sme_loan|list_invoices)$/;
 const levelOf = name => (L2_TOOLS.test(name) ? 2 : READS.test(name) ? 1 : 3);
 const LVL_TIP = { 1: 'L1 資訊 info', 2: 'L2 分析建議 analysis', 3: 'L3 受控流程 controlled workflow', 4: 'L4 人工決定 humans only' };
-const lvl = n => ` <span class="lvl l${n}" title="${esc(LVL_TIP[n])}">L${n}</span>`;
+const lvl = n => `<span class="lvl l${n}" title="${esc(LVL_TIP[n])}">L${n}</span> `;
 function stepsFor(lines) {
   const crById = new Map(crRows.map(q => [String(q.id), q]));
   const apprById = new Map(arr(lastConsole && lastConsole.approvals).map(a => [String(a.id ?? a.approval_id), a]));
@@ -684,7 +684,7 @@ function stepsFor(lines) {
     const viaMcp = l.channel === 'mcp';
     const S = (k, actor, verb, html, extra) => cur.steps.push({ key: l.id + ':' + k, actor: actor === 'ai' && viaMcp ? 'mcp' : actor, verb, html, ts: l.ts, ...extra });
     if (l.role === 'customer') S('h', 'cust', T('st.heard'), `「${esc(short(l.text, 120))}」${l.audio_id != null ? clipBtn(l.audio_id) : ''}`, { cls: 'heard' });
-    else if (l.role === 'customer_form') { const m = l.meta || {}; S('h', 'cust', T('st.form'), `${esc(actLabel(m.tool || ''))} · ${esc(short(Object.entries(m.fields || {}).map(([k, v]) => `${k}=${typeof v === 'object' ? JSON.stringify(v) : v}`).join('，'), 120))}`, { cls: 'heard' }); }
+    else if (l.role === 'customer_form') { const m = l.meta || {}; S('h', 'cust', T('st.heard'), `${esc(actLabel(m.tool || ''))} <span class="mut sm">${esc(T('st.viaform'))}</span>`, { cls: 'heard' }); }
     else if (l.role === 'agent') S('r', 'ai', T('st.reply'), esc(short(l.text)), { cls: 'reply' });
     else if (l.role === 'clerk') S('c', 'staff', T('st.clerk'), esc(short(l.text)), { cls: 'reply' });
     else if (l.role === 'system') { if (/change request|accepted|rejected|核准|退回/i.test(String(l.text))) return; S('s', 'staff', T('st.sys'), esc(short(l.text, 60)), { cls: 'sys' }); }
@@ -695,7 +695,7 @@ function stepsFor(lines) {
       const dec = decWord(g.decision);
       // the template card the server derived from this tool's output (cards.js), shown under the step that produced it
       const cardStep = () => { if (m.card && window.Cards) { const h = Cards.html(m.card); if (h) S('k', 'ai', T('st.card'), `<div class="grp gcard tcard tc-${esc(m.card.template)}">${h}</div>`, { cls: 'cardstep' }); } };
-      if (READS.test(name) && g.decision !== 'block') { S('q', 'ai', T('st.looked'), `${lvl(levelOf(name))} ${esc(actLabel(name))}${name === 'suggest_action' && input.name ? '：' + esc(actLabel(input.name)) : ''} <span class="gwmini ${dec[0]}">${esc(T('gw.mini', { d: dec[1] }))}</span>`, { cls: 'read' }); cardStep(); return; }
+      if (READS.test(name) && g.decision !== 'block') { S('q', 'ai', T('st.done'), `${lvl(levelOf(name))} ${esc(actLabel(name))}${name === 'suggest_action' && input.name ? '：' + esc(actLabel(input.name)) : ''}`, { cls: 'read' }); cardStep(); return; }
       S('p', 'ai', T('st.prep'), `${lvl(levelOf(name))} ${esc(actLabel(name))}${paramsText(input) ? ' · ' + esc(paramsText(input)) : ''}`, { cls: 'prep' });
       const crq = out.change_request_id != null ? crById.get(String(out.change_request_id)) : null;
       const rules = ruleLine(g, crq);
@@ -731,14 +731,14 @@ async function refreshTimeline() {
     const sj = await sr.json(); tlSessions = (Array.isArray(sj) ? sj : arr(sj && sj.sessions)).filter(s => Number(s.lines) !== 0);
     tlSessions.sort((a, b) => Number((b.last || {}).id || 0) - Number((a.last || {}).id || 0));
     if (!tlSid || !tlSessions.some(s => s.sid === tlSid) || tlAuto) tlSid = tlSessions[0] ? tlSessions[0].sid : null;
-    if (!tlSid) { $('steps').innerHTML = `<li class="calm"><p>${esc(T('aw.wait'))}</p><p class="mut sm">${esc(T('aw.wait2'))}</p></li>`; $('older').innerHTML = ''; $('aw-who').textContent = ''; return; }
+    if (!tlSid) { $('steps').innerHTML = `<li class="calm"><p>${esc(T('aw.wait'))}</p></li>`; $('older').innerHTML = ''; $('older').hidden = true; $('aw-who').textContent = ''; return; }
     const ir = await fetch(`/api/interactions?sid=${encodeURIComponent(tlSid)}`, { cache:'no-store' }); if (!ir.ok) return;
     const lj = await ir.json(); const lines = Array.isArray(lj) ? lj : arr(lj && (lj.interactions || lj.lines));
     const turns = stepsFor(lines);
     const sig = JSON.stringify([tlSid, turns.map(t => t.steps.map(s => s.key + s.verb + s.html.length)), tlSessions.map(s => s.sid + (s.last || {}).id)]);
     if (sig === tlSig) return; tlSig = sig;
     const me = tlSessions.find(s => s.sid === tlSid) || {};
-    $('aw-who').textContent = `${me.customer_name || me.customer_id || T('aw.unverified')}${me.mode === 'clerk' ? T('aw.clerk') : ''}`;
+    $('aw-who').textContent = me.verified ? `${me.customer_name || me.customer_id}${me.mode === 'clerk' ? T('aw.clerk') : ''}` : (me.mode === 'clerk' ? T('aw.clerk').replace(/^ · /, '') : '');
     const keep = 3, older = turns.slice(0, Math.max(0, turns.length - keep)), recent = turns.slice(-keep);
     let latestActor = null;
     const html = older.map(t => { const h = t.steps.find(s => s.cls === 'heard'); return `<li class="turn-collapsed"><span class="t">${esc(tm(t.ts))}</span>${h ? h.html.replace(/<button[\s\S]*?<\/button>/g, '') : esc(t.steps[0] ? t.steps[0].verb : '')}<span class="mut sm">· ${esc(T('st.steps', { n: t.steps.length }))}</span></li>`; }).join('')
@@ -751,7 +751,9 @@ async function refreshTimeline() {
     if (latestActor) lightActor(latestActor);
     tlFirst = false;
     const others = tlSessions.filter(s => s.sid !== tlSid).slice(0, 4);
-    $('older').innerHTML = others.length ? `<span class="mut sm">${esc(T('aw.others'))}</span>${others.map(s => `<button type="button" class="oconv" data-sid="${esc(s.sid)}"><b>${esc(s.customer_name || s.customer_id || T('v.no'))}</b><span>${esc(short((s.last || {}).text, 40))}</span></button>`).join('')}` : '';
+    // other conversations: who (name or Guest) and their last message, nothing internal; hidden when there are none
+    $('older').innerHTML = others.length ? `<span class="mut sm">${esc(T('aw.others'))}</span>${others.map(s => `<button type="button" class="oconv" data-sid="${esc(s.sid)}"><b>${esc((s.verified && s.customer_name) || T('aw.guest'))}</b>${s.last_customer ? `<span>「${esc(short(s.last_customer, 32))}」</span>` : ''}</button>`).join('')}` : '';
+    $('older').hidden = !others.length;
     $('older').querySelectorAll('.oconv').forEach(b => b.onclick = () => { tlSid = b.dataset.sid; tlAuto = false; tlSig = ''; tlFirst = true; refreshTimeline(); });
   } catch (e) {}
 }

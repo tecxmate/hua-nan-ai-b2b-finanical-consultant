@@ -250,6 +250,11 @@ export function sessionState(db: Db, sid: string): { verified: boolean; customer
   return { verified: s.verified, customer_id: s.customer_id };
 }
 
+/** True while an SMS code was sent and not yet confirmed (the customer app shows the simulated SMS again). */
+export function otpPending(db: Db, sid: string): boolean {
+  return !!bank.loadSession(ctxOf(db), sid).pending_otp;
+}
+
 /** Same keys as Python GET /api/console, plus the retail/review views. Approvals WITHOUT confirm_code. */
 export function consoleSnapshot(db: Db, now?: Date): Record<string, unknown> {
   const ctx = ctxOf(db, now);

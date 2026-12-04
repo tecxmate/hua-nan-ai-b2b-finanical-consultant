@@ -26,7 +26,7 @@
   Object.assign(EN, { 'view.label':'View:', 'view.cust':'Customer', 'view.bank':'Bank', 'view.line.cust':'What the SME sees', 'view.line.bank':'What Hua Nan staff see (AI preparer, gateway, review)',
     'roles.link':'Who can do what', 'roles.h':'Who can do what', 'roles.role':'Role', 'roles.look':'Look up', 'roles.prep':'Prepare', 'roles.approve':'Approve (放行)', 'roles.sign':'Sign off (核准)', 'roles.codes':'Read codes',
     'roles.gw':'allow · step up · review · block (fixed rules, not AI)', 'roles.own':'own payments', 'roles.ownapp':'own app', 'roles.fix':'can correct or reject',
-    'opp.h':'Opportunities', 'opp.open':'Open case', 'opp.invite':'Invite to check-up', 'opp.note':'Ranked by cash gap, overdue receivables and FX need (示範); never reads JCIC.' });
+    'opp.h':'Opportunities', 'opp.open':'Open case', 'opp.invite':'Invite to check-up', 'opp.note':'Ranked by cash gap, overdue receivables and FX need (demo); never reads JCIC.' });
   try { Object.assign(I18N.zh, ZH); Object.assign(I18N.en, EN); applyI18n(); } catch (e) {}
   const t = (k, v) => (typeof T === 'function' ? T(k, v) : (ZH[k] || k).replace(/\{(\w+)\}/g, (m, x) => (v || {})[x] ?? ''));
   try {
@@ -90,13 +90,18 @@
     const sig = JSON.stringify(cases.slice(0, 3).map(sigOf).concat([lang(), JSON.stringify(opps)]));
     if (list.dataset.sig === sig) return; list.dataset.sig = sig;
     // Bank view (staff route only): the plan, then the credit view with grade, factors, limit, rate band, alerts, products.
-    const oppHtml = opps.length ? `<section class="opp"><h3 class="opp-h">${esc(t('opp.h'))}</h3><ol class="opp-list">${opps.map(o => `<li class="opp-row">
-        <div class="opp-top"><b>${esc(o.company)}</b><span class="opp-ans ${o.answer === '建議融資' ? 'opp-fin' : o.action === 'invite' ? 'opp-inv' : 'opp-no'}">${esc(o.answer)}</span></div>
-        <div class="opp-sig">${esc(o.signal)}</div><div class="opp-prod">${esc(o.product)}${o.case_no ? ` · <a href="#case-${esc(o.case_no)}" class="opp-link">${esc(t('opp.open'))} ${esc(o.case_no)}</a>` : ''}</div></li>`).join('')}</ol>
-        <p class="opp-note">${esc(t('opp.note'))}</p></section>` : '';
+    const en = lang() === 'en';
+    const L = (o, k) => (en && o[k + '_en']) || o[k] || '';
+    const barOf = o => {
+      const b = o.bar; if (!b) return `<span class="opp-bar none"></span>`;
+      const pct = Math.round(Number(b.value) * 100);
+      return `<span class="opp-bar ${esc(b.kind)}" title="${esc(L(b, 'label'))}"><span class="track"><i style="width:${pct}%"></i>${b.marker != null ? `<em style="left:${Math.round(b.marker * 100)}%"></em>` : ''}</span><span class="v">${esc(L(b, 'short') || L(b, 'label'))}</span></span>`;
+    };
+    const oppHtml = opps.length ? `<section class="opp"><h3 class="opp-h" title="${esc(t('opp.note'))}">${esc(t('opp.h'))}</h3><ol class="opp-list">${opps.map(o => `<li class="opp-row" title="${esc(L(o, 'signal') + ' · ' + L(o, 'product'))}">
+        ${o.case_no ? `<a href="#case-${esc(o.case_no)}" class="opp-name">${esc(o.company)}</a>` : `<b class="opp-name">${esc(o.company)}</b>`}${barOf(o)}<span class="opp-ans ${o.answer === '建議融資' ? 'opp-fin' : o.action === 'invite' ? 'opp-inv' : 'opp-no'}">${esc(L(o, 'answer'))}</span></li>`).join('')}</ol></section>` : '';
     list.innerHTML = oppHtml + (cases.length ? cases.slice(0, 3).map(v => `<article class="sme-case tcard tc-service_plan" id="case-${esc(v.case_no)}">${Cards.html({ template: 'service_plan', data: v })}</article>`
       + (v.credit && !v.credit.error ? `<article class="sme-case tcard tc-credit_view">${Cards.html({ template: 'credit_view', data: { ...v.credit, variant: 'bank' } })}</article>` : '')).join('')
-      : `<p class="calm-s">${esc(t('sme.none'))}</p>`);
+      : '');
   }
   if (document.getElementById('smecase')) { refreshConsole(); setInterval(refreshConsole, 3000); }
 
