@@ -270,7 +270,8 @@
     if (S.skipped.has(k)) return 'done';
     if (k === 'fx' && NOFX) return 'done';
     if (k === 'consent') return S.consented ? 'done' : 'todo';
-    if (k === 'checkup') return S.seenCheckup || STEPS.slice(2).some(x => stateOf(x) !== 'todo') ? 'done' : S.consented ? 'todo' : 'todo';
+    // a later step under way means the check-up was seen; an FX step that is done only because there are no FX bills does not count
+    if (k === 'checkup') return S.seenCheckup || STEPS.slice(2).some(x => !(x === 'fx' && NOFX) && stateOf(x) !== 'todo') ? 'done' : 'todo';
     const st = planStep(k).status;
     if (st === 'done') return 'done';
     if (st === 'waiting_staff') return 'bank';
