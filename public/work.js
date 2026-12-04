@@ -16,7 +16,7 @@
       what: { sme_credit_review: '核准週轉金', corporate_kyc_review: '核准法人開戶' },
       after: { sme_credit_review: '進入信保送保（7 個營業日內）→ 對保 → 撥款', corporate_kyc_review: '開立法人帳戶，客戶可放行外匯匯款' },
       ok: '已核准', rej: '已退回', fail: '未完成', signed: '已簽核（{r}），待 {n}', as: '簽核身分', why: '分級原因', memo: 'AI 5P 徵信摘要', visitor: '訪客（未登入）',
-      tiers: '分層核決（示範）', credit: '授信檢視', reqM: '申請', limM: '建議額度', srcScore: '依健檢與平台資料計算（程式，非 AI）', srcLadder: '授權層級為示範門檻' },
+      tiers: '分層核決（示範）', credit: '授信檢視', chatting: '對話中', reqM: '申請', limM: '建議額度', srcScore: '依健檢與平台資料計算（程式，非 AI）', srcLadder: '授權層級為示範門檻' },
     en: { h: 'Customers', need: 'Needs your approval', prog: 'In progress', inv: 'Invite to check-up', nofin: 'No financing needed', fin: 'Financing suggested', live: 'Live', guest: 'Guest', nodata: 'No data yet',
       notsigned: 'Not signed in yet', steps: 'Step {a}/{b}', ai: 'AI activity log', score: 'Scorecard', ladder: 'Amount and approval tier', req: 'Requested', lim: 'Suggested limit',
       approve: 'Approve', edit: 'Edit', reject: 'Reject', decide: 'Your decision', will: 'If approved: {w}', signoff: 'Sign-off', demo: 'Demo',
@@ -25,7 +25,7 @@
       what: { sme_credit_review: 'Approve working capital', corporate_kyc_review: 'Approve the corporate account opening' },
       after: { sme_credit_review: 'SMEG filing (within 7 business days) → loan signing → disbursement', corporate_kyc_review: 'The corporate account opens; the customer can release the FX payment' },
       ok: 'Approved', rej: 'Rejected', fail: 'Not done', signed: 'Signed ({r}); waiting for {n}', as: 'Sign as', why: 'Why this tier', memo: 'AI 5P credit memo', visitor: 'Visitor (not signed in)',
-      tiers: 'Approval tiers (demo)', credit: 'Credit view', reqM: 'Requested', limM: 'Suggested limit', srcScore: 'From the check-up and platform data (computed by code, not the AI)', srcLadder: 'Approval tiers are demo thresholds' },
+      tiers: 'Approval tiers (demo)', credit: 'Credit view', chatting: 'Chatting now', reqM: 'Requested', limM: 'Suggested limit', srcScore: 'From the check-up and platform data (computed by code, not the AI)', srcLadder: 'Approval tiers are demo thresholds' },
   };
   const w = (k, v) => { const d = W[LANG === 'en' ? 'en' : 'zh']; let s = k.split('.').reduce((o, x) => (o || {})[x], d) ?? k; if (v) s = String(s).replace(/\{(\w+)\}/g, (m, x) => v[x] ?? ''); return s; };
   const fmt = n => Math.round(Number(n) || 0).toLocaleString('en-US');
@@ -54,6 +54,13 @@
 
   function bar(r) {
     const b = r.opp && r.opp.bar;
+    if (r.guest) return `<span class="cl-none">${esc(w('chatting'))}</span>`;
+    if (!b) {
+      // a prospect with public data gets a small preview figure instead of "No data yet"
+      const pv = r.opp && r.opp.preview;
+      if (pv) return `<span class="cl-bar pv"><span class="track"><i style="width:${Math.round(Math.min(1, Math.abs(Number(pv.value))) * 100)}%"></i></span><span class="v">${esc(L(pv, 'label'))}</span></span>`;
+      return `<span class="cl-none">${esc(w('nodata'))}</span>`;
+    }
     const pct = b ? Math.round(Number(b.value) * 100) : 0;
     const label = b ? L(b, 'short') : r.guest ? '' : w('nodata');
     const over = b && b.marker != null && Number(b.value) > Number(b.marker) ? Math.round(100 * Number(b.marker) / Number(b.value)) : null;
@@ -177,7 +184,7 @@
   async function load() {
     const work = document.getElementById('work'); if (work && work.hidden) return;
     try { const r = await fetch('/api/console', { cache: 'no-store' }); if (r.ok) snap = await r.json(); } catch (e) {}
-    render();
+    try { render(); } catch (e) { console.warn('work view', e); }
   }
   const sum = document.querySelector('#cd-ai > summary');
   const paintSum = () => { if (sum) sum.textContent = w('ai'); const h = document.getElementById('cl-h'); if (h) h.textContent = w('h'); };

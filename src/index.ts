@@ -376,6 +376,16 @@ async function api(req: Request, env: Env, url: URL, who: Auth): Promise<Respons
     const r = await bank.formTool(sid, mf[1], args);
     return r ? json(r) : json({ detail: "unknown tool" }, 404);
   }
+  if (post && path === "/api/skip") {
+    // Owner rule: no step may block the demo. A skipped step is advanced with the seeded demo data and logged 「示範略過」.
+    if (!(await toolAllowed(req, env))) return json({ detail: LIMIT_REACHED }, 429);
+    const b = await readJson(req);
+    const sid = String(b.sid ?? "").slice(0, 64);
+    const step = String(b.step ?? "").slice(0, 32);
+    if (!sid || !/^[a-z_]{1,32}$/.test(step)) return json({ detail: "sid and step are required" }, 400);
+    const ref = Number.isInteger(Number(b.approval_id)) && Number(b.approval_id) > 0 ? Number(b.approval_id) : null;
+    return json(await bank.skipStep(sid, step, ref));
+  }
   if (req.method === "GET" && path === "/api/case") return json(await bank.caseFor(String(url.searchParams.get("sid") ?? "").slice(0, 64)));
   if (post && path === "/api/reset") {
     if (!(await toolAllowed(req, env))) return json({ detail: LIMIT_REACHED }, 429);

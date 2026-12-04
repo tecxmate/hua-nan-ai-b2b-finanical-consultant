@@ -991,8 +991,10 @@ export function opportunities(ctx: Ctx): Row[] {
     if (prospect && !consentValid(ctx, cid, PLATFORM_SOURCE, "einvoice")) {
       const pub = cid === "C008" ? "公開資訊：月營收年增 12.4%（MOPS 示範）" : "潛在客戶：尚未授權資料";
       const pubEn = cid === "C008" ? "Public data: monthly revenue +12.4% YoY (MOPS, demo)" : "Prospect: no data consent yet";
+      // A listed prospect has public data: a small preview figure (MOPS monthly revenue YoY) instead of "no data yet".
+      const preview = cid === "C008" ? { kind: "public", value: 0.124, label: "營收年增 12.4%", label_en: "Revenue +12.4% YoY" } : null;
       rows.push({ ...base, rank_score: -1, signal: pub, signal_en: pubEn, answer: "邀請免費經營健檢", answer_en: "Invite to free check-up",
-        product: "免費 AI 經營健檢", product_en: "Free AI business check-up", action: "invite", bar: null });
+        product: "免費 AI 經營健檢", product_en: "Free AI business check-up", action: "invite", bar: null, preview });
       continue;
     }
     const ck = computeCheckup(ctx, cid);

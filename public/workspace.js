@@ -91,6 +91,8 @@
     const r = await fetch(`/api/form/${tool}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sid, args }) });
     let j = {}; try { j = await r.json(); } catch (e) {}
     if (!r.ok) throw new Error(j.detail || ('HTTP ' + r.status));
+    // a tool that answered with an error is shown with "Skip this step", never as a dead end
+    if (j.output && j.output.error && !/^(NEEDS_|ALREADY_)/.test(String(j.output.error))) S.outErr = String(j.output.message || j.output.error).slice(0, 160);
     if (j.card) takeCards([j.card]);
     if (j.approval_id != null && typeof pollPending === 'function') pollPending();
     return j;
@@ -99,7 +101,7 @@
 
   // ---------- rendering ----------
   const fldTop = (label, value, attrs = '') => `<label class="ws-f"><span>${esc(label)}</span><input ${attrs} value="${esc(value ?? '')}"></label>`;
-  const sec = (n, title, body, state) => `<section class="ws-sec ${state || ''}" id="ws-s${n}"><h2 class="ws-h"><span class="ws-n">${n - 1}</span>${esc(title)}</h2>${body}</section>`;
+  const sec = (n, title, body, state) => `<section class="ws-sec ${state || ''}" id="ws-s${n}"><h2 class="ws-h"><span class="ws-n">${n}</span>${esc(title)}</h2>${body}</section>`;
   function signIn() {
     if (S.verified) {
       return `<div class="grp ws-done"><div class="row"><span class="txt"><span class="t b">${esc(t('ws.signed'))}</span></span><button type="button" class="linkbtn ws-switch">${esc(t('ws.switch'))}</button></div></div>`;
@@ -192,16 +194,20 @@
     const biz = !S.verified || kind.sme || kind.biz;
     const step = !S.verified ? 1 : biz && !S.consented && kind.sme !== false ? 2 : 3;
     // Only what matters now: one status line for what is done, the current step, and one grey "Next: …" line.
-    const status = S.verified ? `<p class="ws-status"><span>✓ ${esc(t('ws.signed'))}</span>${S.consented ? `<span>✓ ${esc(t('ws.c.given'))}</span>` : ''}<button type="button" class="linkbtn ws-switch">${esc(t('ws.switch'))}</button></p>` : '';
-    const names = [t('ws.s1'), t('ws.s2'), t(biz ? 'ws.s3' : 'ws.s3p'), t('ws.s4')];
-    const next = (from) => { const n = (biz ? [2, 3, 4] : [3]).filter(i => i > from).map(i => names[i - 1]); return n.length ? `<p class="ws-next">${esc(t('ws.next'))}${esc(n.join(' → '))}</p>` : ''; };
+    const status = S.verified && S.consented ? `<p class="ws-status"><span>✓ ${esc(t('ws.c.given'))}</span></p>` : '';
+    // Numbers as the customer sees them now that sign-in is gone: 1 Consent · 2 Dashboard · 3 Plan.
+    const names = { consent: t('ws.s2'), dash: t(biz ? 'ws.s3' : 'ws.s3p'), plan: t('ws.s4') };
+    const nextLine = list => (list.length ? `<p class="ws-next">${esc(t('ws.next'))}${esc(list.join(' → '))}</p>` : '');
+    // One renderer's exception never blanks the workspace: it becomes an error line with "Skip this step".
+    const safe = (fn, stepKey) => { try { return fn(); } catch (e) { console.warn('workspace', stepKey, e); return skipLine(humanError(e), stepKey); } };
     let body;
     if (step === 1) body = `<p class="ws-wait">${esc(LANG === 'en' ? 'Opening your workspace…' : '正在開啟您的工作區…')}</p>`;
-    else if (step === 2) body = sec(2, names[1], consent(), 'on') + next(2);
-    else if (!biz) body = sec(3, names[2], dash(), 'on');
-    else if (S.plan) body = sec(4, names[3], plan(), 'on') + `<details class="ws-later"><summary>${esc(names[2])}</summary>${dash()}</details>`;
-    else body = sec(3, names[2], dash(), 'on') + `<div class="ws-planbtn">${plan()}</div>` + next(3);
-    main.innerHTML = `<h1 class="title ws-title">${esc(t('ws.title'))}</h1>` + status + body;
+    else if (step === 2) body = sec(1, names.consent, safe(consent, 'consent'), 'on') + nextLine([names.dash, names.plan]);
+    else if (!biz) body = sec(1, names.dash, safe(dash, 'dashboard'), 'on');
+    else body = sec(2, names.dash, safe(dash, 'dashboard'), 'on')
+      + (S.plan ? sec(3, names.plan, safe(plan, 'plan'), 'on') : `<div class="ws-planbtn">${safe(plan, 'plan')}</div>${nextLine([names.plan])}`);
+    const errLine = S.err && S.errStep ? skipLine(S.err, S.errStep) : '';
+    main.innerHTML = `<h1 class="title ws-title">${esc(t('ws.title'))}</h1>` + status + errLine + body;
     wire();
     Object.values(S.dash).forEach(c => { c.fresh = false; });
     S.fresh = {};
@@ -219,23 +225,44 @@
     if (q('si-code')) { q('si-code').addEventListener('keydown', e => { if (e.key === 'Enter') confirmCode(q('si-code').value.trim()); }); if (S.otpSent) setTimeout(() => q('si-code') && q('si-code').focus({ preventScroll: true }), 50); }
     if (q('ws-agree')) q('ws-agree').onchange = e => { q('ws-consent-btn').disabled = !e.target.checked; };
     if (q('ws-consent-btn')) q('ws-consent-btn').onclick = () => giveConsent();
-    if (q('ws-plan-btn')) q('ws-plan-btn').onclick = () => run(async () => { const j = await form('create_service_plan'); if (j.output && j.output.case) S.plan = j.output.case; });
+    if (q('ws-plan-btn')) q('ws-plan-btn').onclick = () => run(async () => { const j = await form('create_service_plan'); if (j.output && j.output.case) S.plan = j.output.case; }, 'plan');
+    ws.querySelectorAll('.ws-skip').forEach(b => b.onclick = () => { b.disabled = true; skipStep(b.dataset.step); });
     const sw = ws.querySelector('.ws-switch'); if (sw) sw.onclick = () => { hideBanner(); location.reload(); };
-    ws.querySelectorAll('[data-load]').forEach(b => b.onclick = () => run(() => loadForm(b.dataset.load)));
+    ws.querySelectorAll('[data-load]').forEach(b => b.onclick = () => run(() => loadForm(b.dataset.load), b.dataset.load));
     if (q('acct-ok')) q('acct-ok').onchange = e => { q('acct-go').disabled = !e.target.checked; };
-    if (q('acct-go')) q('acct-go').onclick = () => run(async () => { await form('start_corporate_account_opening', { owner_confirmed: true }); await refreshPlan(); });
-    if (q('loan-re')) q('loan-re').onclick = () => run(async () => { const a = Number(String(q('loan-amt').value).replace(/[^\d.]/g, '')); await loadLoan(a > 0 ? a : undefined); });
+    if (q('acct-go')) q('acct-go').onclick = () => run(async () => { await form('start_corporate_account_opening', { owner_confirmed: true }); await refreshPlan(); }, 'acct');
+    if (q('loan-re')) q('loan-re').onclick = () => run(async () => { const a = Number(String(q('loan-amt').value).replace(/[^\d.]/g, '')); await loadLoan(a > 0 ? a : undefined); }, 'loan');
     if (q('loan-go')) q('loan-go').onclick = () => run(async () => { const a = Number(String(q('loan-amt').value).replace(/[^\d.]/g, ''));
-      if (a > 0 && a !== Number(S.forms.loan.amount)) await loadLoan(a); await form('apply_sme_loan', a > 0 ? { amount: a } : {}); await refreshPlan(); });
-    if (q('fx-go')) q('fx-go').onclick = () => run(async () => { await loadForm('fx'); await refreshPlan(); });
+      if (a > 0 && a !== Number(S.forms.loan.amount)) await loadLoan(a); await form('apply_sme_loan', a > 0 ? { amount: a } : {}); await refreshPlan(); }, 'loan');
+    if (q('fx-go')) q('fx-go').onclick = () => run(async () => { await loadForm('fx'); await refreshPlan(); }, 'fx');
   }
   let dashFocus = false;
-  async function run(fn) {
+  // Owner rule: a failed step never blocks the demo. Every failure shows "Skip this step" (示範略過), which advances the
+  // step with the seeded demo data on the server and moves the workspace on, whatever the server answers.
+  function skipLine(msg, stepKey) {
+    return `<p class="ws-err" role="alert"><span>${esc(msg)}</span><button type="button" class="linkbtn ws-skip" data-step="${esc(stepKey)}">${esc(t('skip'))}</button></p>`;
+  }
+  async function skipStep(stepKey) {
+    S.err = ''; S.errStep = '';
+    let j = {};
+    try { const r = await fetch('/api/skip', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sid, step: stepKey }) }); j = await r.json(); } catch (e) {}
+    if (j && j.card) { try { takeCards([j.card]); } catch (e) {} }
+    try {
+      if (stepKey === 'consent') { S.consented = true; await loadDash(kindOf(S.customer) || { sme: true }); }
+      else if (stepKey === 'dashboard') { try { await loadDash(kindOf(S.customer) || { sme: true }); } catch (e) {} }
+      else await refreshPlan();
+    } catch (e) {}
+    if (stepKey === 'plan' && !S.plan) S.plan = { case_no: '—', progress: '0/5', steps: [], plan_created: true };
+    render(); syncSuggest();
+  }
+  async function run(fn, stepKey = '') {
     if (S.busy) return; S.busy = true; ws.classList.add('busy');
-    try { await fn(); } catch (e) { S.err = humanError(e); } finally {
+    S.err = ''; S.errStep = stepKey; S.outErr = '';
+    try { await fn(); if (S.outErr && stepKey) S.err = S.outErr; } catch (e) { S.err = humanError(e); } finally {
+      if (!S.err) S.errStep = '';
       S.busy = false; ws.classList.remove('busy'); render(); syncSuggest();
       // after sign-in, the dashboard (headline + cards) is the point: bring its top into view, never the plan below it
-      if (dashFocus) { dashFocus = false; const d = document.getElementById('ws-s3'); if (d) requestAnimationFrame(() => { if (ws.scrollHeight > ws.clientHeight + 4) ws.scrollTo({ top: Math.max(0, d.offsetTop - ws.offsetTop - 8) }); else { const y = d.getBoundingClientRect().top + window.scrollY - 72; window.scrollTo({ top: Math.max(0, y) }); } }); }
+      if (dashFocus) { dashFocus = false; const d = document.getElementById('ws-s2') || document.getElementById('ws-s1'); if (d) requestAnimationFrame(() => { if (ws.scrollHeight > ws.clientHeight + 4) ws.scrollTo({ top: Math.max(0, d.offsetTop - ws.offsetTop - 8) }); else { const y = d.getBoundingClientRect().top + window.scrollY - 72; window.scrollTo({ top: Math.max(0, y) }); } }); }
     }
   }
   const note = text => { if (typeof add === 'function') add('sysnote', text); };
@@ -313,7 +340,8 @@
     await run(async () => {
       const j = await form('start_business_checkup', { consent_confirmed: true });
       if (j.output && !j.output.error && j.output.status !== 'NEEDS_CONSENT') { S.consented = true; dashFocus = true; await loadDash(kindOf(S.customer)); }
-    });
+      else if (!S.outErr) S.outErr = LANG === 'en' ? 'Consent was not recorded.' : '授權未完成。';
+    }, 'consent');
   }
   async function loadDash(p) {
     await form('business_health_report');

@@ -321,3 +321,13 @@ a.opp-name:hover { text-decoration:underline; }
 .sc-mk b { font-style:normal; position:absolute; top:-18px; left:50%; transform:translateX(-50%); font-size:11px; font-weight:700; color:var(--ink); background:var(--bg); padding:0 3px; border-radius:3px; }
 .sc-band { padding-top:18px !important; }
 .cl-bar.overdue .track i { background:var(--purple); }
+
+.skipbtn { margin-left:10px; font-size:13px; }
+.ws-err { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 10px; margin:8px 0; font-size:13px; color:var(--danger); }
+
+/* customer list: real bars have a visible track; rows without data show text, never an empty bar */
+.cl-bar .track { background:var(--border) !important; }
+.cl-none { font-size:12px; color:var(--ink-3); }
+.cl-bar.pv .track i { background:var(--purple); }
+.ws-err { padding:8px 12px; border-radius:8px; background:rgba(196,26,46,.06); }
+.ws-err .ws-skip { font-size:13px; }

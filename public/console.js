@@ -725,6 +725,7 @@ function stepsFor(lines) {
     else if (l.role === 'customer_form') { const m = l.meta || {}; S('h', 'cust', T('st.heard'), `${esc(actLabel(m.tool || ''))} <span class="mut sm">${esc(T('st.viaform'))}</span>`, { cls: 'heard' }); }
     else if (l.role === 'agent') S('r', 'ai', T('st.reply'), esc(short(l.text)), { cls: 'reply' });
     else if (l.role === 'clerk') S('c', 'staff', T('st.clerk'), esc(short(l.text)), { cls: 'reply' });
+    else if (l.role === 'system' && l.meta && l.meta.skipped) { S('s', 'cust', T('st.skip'), esc(String(l.meta.skipped)), { cls: 'sys' }); }
     else if (l.role === 'system') { if (/change request|accepted|rejected|核准|退回/i.test(String(l.text))) return; S('s', 'staff', T('st.sys'), esc(short(l.text, 60)), { cls: 'sys' }); }
     else if (l.role === 'tool') {
       const m = l.meta || {}; const name = (String(l.text).match(/^([a-z_]+)/) || [])[1] || 'tool';

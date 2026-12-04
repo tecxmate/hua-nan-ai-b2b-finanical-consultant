@@ -100,9 +100,22 @@ function approvalCard(p) {
         const msg = { rejected:T('ap.rejected'), expired:T('ap.expired'), bad_code:T('ap.badcode') }[s]
           || (s + (j.detail ? ' · ' + (typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail)) : ''));
         finish(false, msg);
+        if (approve) offerSkip();
       }
-    } catch (e) { finish(false, String(e)); }
+    } catch (e) { finish(false, String(e)); if (approve) offerSkip(); }
     pollPending();
+  };
+  // Owner rule: a failed step never blocks the demo. "Skip this step" advances it with the demo data (logged 示範略過).
+  const offerSkip = () => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'linkbtn skipbtn'; b.textContent = T('skip');
+    b.onclick = async () => {
+      b.disabled = true;
+      try { await fetch('/api/skip', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ sid, step: 'approval', approval_id: p.approval_id }) }); } catch (e) {}
+      res.className = 'row result good'; res.innerHTML = `<span class="txt"><span class="t">${esc(T('st.skip'))}</span></span>`;
+      if (window.Workspace && Workspace.refresh) Workspace.refresh();
+      pollPending();
+    };
+    res.appendChild(b);
   };
   yes.onclick = () => call(true);
   no.onclick = () => call(false);
@@ -175,7 +188,10 @@ async function send(text, channel, audioId) {
     if (j.verified) { setVerified(true); if (window.hideOtpBanner) hideOtpBanner(); }
     speak(j.speak || j.reply || '');
     if (j.quota && j.quota.left != null) setQuota(j.quota.left);
-  } catch (e) { wait.remove(); add('msg bot', T('conn.err') + e); }
+  } catch (e) {
+    wait.remove(); add('msg bot', T('conn.err') + e);
+    // The chat failed: the workspace on the left still works; nothing waits on the reply.
+  }
   finally { scrollLog(); pollPending(); if (window.SME) setTimeout(SME.refreshPhone, 600); }
 }
 $('f').onsubmit = e => { e.preventDefault(); const t = $('t'); const v = t.value; t.value = ''; send(v, 'text'); };

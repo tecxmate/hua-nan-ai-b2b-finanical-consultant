@@ -423,6 +423,45 @@ export class BankDO extends DurableObject<Env> {
     return { output: r.output, gateway: r.gateway, approval_id: r.approval?.approval_id ?? null, card };
   }
 
+  /** 示範略過: the presenter skipped a step that failed. Try it once more with the seeded demo data (through the same
+   *  execute() and gateway), log it for the console, and never return an error: the UI moves on either way. */
+  skipStep(sid: string, step: string, approvalId: number | null): Record<string, unknown> {
+    const tries: Record<string, [string, Record<string, unknown>][]> = {
+      consent: [["start_business_checkup", { consent_confirmed: true }]],
+      dashboard: [["business_health_report", {}]],
+      plan: [["create_service_plan", {}]],
+      acct: [["start_corporate_account_opening", { owner_confirmed: true }]],
+      loan: [["precheck_sme_loan", {}], ["apply_sme_loan", {}]],
+      fx: [["prepare_fx_remittance", {}]],
+      rm: [["request_rm", {}]],
+    };
+    const out: Record<string, unknown>[] = [];
+    let card: unknown = null;
+    for (const [tool, args] of tries[step] ?? []) {
+      try {
+        const r = this.formTool(sid, tool, args);
+        out.push({ tool, ok: !!r && !(r.output && typeof r.output === "object" && "error" in (r.output as object)) });
+        if (r && r.card) card = r.card;
+      } catch (e) {
+        out.push({ tool, ok: false, error: String(e) });
+      }
+    }
+    // An approval card that failed (e-sign / 放行): the demo approves it with the code the bank already holds.
+    if (step === "approval" && approvalId != null) {
+      try {
+        const row = this.safeAll("SELECT confirm_code FROM approvals WHERE id = ? AND status = 'pending'", approvalId)[0];
+        if (row) {
+          const r = decideApproval(this.db, approvalId, true, String(row.confirm_code));
+          out.push({ tool: "approval", ok: (r as { status?: string }).status === "approved" });
+        }
+      } catch (e) {
+        out.push({ tool: "approval", ok: false, error: String(e) });
+      }
+    }
+    this.log(sid, "system", `示範略過：${step}`, "form", null, { skipped: step, results: out });
+    return { ok: true, skipped: step, results: out, card };
+  }
+
   /** A customer's structured-form submit (POST /api/form/:tool): same execute() and gateway as chat, logged as customer_form. */
   formTool(sid: string, name: string, args: Record<string, unknown>): Record<string, unknown> | null {
     if (!TOOL_DEFS.some((t) => t.name === name)) return null;
