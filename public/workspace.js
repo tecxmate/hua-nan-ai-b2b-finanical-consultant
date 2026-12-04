@@ -229,7 +229,11 @@
       bank: { acct: '行員正在審核您的法人開戶申請。', loan: '授信專員正在審核您的貸款申請。', fx: '外匯匯款已預約，於付款日匯出。', rm: '已轉介客戶經理。' },
       sign: '請在下方完成簽署。', fromReg: '來自商工登記', fromInv: '來自供應商發票', differs: '與來源資料不同，行員將確認', owners: '實質受益人（持股 ≥25%）',
       addOwner: '＋ 新增受益人', remove: '移除', share: '持股 %', role: '身分', name: '姓名', over: '持股合計超過 100%，請確認。',
-      receipt: { consent: '已授權資料用於經營健檢與授信評估（90 天）。', checkup: '經營健檢完成。' } },
+      receipt: { consent: '已授權資料用於經營健檢與授信評估（90 天）。', checkup: '經營健檢完成。' },
+      // a prospect (not yet a Hua Nan customer): the free check-up is what wins the account
+      pTitle: { consent: '還不是華南客戶？先免費健檢', acct: '開立華南帳戶' }, pDot: { acct: '華南開戶' },
+      pCheckupGo: '繼續：開立華南帳戶', pAcctNew: '您還不是華南客戶：線上開立公司帳戶，貸款與外匯付款就能在本行辦理。',
+      pSrc: '資料來自您授權的：他行帳戶（開放銀行）· 營業稅與電子發票。不需先有華南帳戶。' },
     en: { consent: 'Consent', checkup: 'Check-up', acct: 'Account', loan: 'Loan', fx: 'FX payment', rm: 'Banker',
       submitted: 'Submitted (demo)', next: 'Next: {s}', alldone: 'All done. Your relationship manager will call you.', cont: 'Continue to {s}', more: 'More details',
       agree: 'Agree and run the check-up', agreeNote: "By tapping, you agree this data is used for the business check-up and the bank's credit assessment; you can revoke it at any time.",
@@ -240,9 +244,16 @@
       bank: { acct: 'A bank officer is checking your account application.', loan: 'A credit officer is reviewing your loan application.', fx: 'The FX payment is scheduled for the due date.', rm: 'Handed off to a relationship manager.' },
       sign: 'Sign below to continue.', fromReg: 'From company registry', fromInv: 'From the supplier invoice', differs: 'Differs from the source. The bank will check.', owners: 'Beneficial owners (≥25%)',
       addOwner: '+ Add owner', remove: 'Remove', share: 'Share %', role: 'Role', name: 'Name', over: 'Shares add up to more than 100%. Please check.',
-      receipt: { consent: 'Data shared for the check-up and credit assessment (90 days).', checkup: 'Business check-up done.' } },
+      receipt: { consent: 'Data shared for the check-up and credit assessment (90 days).', checkup: 'Business check-up done.' },
+      pTitle: { consent: 'New to Hua Nan? Get a free check-up first', acct: 'Open a Hua Nan account' }, pDot: { acct: 'Account' },
+      pCheckupGo: 'Continue: open a Hua Nan account', pAcctNew: "You're new to Hua Nan: open a company account online so the loan and FX payment can run here.",
+      pSrc: 'From the data you authorised: your other bank (Open Banking) · VAT and e-invoices. No Hua Nan account needed.' },
   };
   const w2 = (k, v) => { const d = W2[LANG === 'en' ? 'en' : 'zh']; let s = k.split('.').reduce((o, x) => (o || {})[x], d) ?? k; if (v) s = String(s).replace(/\{(\w+)\}/g, (m, x) => v[x] ?? ''); return s; };
+  // 旭日 and other prospects bank elsewhere: their titles say so (an existing customer keeps the plain names)
+  const isProspect = () => S.segment === 'PROSPECT';
+  const stepTitle = k => (isProspect() && w2('pTitle.' + k) !== 'pTitle.' + k ? w2('pTitle.' + k) : w2(k));
+  const dotLabel = k => (isProspect() && w2('pDot.' + k) !== 'pDot.' + k ? w2('pDot.' + k) : w2(k));
   const planStep = k => ((S.plan && S.plan.steps) || []).find(s => s.key === PLAN_KEY[k]) || {};
   const detailOf = k => { const s = planStep(k); return (LANG === 'en' ? s.detail_en : s.detail) || s.detail || ''; };
   /** done | bank (waiting on the bank) | sign (waiting for the customer's signature) | todo */
@@ -266,7 +277,7 @@
   const btn = (id, label, cls = 'primary', extra = '') => `<button type="button" class="${cls}" id="${id}" ${extra}>${esc(label)}</button>`;
   function progressRow(cur) {
     return `<ol class="st-row" aria-label="Progress">${STEPS.map((k, i) => { const s = stateOf(k); const on = k === cur;
-      return `<li><button type="button" class="st-dot ${s}${on ? ' on' : ''}" data-step="${k}"><i>${s === 'done' ? '✓' : s === 'bank' ? '…' : i + 1}</i><span>${esc(w2(k))}</span></button></li>`; }).join('')}</ol>`;
+      return `<li><button type="button" class="st-dot ${s}${on ? ' on' : ''}" data-step="${k}"><i>${s === 'done' ? '✓' : s === 'bank' ? '…' : i + 1}</i><span>${esc(dotLabel(k))}</span></button></li>`; }).join('')}</ol>`;
   }
   // ---- editable fields with their source ----
   function efield(key, label, value, src, opts = {}) {
@@ -300,7 +311,10 @@
       const chart = cf ? `<div class="grp gcard tcard tc-cashflow_chart">${Cards.html(cf)}</div>` : `<p class="ws-wait">${esc(t('ws.d.wait'))}</p>`;
       const others = ['health_report', 'credit_view', 'external_profile'].map(x => S.dash[x]).filter(Boolean);
       const more = others.length ? `<details class="st-more"><summary>${esc(w2('more'))}</summary><div class="ws-cards">${others.map(c => `<div class="grp gcard tcard tc-${c.template}">${Cards.html(c)}</div>`).join('')}</div></details>` : '';
-      return `<div class="st-see">${head}${chart}${more}</div>` + (st === 'done' && S.view === 'checkup' ? '' : doRow(btn('st-checkup', w2('checkupGo')))) + nextLine(k);
+      // where the numbers come from (a prospect has no Hua Nan records: only the two sources it authorised)
+      const srcLine = cf && isProspect() ? `<p class="st-sub ws-src">${esc(w2('pSrc'))}</p>` : '';
+      // the button already names the next step, so no grey "Next:" line under it
+      return `<div class="st-see">${head}${srcLine}${chart}${more}</div>` + (st === 'done' && S.view === 'checkup' ? '' : doRow(btn('st-checkup', w2(isProspect() ? 'pCheckupGo' : 'checkupGo'))));
     }
     if (st === 'done') return receipt(k, S.skipped.has(k) ? w2('submitted') : `${LANG === 'en' ? planStep(k).title_en : planStep(k).title_zh}: ${detailOf(k)}`);
     if (st === 'bank') {
@@ -314,7 +328,7 @@
     }
     if (k === 'acct') {
       const f = S.forms.acct;
-      if (!f) return `<div class="st-see"><p class="st-sub">${esc(w2('acctLead'))}</p></div>` + doRow(btn('st-acct-load', w2('acctLoad'))) + nextLine(k);
+      if (!f) return `<div class="st-see">${isProspect() ? `<p class="st-bank">${esc(w2('pAcctNew'))}</p>` : ''}<p class="st-sub">${esc(w2('acctLead'))}</p></div>` + doRow(btn('st-acct-load', w2('acctLoad'))) + nextLine(k);
       const reg = f.registry || { company: f.公司名稱, founded: f.設立日期, capital: f.資本額, address: f.登記地址, representative: (f.負責人 || {}).name, owners: f.實質受益人 };
       const src = w2('fromReg');
       return `<div class="st-see"><div class="ws-grid ef-grid">${efield('company', t('f.company'), reg.company, src)}${efield('founded', t('f.found'), reg.founded, src, { type: 'date' })}
@@ -394,7 +408,7 @@
       const cur = S.view && STEPS.includes(S.view) ? S.view : auto;
       body = progressRow(cur === 'done' ? '' : cur) + (cur === 'done'
         ? `<div class="st-see"><p class="st-receipt">✓ ${esc(w2('alldone'))}</p>${STEPS.filter(x => x !== 'consent').map(x => { const d = safe(() => receiptData(x), x); return d ? `<details class="st-more"><summary>${esc(w2(x))}</summary>${d}</details>` : ''; }).join('')}</div>`
-        : `<section class="st-screen" data-step="${cur}"><h2 class="st-h">${esc(w2(cur))}</h2>${safe(() => screen(cur), cur)}${stateOf(cur) === 'done' ? '' : `<button type="button" class="linkbtn ws-skip st-skip" data-step="${cur}">${esc(t('skip'))}</button>`}</section>`);
+        : `<section class="st-screen" data-step="${cur}"><h2 class="st-h">${esc(stepTitle(cur))}</h2>${safe(() => screen(cur), cur)}${stateOf(cur) === 'done' ? '' : `<button type="button" class="linkbtn ws-skip st-skip" data-step="${cur}">${esc(t('skip'))}</button>`}</section>`);
     }
     main.innerHTML = `<h1 class="title ws-title">${esc(t('ws.title'))}</h1>` + errLine + body;
     // approval cards (e-sign / 放行) sit inside the step that waits for them; otherwise out of sight

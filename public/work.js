@@ -21,7 +21,9 @@
       hLend: '現在可承作', lendUpTo: '最高 NT${l}', ctaReview: '檢視案件', ctaScore: '計分卡與層級', hReq: '申請 vs 建議額度', sugg: '建議額度 NT${l}',
       hOverdue: '逾期應收', ctaRecv: '提供應收帳款管理服務', taskLogged: '已建立待辦：應收帳款管理', ctaPulse: '開啟 PULSE RM',
       hLast: '客戶最後一句', ctaTake: '接手對話', sending: '處理中…', sent: '邀請已送到客戶對話', sentLog: '邀請已記錄（客戶尚未上線）',
-      srcMops: '來源：公開資訊觀測站（示範）', srcReg: '來源：商工登記（示範）', srcCode: '程式計算（非 AI）', founded: '成立 {y} · 員工 {e} 人' },
+      srcMops: '來源：公開資訊觀測站（示範）', srcReg: '來源：商工登記（示範）', srcCode: '程式計算（非 AI）', founded: '成立 {y} · 員工 {e} 人',
+      recv: '建議催收', gradeIg: '等級 {g}（{i}）', ig: '投資等級', nig: '非投資等級', igKey: 'A–C 投資等級 · D–E 非投資等級（示範對照）',
+      tagProspect: '潛在客戶', tagWon: '潛在客戶 → 新客戶' },
     en: { h: 'Customers', need: 'Needs your approval', prog: 'In progress', inv: 'Invite to check-up', nofin: 'No financing needed', fin: 'Financing suggested', live: 'Live', guest: 'Guest', nodata: 'No data yet',
       notsigned: 'Not signed in yet', steps: 'Step {a}/{b}', ai: 'AI activity log', score: 'Scorecard', ladder: 'Amount and approval tier', req: 'Requested', lim: 'Suggested limit',
       approve: 'Approve', edit: 'Edit', reject: 'Reject', decide: 'Your decision', will: 'If approved: {w}', signoff: 'Sign-off', demo: 'Demo',
@@ -35,7 +37,9 @@
       hLend: 'Lendable now', lendUpTo: 'Up to NT${l}', ctaReview: 'Review case', ctaScore: 'Scorecard and tier', hReq: 'Requested vs suggested', sugg: 'Suggested limit NT${l}',
       hOverdue: 'Overdue receivables', ctaRecv: 'Offer receivables management', taskLogged: 'Task logged: receivables management', ctaPulse: 'Open PULSE RM',
       hLast: 'Last message from the customer', ctaTake: 'Take over chat', sending: 'Working…', sent: 'Invitation sent to the customer chat', sentLog: 'Invitation logged (customer not online yet)',
-      srcMops: 'Source: MOPS public data (demo)', srcReg: 'Source: company registry (demo)', srcCode: 'Computed by code (not AI)', founded: 'Founded {y} · {e} employees' },
+      srcMops: 'Source: MOPS public data (demo)', srcReg: 'Source: company registry (demo)', srcCode: 'Computed by code (not AI)', founded: 'Founded {y} · {e} employees',
+      recv: 'Collect receivables', gradeIg: 'Grade {g} ({i})', ig: 'investment grade', nig: 'sub-investment grade', igKey: 'A–C investment grade · D–E sub-investment grade (demo mapping)',
+      tagProspect: 'Prospect', tagWon: 'Prospect → new customer' },
   };
   const w = (k, v) => { const d = W[LANG === 'en' ? 'en' : 'zh']; let s = k.split('.').reduce((o, x) => (o || {})[x], d) ?? k; if (v) s = String(s).replace(/\{(\w+)\}/g, (m, x) => v[x] ?? ''); return s; };
   const fmt = n => Math.round(Number(n) || 0).toLocaleString('en-US');
@@ -53,14 +57,15 @@
     const out = opps.map(o => {
       const c = caseOf(o.customer_id), q = pend.filter(x => x.customer_id === o.customer_id);
       const live = sess.some(s => s.verified && s.customer_id === o.customer_id);
-      const status = q.length ? 'need' : c && c.status !== 'completed' ? 'prog' : o.action === 'invite' ? 'inv' : o.answer === '建議融資' ? 'fin' : 'nofin';
+      const status = q.length ? 'need' : c && c.status !== 'completed' ? 'prog' : o.action === 'invite' ? 'inv' : o.answer === '建議融資' ? 'fin'
+        : o.bar && o.bar.kind === 'overdue' && Number(o.bar.value) >= Number(o.bar.marker ?? 0.3) ? 'recv' : 'nofin';
       return { id: o.customer_id, name: shortName(o.company), full: o.company, opp: o, kase: c, crs: q, live, status, rank: Number(o.rank_score) || 0 };
     });
     // live guests (not signed in yet): a row each
     const fresh = s => { const t = parseTpe((s.last || {}).ts); return !isFinite(t) || Date.now() - t < 30 * 60e3; };
     sess.filter(s => !s.verified && Number(s.lines) > 0 && s.last_customer && fresh(s)).slice(0, 3)
       .forEach(s => out.push({ id: 'sid:' + s.sid, sid: s.sid, name: w('visitor'), guest: true, live: true, status: 'guest', rank: 0, crs: [] }));
-    const ORDER = { need: 0, prog: 2, fin: 3, guest: 4, inv: 5, nofin: 6 };
+    const ORDER = { need: 0, prog: 2, fin: 3, recv: 3.5, guest: 4, inv: 5, nofin: 6 };
     return out.sort((a, b) => (ORDER[a.status] - (a.live ? 1 : 0)) - (ORDER[b.status] - (b.live ? 1 : 0)) || b.rank - a.rank);
   }
 
@@ -86,12 +91,13 @@
   }
 
   // ---------- right pane ----------
+  const igOf = g => (['A', 'B', 'C'].includes(String(g)) ? w('ig') : w('nig'));
   function recommendation(cr) {
     if (!cr || cr.error) return null;
     const req = Number(cr.requested || 0), lim = Number(cr.suggested_limit || 0);
     const verb = cr.grade === 'E' ? ['bad', w('recNo')] : cr.grade === 'D' ? ['warn', w('recMore')]
       : req && req > lim ? ['warn', w('recLower', { l: fmt(lim) })] : ['ok', w('recApprove')];
-    return `<p class="cd-rec ${verb[0]}">${esc([verb[1], w('grade', { g: cr.grade }), w('limit', { l: fmt(lim) })].join(' · '))}</p>`;
+    return `<p class="cd-rec ${verb[0]}">${esc([verb[1], w('gradeIg', { g: cr.grade, i: igOf(cr.grade) }), w('limit', { l: fmt(lim) })].join(' · '))}</p>`;
   }
   function scorecard(cr) {
     const fs = arr(cr.factors);
@@ -100,7 +106,7 @@
       return `<li class="sc-r${pending ? ' pend' : ''}"><span class="sc-l">${esc(LANG === 'en' ? f.label_en : f.label_zh)}</span><span class="sc-t"><i style="width:${pending ? 100 : p}%"></i></span><span class="sc-v">${pending ? esc(w('jcicPending')) : `${esc(f.points)}/${esc(f.max)}`}</span></li>`;
     }).join('');
         const band = `<div class="sc-band"><div class="sc-bt">${['E', 'D', 'C', 'B', 'A'].map(g => `<span class="${g === cr.grade ? 'on' : ''}">${g}</span>`).join('')}</div><i class="sc-mk" style="left:${Math.min(99, Math.max(1, Number(cr.score) || 0))}%"><b>${esc(cr.score)}</b></i></div>`;
-    return `<figure class="cd-fig"><figcaption>${esc(w('score'))}</figcaption>${band}<ul class="sc">${rowsH}</ul><p class="cd-src">${esc(w('srcScore'))}</p></figure>`;
+    return `<figure class="cd-fig"><figcaption>${esc(w('score'))}</figcaption>${band}<ul class="sc">${rowsH}</ul><p class="cd-src">${esc(w('igKey'))}</p><p class="cd-src">${esc(w('srcScore'))}</p></figure>`;
   }
   const roleName = r => (LANG === 'en' ? r.en : r.zh);
   function steps(tier, signed) {
@@ -177,7 +183,7 @@
       const btns = inv ? `<span class="cd-done">${esc(w('invited'))}</span>${B('cust', w('ctaOpenCust'), true)}` : B('invite', w('ctaInvite'), true);
       return H(w('hInvite'), big, `${cap} · ${w('unknownTill')}`, btns, '');
     }
-    if (r.status === 'nofin') {
+    if (r.status === 'nofin' || r.status === 'recv') {
       const b = r.opp && r.opp.bar, task = actOf(r.id, 'nba');
       const v = b ? Math.round(Number(b.value) * 100) : null;
       const big = v != null ? `${v}%` : esc(L(r.opp, 'answer'));
@@ -237,7 +243,8 @@
     let heroH = '';
     try { heroH = hero(r, cr); } catch (e) { console.warn('hero', e); }
     const line = r.crs.length && rec ? rec : `<p class="cd-ask">${esc(ask)}</p>`;
-    const html = `<header class="cd-h"><h2>${esc(r.guest ? w('visitor') : r.full || r.name)}</h2>${line}${stepBar}</header>${heroH}${decision(r)}${charts}`;
+    const tag = r.opp && r.opp.prospect ? `<span class="cd-tag">${esc(w('tagProspect'))}</span>` : r.opp && r.opp.won ? `<span class="cd-tag won">${esc(w('tagWon'))}</span>` : '';
+    const html = `<header class="cd-h"><h2>${esc(r.guest ? w('visitor') : r.full || r.name)}${tag}</h2>${line}${stepBar}</header>${heroH}${decision(r)}${charts}`;
     const sig = JSON.stringify([html.length, html.slice(0, 400), LANG]);
     if (body.dataset.sig !== sig) {
       body.innerHTML = html; body.dataset.sig = sig;
