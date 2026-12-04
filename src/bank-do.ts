@@ -92,11 +92,20 @@ const parseJson = (v: unknown) => {
 
 type Msg = { role: "user" | "assistant"; content: unknown };
 type Call = { tool: string; input: Record<string, unknown>; output: unknown; gateway: unknown };
+type Card = { template: string; data: Record<string, unknown> };
+type CardFn = (db: Db, sid: string, tool: string, output: unknown) => Card | null;
+/** Template cards are derived by code from tool outputs, never by the model. */
+const cardApi = () => {
+  const f = (domain as unknown as { cardFor?: CardFn }).cardFor;
+  return typeof f === "function" ? f : null;
+};
 export type ChatOut = {
   reply: string;
   speak: string;
   calls: Call[];
   pending_approval?: unknown;
+  /** Template cards for this turn's tool results, in call order. */
+  cards?: Card[];
   verified?: boolean;
   /** true when the model never answered (credentials, network, API error): the caller refunds the turn. */
   model_failed?: boolean;
@@ -176,13 +185,21 @@ export class BankDO extends DurableObject<Env> {
     return Number(this.sql.exec("SELECT last_insert_rowid() AS id").one().id);
   }
 
-  private logTool(sid: string, channel: string, name: string, input: unknown, out: unknown, gateway: unknown): void {
+  private logTool(sid: string, channel: string, name: string, input: unknown, out: unknown, gateway: unknown, card: Card | null = null): void {
     const g = (gateway ?? {}) as { decision?: string; reasons?: string[] };
     const status = out && typeof out === "object" && !Array.isArray(out)
       ? ((out as Record<string, unknown>).status ?? (out as Record<string, unknown>).error ?? null)
       : null;
     const text = `${name} → ${g.decision ?? "?"}${status ? ` · ${String(status)}` : ""}`;
-    this.log(sid, "tool", text, channel, null, { input, output: out, gateway });
+    this.log(sid, "tool", text, channel, null, { input, output: out, gateway, ...(card ? { card } : {}) });
+  }
+
+  private cardOf(sid: string, name: string, out: unknown): Card | null {
+    try {
+      return cardApi()?.(this.db, sid, name, out) ?? null;
+    } catch {
+      return null;
+    }
   }
 
   /** An audio id this tenant actually holds, else null (never trust the client's number). */
@@ -251,6 +268,7 @@ export class BankDO extends DurableObject<Env> {
       last.content = [...prior, { type: "text", text: userText }];
     } else messages.push({ role: "user", content: userText });
     const suggested: Record<string, unknown>[] = [];
+    const cards: Card[] = [];
     let pending: unknown = null;
     // Stable prefix first (SYSTEM_PROMPT), per-turn additions after it: voice, clerk mode, then language.
     const system = SYSTEM_PROMPT + (channel === "voice" && !clerk ? VOICE_PROMPT : "") + (clerk ? CLERK_PROMPT : "") + (lang ? LANG_PROMPT[lang] ?? "" : "");
@@ -268,7 +286,7 @@ export class BankDO extends DurableObject<Env> {
         return { reply: HOLD, speak: HOLD, calls: [], verified, mode: "clerk", suggestion_id };
       }
       this.log(sid, "agent", reply, channel);
-      return { reply, speak, calls, pending_approval: pending, verified, mode: "agent" };
+      return { reply, speak, calls, pending_approval: pending, cards, verified, mode: "agent" };
     };
     try {
       for (let round = 0; round < MAX_ROUNDS; round++) {
@@ -311,7 +329,14 @@ export class BankDO extends DurableObject<Env> {
             const r = this.exec(sid, b.name, input, "chat");
             out = r.output;
             calls.push({ tool: b.name, input, output: out, gateway: r.gateway });
-            this.logTool(sid, channel, b.name, input, out, r.gateway);
+            let card: Card | null = null;
+            try {
+              card = cardApi()?.(this.db, sid, b.name, out) ?? null;
+            } catch (e) {
+              console.log("card_error", b.name, String((e as Error)?.message ?? e)); // a card never breaks a turn
+            }
+            if (card) cards.push(card);
+            this.logTool(sid, channel, b.name, input, out, r.gateway, card);
             this.afterExecute(sid, b.name, input, r);
             if (r.approval) pending = r.approval;
           }
@@ -374,13 +399,14 @@ export class BankDO extends DurableObject<Env> {
   /** Same shape as app.py run_tool / mcp_server.py call_tool: the confirm code never leaves via this path. */
   runTool(
     sid: string, name: string, args: Record<string, unknown>, via: "http" | "mcp" = "http",
-  ): { output: unknown; gateway: unknown; approval_id: number | null } | null {
+  ): { output: unknown; gateway: unknown; approval_id: number | null; card: Card | null } | null {
     if (!TOOL_DEFS.some((t) => t.name === name)) return null;
     const input = { ...(args ?? {}) };
     const r = this.exec(sid, name, input, via);
-    this.logTool(sid, via, name, input, r.output, r.gateway);
+    const card = this.cardOf(sid, name, r.output);
+    this.logTool(sid, via, name, input, r.output, r.gateway, card);
     this.afterExecute(sid, name, input, r);
-    return { output: r.output, gateway: r.gateway, approval_id: r.approval?.approval_id ?? null };
+    return { output: r.output, gateway: r.gateway, approval_id: r.approval?.approval_id ?? null, card };
   }
 
   pending(customerId: string | null = null): { approvals: Record<string, unknown>[] } {
@@ -723,7 +749,7 @@ export class BankDO extends DurableObject<Env> {
     if (!TOOL_DEFS.some((t) => t.name === name)) return { error: "unknown tool" };
     const args = { ...((a.args as Record<string, unknown>) ?? {}), ...(edits ?? {}) };
     const r = execute(this.db, sid, name, args);
-    this.logTool(sid, "clerk", name, args, r.output, r.gateway);
+    this.logTool(sid, "clerk", name, args, r.output, r.gateway, this.cardOf(sid, name, r.output));
     this.afterExecute(sid, name, args, r);
     const result = { output: r.output, gateway: r.gateway, approval_id: r.approval?.approval_id ?? null };
     actions[index] = { ...a, executed_args: args, result, executed_at: taipeiNow() };

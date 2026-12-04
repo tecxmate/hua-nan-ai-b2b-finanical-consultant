@@ -684,7 +684,9 @@ function stepsFor(lines) {
       if (name === 'log_transcript') return;
       const g = m.gateway || {}, out = m.output || {}, input = m.input || {};
       const dec = decWord(g.decision);
-      if (READS.test(name) && g.decision !== 'block') { S('q', 'ai', T('st.looked'), `${esc(actLabel(name))}${name === 'suggest_action' && input.name ? '：' + esc(actLabel(input.name)) : ''} <span class="gwmini ${dec[0]}">${esc(T('gw.mini', { d: dec[1] }))}</span>`, { cls: 'read' }); return; }
+      // the template card the server derived from this tool's output (cards.js), shown under the step that produced it
+      const cardStep = () => { if (m.card && window.Cards) { const h = Cards.html(m.card); if (h) S('k', 'ai', T('st.card'), `<div class="grp gcard tcard tc-${esc(m.card.template)}">${h}</div>`, { cls: 'cardstep' }); } };
+      if (READS.test(name) && g.decision !== 'block') { S('q', 'ai', T('st.looked'), `${esc(actLabel(name))}${name === 'suggest_action' && input.name ? '：' + esc(actLabel(input.name)) : ''} <span class="gwmini ${dec[0]}">${esc(T('gw.mini', { d: dec[1] }))}</span>`, { cls: 'read' }); cardStep(); return; }
       S('p', 'ai', T('st.prep'), `${esc(actLabel(name))}${paramsText(input) ? ' · ' + esc(paramsText(input)) : ''}`, { cls: 'prep' });
       const crq = out.change_request_id != null ? crById.get(String(out.change_request_id)) : null;
       const rules = ruleLine(g, crq);
@@ -703,6 +705,7 @@ function stepsFor(lines) {
         else S('w', 'cust', T('st.notdone'), esc(a && (LANG === 'en' ? a.status : (a.status_zh || a.status))), { cls: 'stop' });
       } else if (out.error) S('d', 'ai', T('st.notdone'), esc(short(pickLang(out.message || out.error))), { cls: 'stop' });
       else S('d', 'ai', T('st.done'), esc(short(pickLang(out.staff_review || out.message || out.status || ''))), { cls: 'done' });
+      cardStep();
     }
   });
   return turns;

@@ -25,3 +25,61 @@
 .sme-h .sp { flex:1; }
 .sme-next { margin:0; font-size:13px; color:var(--purple-dark); font-weight:600; }
 @media (max-width: 1100px) { .work.has-case { grid-template-columns:1fr; } }
+
+/* ---------- template cards (public/cards.js) ---------- */
+.tcard { overflow:hidden; }
+.tcard .tc-body { padding:4px 16px 8px; }
+.tc-demo { font-size:11px; color:var(--ink-2); border:1px solid var(--border-md); border-radius:var(--r-pill); padding:1px 8px; white-space:nowrap; }
+.tc-src { color:var(--ink-3); }
+.tc-chart { display:block; width:100%; height:auto; }
+.tc-chart .tc-line { fill:none; stroke-width:2; }
+.tc-chart .tc-base { stroke:var(--purple); }
+.tc-chart .tc-delay { stroke:var(--ink-3); stroke-dasharray:4 3; }
+.tc-chart .tc-zero { stroke:var(--border-md); stroke-width:1; }
+.tc-chart .tc-short { fill:var(--shortfall); }
+.tc-chart .tc-mark { stroke:var(--danger); stroke-width:1; stroke-dasharray:2 2; }
+.tc-chart .tc-marktxt { fill:var(--danger); font-size:10px; font-weight:600; }
+.tc-chart .tc-ax text { fill:var(--ink-3); font-size:9.5px; font-variant-numeric:tabular-nums; }
+.tc-legend { display:flex; gap:14px; font-size:12px; color:var(--ink-2); margin:4px 0 2px; }
+.tc-legend span { display:inline-flex; align-items:center; gap:6px; }
+.tc-sw { display:inline-block; width:16px; height:0; border-top:2px solid var(--purple); }
+.tc-sw.tc-delay { border-top:2px dashed var(--ink-3); }
+.tc-kv, .tc-tbl { width:100%; border-collapse:collapse; font-size:13px; }
+.tc-kv th { text-align:left; font-weight:400; color:var(--ink-2); padding:6px 8px 6px 0; vertical-align:top; width:42%; }
+.tc-kv td, .tc-tbl td { padding:6px 0; border-top:1px solid var(--border); vertical-align:top; overflow-wrap:anywhere; }
+.tc-kv th { border-top:1px solid var(--border); }
+.tcard table th, .tcard table td, .tcard table tr { background:none !important; }
+.tc-kv tr:first-child th, .tc-kv tr:first-child td, .tc-tbl tr:first-child td { border-top:0; }
+.tc-tbl td + td { padding-left:8px; }
+.tc-basis, .tc-tbl small, .tc-chk small { display:block; font-size:11px; color:var(--ink-3); }
+.tcard .num { font-variant-numeric:tabular-nums; text-align:right; white-space:nowrap; }
+.tc-kv td.num { text-align:left; white-space:normal; }
+.tc-kv { table-layout:fixed; }
+.tc-kv th { width:38%; white-space:normal; overflow-wrap:anywhere; }
+.tcard .strong { font-weight:600; font-size:15px; color:var(--ink); }
+.tcard .bad { color:var(--danger); }
+.tcard .pos { color:var(--positive-text); }
+.tc-tot td { font-weight:600; border-top:1px solid var(--border-md); }
+.tc-h4 { margin:10px 0 4px; font-size:12px; font-weight:600; color:var(--ink-2); }
+.tc-chks, .tc-stgs, .tc-hlist { list-style:none; margin:0; padding:0; }
+.tc-chk { display:flex; gap:8px; font-size:13px; padding:3px 0; }
+.tc-chk b { flex:none; width:16px; text-align:center; color:var(--positive-text); }
+.tc-chk.bad b { color:var(--danger); } .tc-chk.warn b { color:var(--warning); }
+.tc-stgs { display:flex; flex-wrap:wrap; gap:4px 6px; }
+.tc-stg { font-size:12px; color:var(--ink-2); background:var(--surface-2); border-radius:var(--r-pill); padding:2px 8px; }
+.tc-stg b { margin-right:4px; }
+.tc-stg.ok { color:var(--positive-text); background:var(--success-tint); }
+.tc-stg.warn { color:var(--ink); background:var(--warning-tint); }
+.tc-stg.bad { color:var(--danger); background:var(--danger-tint); }
+.tc-hlist { padding:0 16px 4px; }
+.tc-hr { padding:8px 0; border-top:1px solid var(--border); }
+.tc-hr:first-child { border-top:0; }
+.tc-hrh { display:flex; align-items:baseline; justify-content:space-between; gap:8px; }
+.tc-hrl { font-size:13px; color:var(--ink-2); }
+.tc-hrv { font-size:15px; font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.tc-hrt { margin:2px 0 0; font-size:13px; color:var(--ink); line-height:1.45; }
+.tc-hrs { margin:2px 0 0; font-size:11px; color:var(--ink-3); }
+.tc-service_plan .sme-steps { padding:0; }
+.tc-service_plan .sme-next { margin:6px 0 2px; }
+/* console timeline: a card under the step that produced it */
+.steps .tcard { margin:6px 0 2px; max-width:440px; box-shadow:none; border:1px solid var(--border); border-radius:var(--r-lg); }

@@ -159,6 +159,7 @@ async function send(text, channel, audioId) {
     if (r.status === 429) { setQuota(j && j.quota && isFinite(Number(j.quota.left)) ? j.quota.left : 0); limitCard(); return; }
     arr(j.calls).forEach(toolLine);
     add('msg bot', String(j.reply || '(no reply)').replace(/\*\*(.+?)\*\*/g, '$1').replace(/^#+\s*/gm, ''));
+    if (window.Cards) arr(j.cards).forEach(cd => { const el = Cards.el(cd); log.appendChild(el); if (cd.template === 'service_plan' && window.SME) SME.adopt(el, cd.data); });
     if (j.mode === 'clerk' || /行員已接手/.test(String(j.reply || ''))) setClerk(true, j.clerk);
     arr(j.calls).forEach(c => { const o = c && c.output; if (o && typeof o === 'object' && (o.status === 'PENDING_STAFF_REVIEW' || (o.change_request_id != null && o.staff_review))) reviewCard(o, c); });
     if (j.pending_approval && typeof j.pending_approval === 'object') approvalCard(j.pending_approval);

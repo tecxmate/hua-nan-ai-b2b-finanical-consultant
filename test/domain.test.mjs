@@ -1718,6 +1718,40 @@ test("journey: health report maths: revenue, margins, DSCR, affordable loan, VAT
   assert.equal(rv.output.status, "PENDING_STAFF_REVIEW");
 });
 
+test("cards: fixed templates chosen by code from the tool, same output → same card", () => {
+  const db = fresh();
+  const sid = verify(db, "k1", "0922555777", "1983-09-17");
+  const card = (tool, args = {}) => { const r = ex(db, sid, tool, args); return rt.cardFor(db, sid, tool, r.output, T0); };
+  assert.equal(card("start_business_checkup", {}), null); // NEEDS_CONSENT: no card
+  const cf = card("start_business_checkup", { consent_confirmed: true });
+  assert.equal(cf.template, "cashflow_chart");
+  assert.deepEqual(cf.data.series.map((x) => x.key), ["base", "delay"]);
+  assert.equal(cf.data.series[0].points[0].balance, 1_150_000);
+  assert.equal(cf.data.first_negative_day, 28);
+  assert.equal(card("business_health_report").template, "health_report");
+  assert.equal(card("create_service_plan").template, "service_plan");
+  const fx = card("prepare_fx_remittance");
+  assert.equal(fx.template, "fx_remittance");
+  assert.equal(fx.data.purpose_code, "70A");
+  const lp = card("precheck_sme_loan");
+  assert.equal(lp.template, "loan_precheck");
+  assert.equal(lp.data.documents.length, 9);
+  assert.equal(card("get_linked_accounts").template, "account_summary");
+  assert.equal(card("verify_identity", { phone: "x", birthday: "y" }), null);
+  const out = ex(db, sid, "business_health_report").output;
+  assert.deepEqual(rt.cardFor(db, sid, "business_health_report", out, T0), rt.cardFor(db, sid, "business_health_report", out, T0));
+  for (const c of [cf, fx, lp]) assert.ok(new Set(["cashflow_chart", "health_report", "loan_precheck", "fx_remittance", "service_plan", "transactions_table", "account_summary"]).has(c.template));
+  // retail
+  const s2 = verifyAs(db, "k2", "C001");
+  assert.equal(rt.cardFor(db, s2, "get_transactions", ex(db, s2, "get_transactions", { days: 30 }).output, T0).template, "transactions_table");
+  assert.equal(rt.cardFor(db, s2, "get_card_statement", ex(db, s2, "get_card_statement").output, T0).data.kind, "statement");
+  assert.equal(rt.cardFor(db, s2, "list_accounts", ex(db, s2, "list_accounts").output, T0).template, "account_summary");
+  // C004's monthly forecast
+  const s4 = verifyAs(db, "k4", "C004");
+  const f4 = rt.cardFor(db, s4, "get_cashflow_forecast", ex(db, s4, "get_cashflow_forecast").output, T0);
+  assert.equal(f4.data.series[1].points.length, 4);
+});
+
 test("journey: rejected e-sign and declined credit show truthfully on the tracker", () => {
   const db = fresh();
   const sid = verify(db, "j3", "0922555777", "1983-09-17");

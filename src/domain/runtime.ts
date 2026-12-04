@@ -35,6 +35,7 @@ import * as sme from "./sme.ts";
 import * as retail from "./retail.ts";
 import * as sec from "./securities.ts";
 import * as jr from "./journey.ts";
+import { cardFor as buildCard } from "./cards.ts";
 import * as rv from "./review.ts";
 import { ACTION_ZH } from "./labels.ts";
 
@@ -263,6 +264,12 @@ export function decideApproval(db: Db, id: number, approve: boolean, code: strin
 /** Pending approvals INCLUDING confirm_code — only for the customer's banking-app view. */
 export function pendingApprovals(db: Db, customerId?: string | null): Row[] {
   return gw.pendingApprovals(ctxOf(db), customerId ?? null);
+}
+
+/** The template card for a tool call (chosen by code from the tool, filled from its output), or null. */
+export function cardFor(db: Db, sid: string, tool: string, output: unknown, now?: Date): { template: string; data: Record<string, unknown> } | null {
+  const ctx = ctxOf(db, now);
+  return buildCard(ctx, bank.loadSession(ctx, sid), tool, output);
 }
 
 /** The SME case tracker (service plan + step statuses) for a session's verified customer, or null. */
