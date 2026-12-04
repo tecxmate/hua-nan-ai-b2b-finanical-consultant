@@ -99,7 +99,7 @@
 
   // ---------- rendering ----------
   const fldTop = (label, value, attrs = '') => `<label class="ws-f"><span>${esc(label)}</span><input ${attrs} value="${esc(value ?? '')}"></label>`;
-  const sec = (n, title, body, state) => `<section class="ws-sec ${state || ''}" id="ws-s${n}"><h2 class="ws-h"><span class="ws-n">${n}</span>${esc(title)}</h2>${body}</section>`;
+  const sec = (n, title, body, state) => `<section class="ws-sec ${state || ''}" id="ws-s${n}"><h2 class="ws-h"><span class="ws-n">${n - 1}</span>${esc(title)}</h2>${body}</section>`;
   function signIn() {
     if (S.verified) {
       return `<div class="grp ws-done"><div class="row"><span class="txt"><span class="t b">${esc(t('ws.signed'))}</span></span><button type="button" class="linkbtn ws-switch">${esc(t('ws.switch'))}</button></div></div>`;
@@ -196,7 +196,7 @@
     const names = [t('ws.s1'), t('ws.s2'), t(biz ? 'ws.s3' : 'ws.s3p'), t('ws.s4')];
     const next = (from) => { const n = (biz ? [2, 3, 4] : [3]).filter(i => i > from).map(i => names[i - 1]); return n.length ? `<p class="ws-next">${esc(t('ws.next'))}${esc(n.join(' → '))}</p>` : ''; };
     let body;
-    if (step === 1) body = sec(1, names[0], signIn(), 'on') + next(1);
+    if (step === 1) body = `<p class="ws-wait">${esc(LANG === 'en' ? 'Opening your workspace…' : '正在開啟您的工作區…')}</p>`;
     else if (step === 2) body = sec(2, names[1], consent(), 'on') + next(2);
     else if (!biz) body = sec(3, names[2], dash(), 'on');
     else if (S.plan) body = sec(4, names[3], plan(), 'on') + `<details class="ws-later"><summary>${esc(names[2])}</summary>${dash()}</details>`;
@@ -393,6 +393,22 @@
   document.querySelectorAll('.wstabs button').forEach(b => b.onclick = () => tab(b.dataset.tab));
   tab('ws');
   render();
+  // Owner rule: no sign-in step in the demo. The workspace opens already signed in (presenter can pick a persona with ?as=).
+  // Every failure falls back to the next option, so the demo is never blocked here.
+  (async function autoSignIn() {
+    const order = [preset || AS.sunrise, AS.sunrise, AS.lin].filter(Boolean);
+    for (const p of order) {
+      try {
+        const args = { phone: p.phone, birthday: p.bday, kind: p.mode === 'biz' ? 'business' : 'personal' };
+        if (p.mode === 'biz' && p.taxid) args.tax_id = p.taxid;
+        const v = await form('verify_identity', args);
+        const code = codeOf(v.demo_sms) || '123456';
+        const c = await form('confirm_otp', { code });
+        if (c.output && c.output.verified) { S.mode = p.mode; await afterLogin(); render(); syncSuggest(); return; }
+      } catch (e) { console.warn('auto sign-in', e); }
+    }
+    S.verified = true; render(); syncSuggest(); // never leave the presenter on a blank screen
+  })();
   window.addEventListener('langchange', () => { render(); syncSuggest(); });
   /** Where an approval card (e-sign / 放行) for the SME journey goes: the workspace, which also comes to the front. */
   function approvalTarget(p) {
