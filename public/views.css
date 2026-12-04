@@ -137,7 +137,7 @@
   .page-chat .ws { overflow-y:auto; overflow-x:hidden; min-height:0; height:100%; box-sizing:border-box; padding-right:12px; overscroll-behavior:contain; }
   .page-chat .chatpane { position:relative !important; top:auto !important; height:100% !important; max-height:none !important;
     min-height:0 !important; overflow:hidden !important; display:flex !important; flex-direction:column; }
-  .page-chat .chatpane .chatlog { flex:1 1 auto; min-height:0; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; }
+  .page-chat .chatpane .chatlog, .page-chat .chatpane #log { flex:1 1 auto; min-height:0; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; }
   .page-chat .chatpane > .title, .page-chat .chatpane > .sub, .page-chat .chatpane > .gfoot { flex:none; }
   .page-chat .chatpane .composer-wrap { position:relative !important; bottom:auto; flex:none; margin-top:0; }
   .page-chat .proto-foot, .page-console .proto-foot { margin:0 !important; padding:4px 24px; }
