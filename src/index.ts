@@ -40,6 +40,7 @@ import { type Auth, MAX_ARG, type Role, customerMay, ipKey, tooLong } from "./au
 import * as auth from "./auth.ts";
 import { toSpeech } from "./domain/runtime.ts";
 import { DEFAULT_TTS_MODEL_EN, TTS_MAX, decodeTtsAudio, ttsInput, ttsLang } from "./tts.ts";
+import { FILE_MAX_BYTES, checkFile, cleanName } from "./domain/docs.ts";
 import { AUDIO_MAX_BYTES, LOG_TRANSCRIPT, RateLimited, checkAudio, handleMcpBody, type ToolDef } from "./mcp.ts";
 
 export { BankDO, LimiterDO };
@@ -291,7 +292,8 @@ export default {
         res = who.role === "customer" && !customerMay(req.method, path)
           ? json({ detail: STAFF_ONLY, role: who.role }, 403)
           : await api(req, env, url, who);
-      } else res = await env.ASSETS.fetch(req);
+      } else if (path === "/pulse/rm") res = await env.ASSETS.fetch(new Request(new URL("/pulse-rm", url), req)); // PULSE RM portal
+      else res = await env.ASSETS.fetch(req);
       if (!setCookie) return res;
       const out = new Response(res.body, res); // asset responses have immutable headers
       out.headers.append("set-cookie", setCookie);
@@ -368,6 +370,15 @@ async function api(req: Request, env: Env, url: URL, who: Auth): Promise<Respons
   }
 
   if (req.method === "GET" && path === "/api/console") return json(await bank.console());
+  if (req.method === "GET" && path === "/api/pulse/acts") return json(await bank.pulseActs());
+  if (post && path === "/api/pulse/act") {
+    const b = await readJson(req);
+    return json(await bank.pulseAct(String(b.cid ?? "").slice(0, 8), String(b.kind ?? "").slice(0, 16), String(b.note ?? "")));
+  }
+  if (req.method === "GET" && /^\/api\/pulse\/(rm|portfolio|twin|options)$/.test(path)) {
+    const q = Object.fromEntries([...url.searchParams].map(([k, v]) => [k, v.slice(0, 64)]));
+    try { return json(await bank.pulse(path.slice(11), q)); } catch (e) { return json({ error: "PULSE_FAILED", detail: String((e as Error)?.message ?? e).slice(0, 200) }); }
+  }
   if (req.method === "GET" && path === "/api/forecast") return json(await bank.forecast(url.searchParams.get("scenario") || "base"));
   if (req.method === "GET" && path === "/api/tools") return json(await bank.tools());
   if (req.method === "GET" && path === "/api/approvals/pending") return json(await bank.pending(url.searchParams.get("customer_id")));
@@ -454,6 +465,44 @@ async function api(req: Request, env: Env, url: URL, who: Auth): Promise<Respons
     return json(r, r && typeof r === "object" && "error" in r && !("gateway" in r) ? 400 : 200);
   }
 
+  // ---------- document reading (demo): raw body PDF/PNG/JPG ≤ 5 MB → stored in the tenant, read by the model ----------
+  if (post && path === "/api/file") {
+    const sid = String(url.searchParams.get("sid") ?? "").slice(0, 64);
+    if (!sid) return json({ detail: "sid is required" }, 400);
+    if (Number(req.headers.get("content-length") ?? "0") > FILE_MAX_BYTES) return json({ detail: `file too large (max ${FILE_MAX_BYTES} bytes)` }, 413);
+    if (!(await toolAllowed(req, env))) return json({ detail: LIMIT_REACHED }, 429);
+    const bytes = await readCapped(req, FILE_MAX_BYTES);
+    if (!bytes) return json({ detail: `file too large (max ${FILE_MAX_BYTES} bytes)` }, 413);
+    const c = checkFile(bytes);
+    if ("error" in c) return json({ detail: c.error }, c.status);
+    return json(await bank.readFile(sid, cleanName(url.searchParams.get("name")), c.mime, bytes));
+  }
+  const mfile = path.match(/^\/api\/file\/(\d+)$/);
+  if (req.method === "GET" && mfile) {
+    const f = await bank.getFile(Number(mfile[1]));
+    if (!f) return json({ detail: "Not Found" }, 404);
+    return new Response(f.bytes, {
+      headers: { "content-type": f.mime, "cache-control": "private, max-age=3600", "x-content-type-options": "nosniff",
+        "content-disposition": `inline; filename*=UTF-8''${encodeURIComponent(f.name)}`, "content-security-policy": "sandbox" },
+    });
+  }
+
+  // ---------- 5P readiness interview ----------
+  if (req.method === "GET" && path === "/api/5p") {
+    const sid = String(url.searchParams.get("sid") ?? "").slice(0, 64);
+    if (!sid) return json({ detail: "sid is required" }, 400);
+    return json(await bank.fivep(sid));
+  }
+  if (post && path === "/api/5p/answer") {
+    const b = await readJson(req);
+    const sid = String(b.sid ?? "").slice(0, 64);
+    if (!sid) return json({ detail: "sid is required" }, 400);
+    if (tooLong(b)) return json({ detail: `argument too long (max ${MAX_ARG} characters per string)` }, 400);
+    if (!(await toolAllowed(req, env))) return json({ detail: LIMIT_REACHED }, 429);
+    const r = await bank.fivepAnswer(sid, b.key, b.value, b.doc_id ?? null);
+    return json(r, "error" in r ? 400 : 200);
+  }
+
   let m = path.match(/^\/api\/audio\/(\d+)$/);
   if (req.method === "GET" && m) {
     const clip = await bank.getAudio(Number(m[1]));
@@ -506,6 +555,10 @@ const ROUTES: [RegExp, string][] = [
   [/^\/api\/(chat|reset)$/, "POST"],
   [/^\/api\/(console|forecast|tools|approvals\/pending|whoami|interactions|review|review\/stats|sessions|messages)$/, "GET"],
   [/^\/api\/(audio|tts)$/, "POST"],
+  [/^\/api\/5p$/, "GET"],
+  [/^\/api\/file$/, "POST"],
+  [/^\/api\/file\/\d+$/, "GET"],
+  [/^\/api\/5p\/answer$/, "POST"],
   [/^\/api\/audio\/\d+$/, "GET"],
   [/^\/api\/(approve|reject|review)\/\d+$/, "POST"],
   [/^\/api\/tools\/[A-Za-z0-9_]+$/, "POST"],

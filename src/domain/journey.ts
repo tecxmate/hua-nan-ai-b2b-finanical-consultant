@@ -132,12 +132,12 @@ export function seed(ctx: Ctx): void {
   // 商工登記-style public company data (示範, fictional).
   run(ctx, "INSERT INTO company_profiles VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
     PROSPECT_ID, "旭日食品貿易有限公司", "90070071", "有限公司", "2016-03-10", 5_000_000, "陳雅婷",
-    "新北市板橋區示範路 7 號（示範）", pyDumps(["F102170 食品什貨批發業", "F401010 國際貿易業"]), 18,
+    "新北市板橋區示範路 7 號", pyDumps(["F102170 食品什貨批發業", "F401010 國際貿易業"]), 18,
     pyDumps([{ name: "陳雅婷", role: "董事（代表人）", share: 0.7 }, { name: "林志明", role: "股東", share: 0.3 }]),
     "經濟部商工登記公示資料（示範）", pyDumps(recurring), "F102170", 20_000, 12_000);
   run(ctx, "INSERT INTO company_profiles VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
     "C004", "福爾摩沙精密有限公司", "90040044", "有限公司", "2009-08-01", 10_000_000, "王大明",
-    "新竹縣竹北市示範路 4 號（示範）", pyDumps(["CB01010 機械設備製造業"]), 35,
+    "新竹縣竹北市示範路 4 號", pyDumps(["CB01010 機械設備製造業"]), 35,
     pyDumps([{ name: "王大明", role: "董事（代表人）", share: 1 }]), "經濟部商工登記公示資料（示範）",
     pyDumps([]), "CB01010", 50_000, 0); // existing customer: recurring costs are already in our own records
 }
@@ -399,10 +399,10 @@ export function healthReport(ctx: Ctx, cid: string | null): Row {
 // ---------------------------------------------------------------- case view (derived on every read)
 
 export const STEP_STATUS_ZH: Record<string, string> = {
-  todo: "待辦", in_progress: "進行中", waiting_customer: "待您確認", waiting_staff: "待行員審核", done: "完成", blocked: "未通過",
+  todo: "待辦", in_progress: "進行中", waiting_customer: "進行中", waiting_staff: "銀行審核中", done: "完成", blocked: "未通過",
 };
 export const STEP_STATUS_EN: Record<string, string> = {
-  todo: "To do", in_progress: "In progress", waiting_customer: "Waiting for you", waiting_staff: "With bank staff", done: "Done", blocked: "Not approved",
+  todo: "To do", in_progress: "In progress", waiting_customer: "In progress", waiting_staff: "With the bank", done: "Done", blocked: "Not approved",
 };
 
 /** Effective statuses: the stored state, adjusted for live approval cards and staff decisions. */
@@ -565,7 +565,7 @@ function needCase(ctx: Ctx, s: Session): Row {
   const e = needCompany(ctx, s);
   if (e) return e;
   const c = latestCase(ctx, s.customer_id);
-  if (!c || !c.checkup) return { error: "NO_CHECKUP", message: "Run start_business_checkup first (needs the owner's consent)." };
+  if (!c || !c.checkup) return { error: "NO_CHECKUP", message: "Do the business check-up first: ask the owner to agree to the data use, then start the check-up." };
   return c;
 }
 
@@ -645,14 +645,20 @@ function prepareFxRemittance(ctx: Ctx, s: Session, a: A): Row {
   if ("error" in c) return c;
   const cid = s.customer_id;
   const id = a.invoice_id == null ? null : Number(a.invoice_id);
-  const f = id === null
+  let f = id === null
     ? one(ctx, "SELECT * FROM fx_invoices WHERE customer_id=? AND status='open' ORDER BY due LIMIT 1", cid)
     : one(ctx, "SELECT * FROM fx_invoices WHERE customer_id=? AND id=? AND status='open'", cid, id);
   if (!f) return { error: "NO_OPEN_FX_INVOICE", message: "找不到待付的外幣供應商發票。" };
   if (c.fx_status === "scheduled") return { error: "ALREADY_SCHEDULED", message: "這筆外匯匯款已放行並預約匯出。" };
   const p = profile(ctx, cid) as Row;
   const rate = boardSell(ctx, String(f.currency));
-  const form = fxForm(ctx, p, f, rate);
+  const { values: ed, differs } = applyEdits({ fx_amount: f.amount, value_date: f.due, payee: f.supplier }, a.edits, {
+    fx_amount: { label_zh: "匯出金額", label_en: "Amount", kind: "number", src: "invoice" },
+    value_date: { label_zh: "預定匯出日", label_en: "Value date", kind: "date", src: "invoice" },
+    payee: { label_zh: "受款人", label_en: "Beneficiary", kind: "text", src: "invoice" },
+  });
+  if (Object.keys(ed).length) f = { ...f, amount: ed.fx_amount ?? f.amount, due: ed.value_date ?? f.due, supplier: ed.payee ?? f.supplier };
+  const form: Row = { ...fxForm(ctx, p, f, rate), 客戶修改: differs };
   const twd = form.等值新臺幣估算 as number | null;
   touch(ctx, c.id, { fx: { invoice_id: f.id, form }, fx_status: "prepared" });
   if (!ACCT_READY.has(String(effective(ctx, c).acct))) {
@@ -757,7 +763,7 @@ function precheckSmeLoan(ctx: Ctx, s: Session, a: A): Row {
   const loan = { product: "週轉金貸款（信保保證，示範）", amount, suggested_amount: suggested,
     basis: `取低者：現金缺口 NT$${fmt0(gap)} × 1.2（${fmt0(gapBased)}）、DSCR ≥ ${MIN_DSCR} 可負擔額（${affordable === null ? "—" : fmt0(affordable)}）、即時保上限 NT$100 萬`,
     rate: LOAN_RATE, term_months: LOAN_TERM_MONTHS, monthly_payment: payment, dscr_before: atp?.dscr ?? null, dscr_after: dscrAfter,
-    program, program_en: programEn, eligibility: checks, documents, stages: loanStages("prechecked", missing), use_of_funds: "支付日本供應商進口貨款及營運週轉",
+    program, program_en: programEn, eligibility: checks, documents, stages: loanStages("prechecked", missing), use_of_funds: "支付日本供應商進口貨款及營運週轉", use_of_funds_en: "Pay the Japanese supplier's import invoice and working capital",
     sources: ["calc", "f401", "einv", "ob", "reg"] };
   if (!["under_review", "approved"].includes(String(c.loan_status))) touch(ctx, c.id, { loan, loan_status: "prechecked" });
   return { ...loan, missing: documents.filter((x) => x.status === "missing").map((x) => x.doc), indicative: true, note: CREDIT_NOTE };
@@ -767,13 +773,18 @@ function applySmeLoan(ctx: Ctx, s: Session, a: A): Row {
   const c = needCase(ctx, s);
   if ("error" in c) return c;
   if (c.loan_status === "under_review" || c.loan_status === "approved") return { error: "ALREADY_SUBMITTED", case: caseView(ctx, c) };
-  if (c.loan_status !== "prechecked") return { error: "NO_PRECHECK", message: "Call precheck_sme_loan first." };
+  if (c.loan_status !== "prechecked") return { error: "NO_PRECHECK", message: "Run the loan pre-check first." };
   const loan = parse(c.loan) as Row;
   const amount = a.amount == null ? Number(loan.amount) : pyFloat(a.amount);
   if (amount === null || !(amount > 0)) return { error: "BAD_ARGUMENTS", message: "amount must be a positive number" };
   const p = profile(ctx, s.customer_id) as Row;
   const missing = ((loan.documents as Row[]) ?? []).filter((x) => x.status === "missing").map((x) => String(x.doc));
-  const params = { case_id: c.id, payee: "華南銀行 授信審核（示範）", amount };
+  const { values: ed, differs } = applyEdits({ use_of_funds: loan.use_of_funds, term_months: loan.term_months }, a.edits, {
+    use_of_funds: { label_zh: "借款用途", label_en: "Use of funds", kind: "text", src: "precheck" },
+    term_months: { label_zh: "期數", label_en: "Term (months)", kind: "number", src: "precheck" },
+  });
+  if (Object.keys(ed).length || differs.length) touch(ctx, c.id, { loan: { ...loan, ...ed, differs } });
+  const params = { case_id: c.id, payee: "華南銀行 授信審核", amount };
   return {
     needs: "gateway", action: "apply_sme_loan", params,
     card: {
@@ -831,7 +842,8 @@ function executeLoanEsign(ctx: Ctx, ap: Row): Row {
   const memo_5p = !("error" in a) && tier.memo_5p ? memo5p(a, Number(p.amount), "支付日本供應商進口貨款及營運週轉") : null;
   const crId = createChangeRequest(ctx, {
     session: String(ap.session), customer_id: ap.customer_id as string, action: "sme_credit_review",
-    params: { case_id: c.id, amount: Number(p.amount), credit_memo: memo, tier, signoffs: [], ...(memo_5p ? { memo_5p } : {}) },
+    params: { case_id: c.id, amount: Number(p.amount), credit_memo: memo, tier, signoffs: [], ...(memo_5p ? { memo_5p } : {}),
+      ...(((loan.differs as Row[]) ?? []).length ? { differs: loan.differs } : {}) },
     summary: `授信審核 · 專員｜${String(ck.company)} 週轉金（信保，示範）NT$${fmt0(Number(p.amount))}｜案件 ${String(c.case_no)}` +
       `｜現金缺口 NT$${fmt0(Number(ck.cash_gap))}（${String(ck.first_negative_date)} 轉負）｜缺件：${missing.join("、") || "無"}`,
     before: { status: "授信審核中" }, after: { status: "核准（由專員決定）", 徵信摘要: "AI 草擬，行員核閱", ...creditBrief(ctx, ap.customer_id as string) }, source: "staff_required",
@@ -859,16 +871,62 @@ function ubos(p: Row): Row[] {
     .map((x) => ({ name: x.name, role: x.role, share: `${Math.round(Number(x.share) * 100)}%`, basis: "直接持股 ≥ 25%（示範）" }));
 }
 
+/** The customer's edits to a pre-filled form. Only the listed fields; strings are trimmed and capped; numbers parsed.
+ *  Returns what differs from the source (registry, invoice, pre-check): the officer sees it as evidence. */
+type EditSpec = Record<string, { label_zh: string; label_en: string; kind: "text" | "number" | "date"; src: string }>;
+function applyEdits(source: Row, raw: unknown, spec: EditSpec): { values: Row; differs: Row[] } {
+  const e = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Row) : {};
+  const values: Row = {};
+  const differs: Row[] = [];
+  for (const [k, f] of Object.entries(spec)) {
+    if (!(k in e) || e[k] == null || e[k] === "") continue;
+    let v: unknown = e[k];
+    if (f.kind === "number") { const n = pyFloat(String(v).replace(/[^\d.]/g, "")); if (n === null || !(n >= 0)) continue; v = n; }
+    else if (f.kind === "date") { const t = String(v).trim(); if (!/^\d{4}-\d{2}-\d{2}$/.test(t)) continue; v = t; }
+    else v = String(v).trim().slice(0, 120);
+    values[k] = v;
+    if (String(v) !== String(source[k] ?? "")) {
+      differs.push({ field: k, label_zh: f.label_zh, label_en: f.label_en, source: source[k] ?? null, customer: v, src: f.src });
+    }
+  }
+  return { values, differs };
+}
+const ACCT_EDITS: EditSpec = {
+  company: { label_zh: "公司名稱", label_en: "Company", kind: "text", src: "registry" },
+  founded: { label_zh: "設立日期", label_en: "Established", kind: "date", src: "registry" },
+  capital: { label_zh: "資本額", label_en: "Capital", kind: "number", src: "registry" },
+  address: { label_zh: "登記地址", label_en: "Registered address", kind: "text", src: "registry" },
+  representative: { label_zh: "負責人", label_en: "Representative", kind: "text", src: "registry" },
+};
+/** Beneficial owners as the customer edited them: name, share (%), role; at most 10 rows. */
+function ownerEdits(raw: unknown): Row[] | null {
+  if (!Array.isArray(raw)) return null;
+  return raw.slice(0, 10).map((o) => (o && typeof o === "object" ? o as Row : {}))
+    .map((o) => ({ name: String(o.name ?? "").trim().slice(0, 40), share: `${Math.max(0, Math.min(100, Math.round(Number(String(o.share ?? "").replace(/[^\d.]/g, "")) || 0)))}%`,
+      role: String(o.role ?? "").trim().slice(0, 40), basis: "客戶填寫" }))
+    .filter((o) => o.name);
+}
+
 function startCorporateAccountOpening(ctx: Ctx, s: Session, a: A): Row {
   const c = needCase(ctx, s);
   if ("error" in c) return c;
   if (ACCT_READY.has(String(c.acct_status))) return { error: "ALREADY_SUBMITTED", case: caseView(ctx, c) };
   const p = profile(ctx, s.customer_id) as Row;
+  // The customer may correct any pre-filled value; what differs from the registry goes to the KYC officer as evidence.
+  const reg = { company: p.company, founded: p.founded, capital: p.capital, address: p.address, representative: p.representative };
+  const { values: ed, differs } = applyEdits(reg, a.edits, ACCT_EDITS);
+  const owners = ownerEdits(a.edits && typeof a.edits === "object" ? (a.edits as Row).owners : null);
+  const regOwners = ubos(p);
+  if (owners && JSON.stringify(owners.map((o) => [o.name, o.share])) !== JSON.stringify(regOwners.map((o) => [o.name, o.share]))) {
+    differs.push({ field: "owners", label_zh: "實質受益人", label_en: "Beneficial owners", source: regOwners.map((o) => `${String(o.name)} ${String(o.share)}`).join("、"),
+      customer: owners.map((o) => `${o.name} ${o.share}`).join("、"), src: "registry" });
+  }
   const form = {
-    form: "法人線上開戶申請（示範）", 公司名稱: p.company, 統一編號: p.tax_id, 組織類型: p.org_type, 設立日期: p.founded,
-    資本額: p.capital, 登記地址: p.address, 營業項目: p.business_items, 資料來源: p.registry,
-    負責人: { name: p.representative, verified: "簡訊 OTP（示範；正式流程另以自然人憑證或他行帳戶驗證）" },
-    實質受益人: ubos(p), 帳戶: "新臺幣活期存款（營運帳戶）＋外匯存款", 用途: "營運收付、進口貨款匯出",
+    form: "法人線上開戶申請", 公司名稱: ed.company ?? p.company, 統一編號: p.tax_id, 組織類型: p.org_type, 設立日期: ed.founded ?? p.founded,
+    資本額: ed.capital ?? p.capital, 登記地址: ed.address ?? p.address, 營業項目: p.business_items, 資料來源: p.registry,
+    負責人: { name: ed.representative ?? p.representative, verified: "簡訊 OTP（正式流程另以自然人憑證或他行帳戶驗證）" },
+    實質受益人: owners ?? regOwners, 帳戶: "新臺幣活期存款（營運帳戶）＋外匯存款", 用途: "營運收付、進口貨款匯出",
+    registry: { ...reg, owners: regOwners }, 客戶修改: differs,
   };
   if (a.owner_confirmed !== true) {
     if (!c.acct_status) touch(ctx, c.id, { acct: form, acct_status: "draft" });
@@ -895,7 +953,8 @@ function executeAcctEsign(ctx: Ctx, ap: Row): Row {
   const form = parse(c.acct) as Row;
   const crId = createChangeRequest(ctx, {
     session: String(ap.session), customer_id: ap.customer_id as string, action: "corporate_kyc_review",
-    params: { case_id: c.id }, summary: `法人開戶 KYC 覆核 · 專員｜${String(form.公司名稱)}（統編 ${String(form.統一編號)}）｜案件 ${String(c.case_no)}`,
+    params: { case_id: c.id, differs: form.客戶修改 ?? [] }, summary: `法人開戶 KYC 覆核 · 專員｜${String(form.公司名稱)}（統編 ${String(form.統一編號)}）｜案件 ${String(c.case_no)}` +
+      `${((form.客戶修改 as Row[]) ?? []).length ? `｜客戶修改 ${((form.客戶修改 as Row[]) ?? []).map((d) => String(d.label_zh)).join("、")}` : ""}`,
     before: { status: "審核中" }, after: { status: "開戶完成", 實質受益人: form.實質受益人 }, source: "staff_required",
   });
   touch(ctx, c.id, { acct_status: "kyc_review", acct_cr: crId });
@@ -942,10 +1001,10 @@ export const TOOLS: Record<string, Tool> = {
   business_health_report: { fn: (ctx, s) => businessHealthReport(ctx, s), required: [], optional: [] },
   create_service_plan: { fn: createServicePlan, required: [], optional: ["goal"] },
   get_service_plan: { fn: (ctx, s) => getServicePlan(ctx, s), required: [], optional: [] },
-  prepare_fx_remittance: { fn: prepareFxRemittance, required: [], optional: ["invoice_id"] },
+  prepare_fx_remittance: { fn: prepareFxRemittance, required: [], optional: ["invoice_id", "edits"] },
   precheck_sme_loan: { fn: precheckSmeLoan, required: [], optional: ["amount"] },
-  apply_sme_loan: { fn: applySmeLoan, required: [], optional: ["amount"] },
-  start_corporate_account_opening: { fn: startCorporateAccountOpening, required: [], optional: ["owner_confirmed"] },
+  apply_sme_loan: { fn: applySmeLoan, required: [], optional: ["amount", "edits"] },
+  start_corporate_account_opening: { fn: startCorporateAccountOpening, required: [], optional: ["owner_confirmed", "edits"] },
   request_rm: { fn: requestRm, required: [], optional: ["note"] },
 };
 
@@ -1107,6 +1166,11 @@ export function createCustomerOnTheFly(ctx: Ctx, kind: "business" | "personal", 
   copyRows(ctx, "sme_401", src, id);
   copyRows(ctx, "einvoice_summary", src, id);
   copyRows(ctx, "credit_bureau", src, id);
-  copyRows(ctx, "company_profiles", src, id, (r) => ({ ...r, company, tax_id: tax, representative: rep, registry: "商工登記公示資料（示範）" }));
+  copyRows(ctx, "company_profiles", src, id, (r) => {
+    const holders = (() => { try { return JSON.parse(String(r.shareholders ?? "[]")) as Row[]; } catch { return []; } })();
+    const others = NEW_PEOPLE.filter((x) => x !== rep);
+    const renamed = holders.map((h, i) => ({ ...h, name: i === 0 ? rep : others[(k + i) % others.length] }));
+    return { ...r, company, tax_id: tax, representative: rep, shareholders: pyDumps(renamed), registry: "商工登記公示資料（示範）" };
+  });
   return id;
 }

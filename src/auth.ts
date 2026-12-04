@@ -46,6 +46,13 @@ export const CUSTOMER_ROUTES: [string, RegExp][] = [
   ["POST", /^\/api\/form\/[a-z_]{1,64}$/],
   // "Skip this step" (示範略過): advances a failed step with the seeded demo data.
   ["POST", /^\/api\/skip$/],
+  // PULSE customer side: the digital twin and the A/B/C options (no grade, limit or JCIC). rm/portfolio stay staff-only.
+  ["GET", /^\/api\/pulse\/(twin|options)$/],
+  // The 5P readiness interview and document reading in /pulse (the bank-side record is in /api/interactions).
+  ["GET", /^\/api\/5p$/],
+  ["POST", /^\/api\/5p\/answer$/],
+  ["POST", /^\/api\/file$/],
+  ["GET", /^\/api\/file\/\d+$/],
 ];
 export const customerMay = (method: string, path: string) => CUSTOMER_ROUTES.some(([m, re]) => m === method && re.test(path));
 

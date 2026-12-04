@@ -22,6 +22,10 @@ import {
 } from "./domain/runtime.ts";
 // The v3 review API is read through the namespace so the Worker still bundles if a domain build lacks it.
 import * as domain from "./domain/runtime.ts";
+import * as pulse from "./domain/pulse.ts";
+import { PROSPECT_ID } from "./domain/journey.ts";
+import { type Answers, gatherFacts, readiness, validateAnswer } from "./domain/fivep.ts";
+import { type Extraction, type FileMime, auditLine, base64, extractionRequest, parseExtraction, sampleFallback } from "./domain/docs.ts";
 import { type Check, type Line, ageOn, buildEvidence, isCustomerLine, laneOf, normName, riskFlags } from "./evidence.ts";
 
 const MAX_ROUNDS = 12; // tool-call rounds per turn, as agent.py
@@ -165,12 +169,20 @@ export class BankDO extends DurableObject<Env> {
     );
     this.sql.exec("CREATE TABLE IF NOT EXISTS _llm_checks (ref TEXT PRIMARY KEY, ts TEXT, result TEXT)");
     // said-vs-done holds: which held approval a policy_review request stands for (superseded once staff decide)
+    this.sql.exec("CREATE TABLE IF NOT EXISTS _pulse_acts (id INTEGER PRIMARY KEY, ts TEXT NOT NULL, cid TEXT NOT NULL, kind TEXT NOT NULL, sid TEXT, note TEXT)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS _holds (cr_id INTEGER PRIMARY KEY, approval_id INTEGER NOT NULL)");
     this.sql.exec("CREATE INDEX IF NOT EXISTS _interactions_sid ON _interactions (sid, id)");
     this.sql.exec(
       "CREATE TABLE IF NOT EXISTS _audio (id INTEGER PRIMARY KEY, sid TEXT NOT NULL, ts TEXT NOT NULL, mime TEXT NOT NULL, " +
         "bytes BLOB NOT NULL, duration_ms INTEGER)",
     );
+    // 5P interview answers and uploaded documents (/api/5p, /api/file). Files are chunked: a DO SQLite BLOB is ≤ 2 MB.
+    this.sql.exec("CREATE TABLE IF NOT EXISTS _fivep (sid TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, source TEXT NOT NULL, doc_id INTEGER, ts TEXT, PRIMARY KEY (sid, key))");
+    this.sql.exec(
+      "CREATE TABLE IF NOT EXISTS _files (id INTEGER PRIMARY KEY, sid TEXT NOT NULL, ts TEXT NOT NULL, name TEXT NOT NULL, mime TEXT NOT NULL, " +
+        "size INTEGER NOT NULL, sha256 TEXT, extraction TEXT)",
+    );
+    this.sql.exec("CREATE TABLE IF NOT EXISTS _file_chunks (file_id INTEGER NOT NULL, seq INTEGER NOT NULL, bytes BLOB NOT NULL, PRIMARY KEY (file_id, seq))");
     // Bump SCHEMA when the domain's tables change: existing visitors' banks are rebuilt on next use.
     const v = [...this.sql.exec<{ v: string }>("SELECT v FROM _meta WHERE k = 'schema'")];
     if (!v.length || v[0].v !== SCHEMA) this.reseed();
@@ -182,7 +194,7 @@ export class BankDO extends DurableObject<Env> {
     // Demo retention: transcripts and clips live until the tenant is reset.
     this.sql.exec("DELETE FROM _interactions");
     this.sql.exec("DELETE FROM _audio");
-    for (const t of ["_sessions", "_suggestions", "_llm_checks", "_holds"]) {
+    for (const t of ["_sessions", "_suggestions", "_llm_checks", "_holds", "_fivep", "_files", "_file_chunks", "_pulse_acts"]) {
       if ([...this.sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", t)].length) this.sql.exec(`DELETE FROM ${t}`);
     }
     this.sql.exec("INSERT OR REPLACE INTO _meta (k, v) VALUES ('seeded_at', ?)", new Date().toISOString());
@@ -386,6 +398,41 @@ export class BankDO extends DurableObject<Env> {
     return consoleSnapshot(this.db);
   }
 
+  /** HuaNan PULSE (deterministic, src/domain/pulse.ts). rm/portfolio are staff routes; twin/options are customer-safe. */
+  pulse(kind: string, q: Record<string, string>): Record<string, unknown> {
+    if (kind === "rm") return pulse.rmPulse(this.db, q.cid ?? "");
+    if (kind === "portfolio") return pulse.portfolio(this.db);
+    if (kind === "twin") return pulse.twin(this.db, q.sid ?? "", Number(q.collect ?? 1), Number(q.extra ?? 0));
+    if (kind === "options") return pulse.customerOptions(this.db, q.sid ?? "");
+    return { error: "UNKNOWN" };
+  }
+
+  /** RM actions from the console / PULSE RM: invite (a bank message into the customer's chat), nba / accept / assign (a task).
+   *  The invite goes to the customer's verified session, else the most recent unverified one (the demo phone). Logged. */
+  pulseAct(cid: string, kind: string, note: string): Record<string, unknown> {
+    if (!/^[A-Z]\d{3}$/.test(cid) || !["invite", "nba", "accept", "assign", "proposal", "credit", "recommend"].includes(kind)) return { error: "BAD_REQUEST" };
+    const opt = /^[ABC]$/.test(String(note)) ? String(note) : "";
+    const MSG: Record<string, string> = {
+      invite: "華南銀行邀請您免費進行企業經營健檢，只需授權資料即可看到 60 天現金預測。Hua Nan Bank invites you to a free business check-up.",
+      proposal: "華南銀行客戶經理已為您準備融資建議，請在 App 查看方案。Your Hua Nan Bank RM has prepared a financing proposal for you; see the options in the app.",
+      recommend: `華南銀行客戶經理建議您採用方案 ${opt}，請在 App 查看細節；核貸仍由本行審核決定。Your Hua Nan Bank RM recommends option ${opt}; see the details in the app. Approval is still the bank's decision.`,
+    };
+    let sid: string | null = null;
+    if (MSG[kind] && (kind !== "recommend" || opt)) {
+      const recent = [...this.sql.exec<{ sid: string }>("SELECT sid, MAX(id) AS m FROM _interactions GROUP BY sid ORDER BY m DESC LIMIT 30")].map((r) => r.sid);
+      sid = recent.find((x) => { const st = sessionState(this.db, x); return st.verified && st.customer_id === cid; })
+        ?? (kind === "invite" ? recent.find((x) => !sessionState(this.db, x).verified) : undefined) ?? null;
+      if (sid) this.send(sid, MSG[kind], null);
+    }
+    // "credit" = a review item for the credit officer (logged here; a human decides, the AI never approves).
+    this.sql.exec("INSERT INTO _pulse_acts (ts, cid, kind, sid, note) VALUES (?, ?, ?, ?, ?)", new Date().toISOString(), cid, kind, sid, String(note ?? "").slice(0, 200));
+    return { ok: true, kind, cid, delivered: Boolean(sid) };
+  }
+
+  pulseActs(): { acts: Record<string, unknown>[] } {
+    return { acts: [...this.sql.exec("SELECT id, ts, cid, kind, sid, note FROM _pulse_acts ORDER BY id DESC LIMIT 200")] };
+  }
+
   approve(id: number, code: string | null): Record<string, unknown> {
     return decideApproval(this.db, id, true, code);
   }
@@ -452,7 +499,13 @@ export class BankDO extends DurableObject<Env> {
     for (const [tool, args] of tries[step] ?? []) {
       try {
         const r = this.formTool(sid, tool, args);
-        out.push({ tool, ok: !!r && !(r.output && typeof r.output === "object" && "error" in (r.output as object)) });
+        out.push({ tool, ok: !!r && !(r.output && typeof r.output === "object" && "error" in (r.output as object)), output: r?.output ?? null });
+        // a skipped step leaves nothing pending: a signature card the demo run created is approved with the bank-held code
+        const aid = r && r.approval_id != null ? Number(r.approval_id) : null;
+        if (aid != null) {
+          const row = this.safeAll("SELECT confirm_code FROM approvals WHERE id = ? AND status = 'pending'", aid)[0];
+          if (row) decideApproval(this.db, aid, true, String(row.confirm_code));
+        }
         if (r && r.card) card = r.card;
       } catch (e) {
         out.push({ tool, ok: false, error: String(e) });
@@ -780,6 +833,105 @@ export class BankDO extends DurableObject<Env> {
     }
     result = { ...result, model: this.env.CHECKER_MODEL, advisory: true };
     this.sql.exec("INSERT OR REPLACE INTO _llm_checks (ref, ts, result) VALUES (?, ?, ?)", ref, taipeiNow(), JSON.stringify(result));
+  }
+
+  // ---------------- 5P readiness interview (/api/5p) ----------------
+
+  /** The sid's verified customer, else the default demo prospect (旭日, C007): the workspace opens signed in as it. */
+  private fivepCustomer(sid: string): string {
+    const st = sid ? sessionState(this.db, sid) : { verified: false, customer_id: null };
+    return (st.verified && st.customer_id) || PROSPECT_ID;
+  }
+
+  fivep(sid: string): Record<string, unknown> {
+    const cid = this.fivepCustomer(sid);
+    const answers: Answers = {};
+    for (const r of this.sql.exec<{ key: string; value: string; source: string; doc_id: number | null }>(
+      "SELECT key, value, source, doc_id FROM _fivep WHERE sid = ?", sid,
+    )) answers[r.key] = { value: r.value, source: r.source === "doc" ? "doc" : "answer", doc_id: r.doc_id };
+    return { sid, customer_id: cid, ...readiness(gatherFacts(this.db, cid), answers) };
+  }
+
+  fivepAnswer(sid: string, key: unknown, value: unknown, docId: unknown): Record<string, unknown> {
+    const v = validateAnswer(key, value, docId);
+    if ("error" in v) return v;
+    if (v.answer.doc_id != null && ![...this.sql.exec("SELECT id FROM _files WHERE id = ? AND sid = ?", v.answer.doc_id, sid)].length) {
+      return { error: "unknown doc_id" };
+    }
+    this.sql.exec(
+      "INSERT OR REPLACE INTO _fivep (sid, key, value, source, doc_id, ts) VALUES (?, ?, ?, ?, ?, ?)",
+      sid, v.key, v.answer.value, v.answer.source, v.answer.doc_id ?? null, taipeiNow(),
+    );
+    this.log(sid, "customer_form", `5P ${v.key}: ${v.answer.source === "doc" ? `doc #${v.answer.doc_id}` : v.answer.value}`, "form", null,
+      { fivep: { key: v.key, ...v.answer } });
+    return this.fivep(sid);
+  }
+
+  // ---------------- document reading (/api/file) ----------------
+
+  /** Store the file (chunked), log the upload, then read it with the model. Never throws: errors come back as {error}. */
+  async readFile(sid: string, name: string, mime: FileMime, bytes: Uint8Array): Promise<Record<string, unknown>> {
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    const sha = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    this.sql.exec("INSERT INTO _files (sid, ts, name, mime, size, sha256) VALUES (?, ?, ?, ?, ?, ?)", sid, taipeiNow(), name, mime, bytes.byteLength, sha);
+    const id = Number(this.sql.exec("SELECT last_insert_rowid() AS id").one().id);
+    const CHUNK = 1024 * 1024;
+    for (let o = 0, seq = 0; o < bytes.byteLength; o += CHUNK, seq++) {
+      this.sql.exec("INSERT INTO _file_chunks (file_id, seq, bytes) VALUES (?, ?, ?)", id, seq, bytes.slice(o, o + CHUNK).buffer);
+    }
+    this.log(sid, "tool", `L2 文件上傳 Document upload · ${name} · ${mime} · ${bytes.byteLength} bytes`, "file", null,
+      { file_id: id, name, mime, size: bytes.byteLength, sha256: sha });
+    let x: Extraction | null = null;
+    let fallback = false;
+    let error: string | null = null;
+    try {
+      x = await this.extract(mime, bytes);
+    } catch (e) {
+      error = String((e as Error)?.message ?? e).slice(0, 200);
+    }
+    if (!x) {
+      // Demo safety net: a known sample file still reads (labelled 示範) when the model is unavailable.
+      x = sampleFallback(sha);
+      fallback = !!x;
+    }
+    if (!x) {
+      this.log(sid, "system", `L2 文件判讀失敗 Document reading failed · ${name}`, "file", null, { file_id: id, error, model_failed: true });
+      return { file_id: id, name, mime, error: "document_reading_unavailable", detail: error, skip: true };
+    }
+    this.sql.exec("UPDATE _files SET extraction = ? WHERE id = ?", JSON.stringify(x), id);
+    this.log(sid, "tool", auditLine(name, x) + (fallback ? " · 示範 sample" : ""), "file", null,
+      { file_id: id, name, mime, doc_type: x.doc_type, fields: x.fields, ...(fallback ? { fallback: "sample" } : {}) });
+    return { file_id: id, name, mime, ...x, ...(fallback ? { fallback: "sample" } : {}) };
+  }
+
+  private async extract(mime: FileMime, bytes: Uint8Array): Promise<Extraction | null> {
+    const bedrock = this.env.AGENT_PROVIDER === "bedrock";
+    if (bedrock ? !(this.env.AWS_ACCESS_KEY_ID && this.env.AWS_SECRET_ACCESS_KEY) : !this.env.ANTHROPIC_API_KEY) return null;
+    const timeout = Number(this.env.AGENT_TIMEOUT_MS) > 0 ? Number(this.env.AGENT_TIMEOUT_MS) : 60_000;
+    const client = bedrock
+      ? new AnthropicBedrock({ awsRegion: this.env.AWS_REGION || "us-west-2", awsAccessKey: this.env.AWS_ACCESS_KEY_ID!,
+        awsSecretKey: this.env.AWS_SECRET_ACCESS_KEY!, awsSessionToken: this.env.AWS_SESSION_TOKEN || null, timeout, maxRetries: 1 })
+      : new Anthropic({ apiKey: this.env.ANTHROPIC_API_KEY, baseURL: this.env.ANTHROPIC_BASE_URL || undefined, timeout, maxRetries: 1 });
+    const model = this.env.AGENT_MODEL || "claude-opus-5-5";
+    if (bedrock) await this.bedrockPace();
+    const resp = await client.messages.create({
+      model: bedrock ? bedrockModel(model) : model,
+      ...extractionRequest(mime, base64(bytes)),
+    } as unknown as Anthropic.MessageCreateParamsNonStreaming);
+    return parseExtraction(resp);
+  }
+
+  /** The tenant's file (this DO is the tenant, so another tenant's id simply does not exist here). */
+  getFile(id: number): { name: string; mime: string; bytes: ArrayBuffer } | null {
+    const f = [...this.sql.exec<{ name: string; mime: string; size: number }>("SELECT name, mime, size FROM _files WHERE id = ?", id)][0];
+    if (!f) return null;
+    const out = new Uint8Array(f.size);
+    let o = 0;
+    for (const c of this.sql.exec<{ bytes: ArrayBuffer }>("SELECT bytes FROM _file_chunks WHERE file_id = ? ORDER BY seq", id)) {
+      out.set(new Uint8Array(c.bytes), o);
+      o += c.bytes.byteLength;
+    }
+    return { name: f.name, mime: f.mime, bytes: out.buffer };
   }
 
   // ---------------- v4: clerk-led mode ----------------

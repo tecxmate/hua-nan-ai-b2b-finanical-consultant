@@ -31,7 +31,7 @@
     'f.docs':'文件', 'f.upload':'上傳', 'f.recheck':'依此金額重新預審', 'f.apply':'送出申請（電子簽署）', 'f.benef':'受款人', 'f.fxamt':'匯出金額',
     'f.code':'性質別', 'f.inv':'發票號碼', 'f.vdate':'預定匯出日', 'f.fee':'手續費＋郵電費', 'f.release':'送出放行', 'f.needacct':'需先完成法人開戶（d）才能送出放行。',
     'f.from':'來源：', 'f.cards':'待您確認',
-    'sug.factors':'影響貸款條件的因素', 'sug.ext':'彙整公開資訊', 'sug.tx':'最近交易', 'sug.dup':'好像被重複扣款', 'sug.dup.send':'我昨天在小林食堂刷了 2,500 元，好像被扣兩次。', 'sug.mom':'轉 5,000 元給林媽媽', 'ws.s3p':'帳戶總覽', 'sug.cash':'現金夠用嗎？',
+    'sug.factors':'影響貸款條件的因素', 'sug.ext':'彙整公開資訊', 'sug.tx':'最近交易', 'sug.dup':'好像被重複扣款', 'sug.dup.send':'我昨天在小林食堂刷了 2,500 元，好像被扣兩次。', 'sug.mom':'轉 5,000 元給林媽媽', 'sug.mom.send':'請轉 5,000 元給約定帳戶林媽媽（本行 999，帳號 1001-5566-0001）。', 'ws.s3p':'帳戶總覽', 'sug.cash':'現金夠用嗎？',
   };
   const EN = {
     'ws.tab':'Workspace', 'ws.chat':'Assistant', 'ws.title':'Workspace',
@@ -62,7 +62,7 @@
     'f.docs':'Documents', 'f.upload':'Upload', 'f.recheck':'Re-check this amount', 'f.apply':'Submit application (e-sign)', 'f.benef':'Beneficiary', 'f.fxamt':'Amount',
     'f.code':'Purpose code', 'f.inv':'Invoice no.', 'f.vdate':'Value date', 'f.fee':'Fees + cable', 'f.release':'Submit for approval', 'f.needacct':'Open the corporate account (d) first, then submit for approval.',
     'f.from':'Source: ', 'f.cards':'Waiting for you',
-    'sug.factors':'What drives my terms', 'sug.ext':'Public company data', 'sug.tx':'Recent transactions', 'sug.dup':'Charged twice?', 'sug.dup.send':'I paid NT$2,500 at 小林食堂 yesterday and I think I was charged twice.', 'sug.mom':'Send NT$5,000 to 林媽媽', 'ws.s3p':'Accounts', 'sug.cash':'Will cash last?',
+    'sug.factors':'What drives my terms', 'sug.ext':'Public company data', 'sug.tx':'Recent transactions', 'sug.dup':'Charged twice?', 'sug.dup.send':'I paid NT$2,500 at 小林食堂 yesterday and I think I was charged twice.', 'sug.mom':'Send NT$5,000 to 林媽媽', 'sug.mom.send':'Please transfer NT$5,000 to my registered payee 林媽媽 (bank 999, account 1001-5566-0001).', 'ws.s3p':'Accounts', 'sug.cash':'Will cash last?',
   };
   try { Object.assign(I18N.zh, ZH); Object.assign(I18N.en, EN); } catch (e) {}
   const t = (k, v) => T(k, v);
@@ -81,21 +81,47 @@
   const ws = document.getElementById('ws');
   if (!ws) return;
   const S = { verified: false, customer: null, persona: null, consented: false, dash: {}, plan: null, otpSent: false, smsCode: '', busy: false,
-    forms: {}, fresh: {}, mode: preset ? preset.mode : 'personal', err: '', sentTo: '',
+    forms: {}, fresh: {}, skipped: new Set(), edit: { acct: {}, loan: {}, fx: {}, owners: null }, view: null, seenCheckup: false, mode: preset ? preset.mode : 'personal', err: '', sentTo: '',
     inp: preset ? { phone: preset.phone, bday: preset.bday, taxid: preset.taxid || '' } : { phone: '', bday: '', taxid: '' } };
   // a persistent box for approval cards (e-sign / 放行) raised from the workspace: not rebuilt by render()
   const main = document.createElement('div'); main.id = 'ws-main'; ws.appendChild(main);
   const apprBox = document.createElement('div'); apprBox.id = 'ws-approvals'; apprBox.className = 'ws-appr'; ws.appendChild(apprBox);
+  // one slot per step: an approval card (e-sign / 放行) belongs to the step that raised it
+  const SLOT = {};
+  ['acct', 'loan', 'fx', 'other'].forEach(k => { const el = document.createElement('div'); el.dataset.step = k; SLOT[k] = el; apprBox.appendChild(el); });
+  const stepOfAction = a => ({ start_corporate_account_opening: 'acct', apply_sme_loan: 'loan', prepare_fx_remittance: 'fx' })[a] || 'other';
+  const pendingIn = k => (SLOT[k] || SLOT.other).querySelector('.appr:not(.done-good):not(.done-bad)');
 
-  async function form(tool, args = {}) {
+  async function form(tool, args = {}, retry = true) {
     const r = await fetch(`/api/form/${tool}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sid, args }) });
     let j = {}; try { j = await r.json(); } catch (e) {}
     if (!r.ok) throw new Error(j.detail || ('HTTP ' + r.status));
-    // a tool that answered with an error is shown with "Skip this step", never as a dead end
-    if (j.output && j.output.error && !/^(NEEDS_|ALREADY_)/.test(String(j.output.error))) S.outErr = String(j.output.message || j.output.error).slice(0, 160);
+    const code = String((j.output && j.output.error) || (j.output && j.output.status === 'NEEDS_PLATFORM_AUTHORISATION' ? 'NEEDS_PLATFORM_AUTHORISATION' : ''));
+    // A step whose earlier step is missing runs that step first (with the consent the customer already gave), then retries.
+    if (retry && /^(NO_CHECKUP|NEEDS_PLATFORM_AUTHORISATION|NO_CASE|NO_PRECHECK|NO_DRAFT_APPLICATION)$/.test(code) && tool !== 'start_business_checkup') {
+      await prerequisites(tool, code);
+      return form(tool, args, false);
+    }
+    // a tool that answered with an error is shown as a plain direction with "Skip this step", never as raw tool text
+    if (code && !/^(NEEDS_|ALREADY_)/.test(code)) S.outErr = friendly(code);
     if (j.card) takeCards([j.card]);
     if (j.approval_id != null && typeof pollPending === 'function') pollPending();
     return j;
+  }
+  async function prerequisites(tool, code) {
+    if (code !== 'NO_PRECHECK' && code !== 'NO_DRAFT_APPLICATION') {
+      const k = await form('start_business_checkup', { consent_confirmed: true }, false);
+      if (k.output && !k.output.error) { S.consented = true; }
+      const p = await form('create_service_plan', {}, false); if (p.output && p.output.case) S.plan = p.output.case;
+    }
+    if (code === 'NO_PRECHECK' || tool === 'apply_sme_loan') { const l = await form('precheck_sme_loan', {}, false); if (l.output && !l.output.error) S.forms.loan = l.output; }
+    if (code === 'NO_DRAFT_APPLICATION') await form('start_corporate_account_opening', {}, false);
+  }
+  /** Known errors become one plain direction; unknown ones a generic sentence (never snake_case or tool names). */
+  function friendly(code) {
+    const zh = { NO_CHECKUP: '需先完成經營健檢。', NOT_VERIFIED: '需先確認身分。', NO_OPEN_FX_INVOICE: '目前沒有待付的外幣發票。', NOT_BUSINESS_CUSTOMER: '此功能僅適用企業。', NO_PRECHECK: '需先完成貸款預審。' };
+    const en = { NO_CHECKUP: 'The check-up comes first.', NOT_VERIFIED: 'Your identity needs confirming first.', NO_OPEN_FX_INVOICE: 'There is no foreign invoice to pay right now.', NOT_BUSINESS_CUSTOMER: 'This is for businesses.', NO_PRECHECK: 'The loan pre-check comes first.' };
+    return (LANG === 'en' ? en : zh)[code] || (LANG === 'en' ? 'Something went wrong.' : '系統暫時無法完成。');
   }
   const codeOf = body => (String(body || '').match(/(\d{6})/) || [])[1] || '';
 
@@ -131,8 +157,7 @@
       <div class="row col"><span class="s">${esc(t('ws.c.items'))}</span><ul class="ws-items">${auth}</ul></div>
       <div class="row col"><span class="s">${esc(t('ws.c.notread'))}</span><span class="t">${esc(arr(ci.not_read).join(LANG === 'en' ? '; ' : '；'))}</span></div>
       <div class="row"><span class="s">${esc(t('ws.c.dur'))}</span><span class="t">${esc(ci.validity || '')}</span></div>
-      <label class="row ws-check"><input type="checkbox" id="ws-agree"><span>${esc(t('ws.c.agree'))}</span></label>
-      <div class="row"><button type="button" class="primary" id="ws-consent-btn" disabled>${esc(t('ws.c.btn'))}</button></div></div>`;
+</div>`;
   }
   function dash() {
     const cf = S.dash.cashflow_chart, hr = S.dash.health_report, ac = S.dash.account_summary, tx = S.dash.transactions_table, ex = S.dash.external_profile, cv = S.dash.credit_view;
@@ -189,52 +214,235 @@
     if (S.consented) return `<button type="button" class="primary" id="ws-plan-btn">${esc(t('ws.p.make'))}</button>`;
     return `<p class="ws-wait">${esc(t('ws.p.wait'))}</p>`;
   }
+  // ======================= the stepper (owner: "show what they need to see, what they need to do, then the next step") ==========
+  // One screen per step, three parts: SEE (one thing), DO (at most two actions), NEXT (one grey line). A slim progress row above.
+  const STEPS = ['consent', 'checkup', 'acct', 'loan', 'fx', 'rm'];
+  const PLAN_KEY = { acct: 'account_opening', loan: 'loan_precheck', fx: 'fx_remittance', rm: 'rm_handoff' };
+  const W2 = {
+    zh: { consent: '資料授權', checkup: '經營健檢', acct: '法人開戶', loan: '貸款預審', fx: '外匯付款', rm: '客戶經理',
+      submitted: '已送出（示範）', next: '下一步：{s}', alldone: '全部完成，客戶經理會與您聯繫。', cont: '繼續：{s}', more: '更多細節',
+      agree: '同意並開始健檢', agreeNote: '按下即表示同意上述資料用於經營健檢及本行授信評估，可隨時撤回。',
+      checkupGo: '繼續：法人開戶', acctLead: 'AI 會以商工登記資料預填開戶申請，您可修改任何欄位。', acctLoad: '由 AI 預填', acctGo: '確認並電子簽署', acctOk: '送出即表示您確認負責人與實質受益人資料正確。',
+      loanLead: 'AI 會依現金缺口與還款能力試算信保週轉金。', loanLoad: '開始預審', loanGo: '送出申請（電子簽署）', loanRe: '依此金額重新預審',
+      fxNeed: '外匯匯出需從本行法人帳戶扣款，請先完成法人開戶。', fxGoAcct: '前往法人開戶', fxLead: 'AI 會以供應商發票預填外匯申報書。', fxLoad: '準備付款', fxGo: '送出放行',
+      rmLead: '客戶經理會帶著完整案件摘要接手，1 個營業日內聯繫您。', rmGo: '轉介客戶經理',
+      bank: { acct: '行員正在審核您的法人開戶申請。', loan: '授信專員正在審核您的貸款申請。', fx: '外匯匯款已預約，於付款日匯出。', rm: '已轉介客戶經理。' },
+      sign: '請在下方完成簽署。', fromReg: '來自商工登記', fromInv: '來自供應商發票', differs: '與來源資料不同，行員將確認', owners: '實質受益人（持股 ≥25%）',
+      addOwner: '＋ 新增受益人', remove: '移除', share: '持股 %', role: '身分', name: '姓名', over: '持股合計超過 100%，請確認。',
+      receipt: { consent: '已授權資料用於經營健檢與授信評估（90 天）。', checkup: '經營健檢完成。' } },
+    en: { consent: 'Consent', checkup: 'Check-up', acct: 'Account', loan: 'Loan', fx: 'FX payment', rm: 'Banker',
+      submitted: 'Submitted (demo)', next: 'Next: {s}', alldone: 'All done. Your relationship manager will call you.', cont: 'Continue to {s}', more: 'More details',
+      agree: 'Agree and run the check-up', agreeNote: "By tapping, you agree this data is used for the business check-up and the bank's credit assessment; you can revoke it at any time.",
+      checkupGo: 'Continue to account opening', acctLead: 'The AI pre-fills the application from the company registry. You can change any field.', acctLoad: 'Pre-fill with AI', acctGo: 'Confirm and e-sign', acctOk: 'By submitting, you confirm the representative and beneficial owners are correct.',
+      loanLead: 'The AI sizes a guaranteed working-capital loan from your cash gap and ability to repay.', loanLoad: 'Run the pre-check', loanGo: 'Submit application (e-sign)', loanRe: 'Re-check this amount',
+      fxNeed: 'The FX payment is debited from your corporate account, so open it first.', fxGoAcct: 'Go to account opening', fxLead: 'The AI pre-fills the FX declaration from the supplier invoice.', fxLoad: 'Prepare the payment', fxGo: 'Submit for approval',
+      rmLead: 'A relationship manager takes over with your full case summary and contacts you within 1 business day.', rmGo: 'Hand off to a banker',
+      bank: { acct: 'A bank officer is checking your account application.', loan: 'A credit officer is reviewing your loan application.', fx: 'The FX payment is scheduled for the due date.', rm: 'Handed off to a relationship manager.' },
+      sign: 'Sign below to continue.', fromReg: 'From company registry', fromInv: 'From the supplier invoice', differs: 'Differs from the source. The bank will check.', owners: 'Beneficial owners (≥25%)',
+      addOwner: '+ Add owner', remove: 'Remove', share: 'Share %', role: 'Role', name: 'Name', over: 'Shares add up to more than 100%. Please check.',
+      receipt: { consent: 'Data shared for the check-up and credit assessment (90 days).', checkup: 'Business check-up done.' } },
+  };
+  const w2 = (k, v) => { const d = W2[LANG === 'en' ? 'en' : 'zh']; let s = k.split('.').reduce((o, x) => (o || {})[x], d) ?? k; if (v) s = String(s).replace(/\{(\w+)\}/g, (m, x) => v[x] ?? ''); return s; };
+  const planStep = k => ((S.plan && S.plan.steps) || []).find(s => s.key === PLAN_KEY[k]) || {};
+  const detailOf = k => { const s = planStep(k); return (LANG === 'en' ? s.detail_en : s.detail) || s.detail || ''; };
+  /** done | bank (waiting on the bank) | sign (waiting for the customer's signature) | todo */
+  function stateOf(k) {
+    if (S.skipped.has(k)) return 'done';
+    if (k === 'consent') return S.consented ? 'done' : 'todo';
+    if (k === 'checkup') return S.seenCheckup || STEPS.slice(2).some(x => stateOf(x) !== 'todo') ? 'done' : S.consented ? 'todo' : 'todo';
+    const st = planStep(k).status;
+    if (st === 'done') return 'done';
+    if (st === 'waiting_staff') return 'bank';
+    // waiting for the customer's signature only while a signature card is actually on screen; a draft is still a form
+    // An FX payment waiting for the customer always means a 放行 card: the step is the signing screen until it is approved.
+    if (st === 'waiting_customer') return pendingIn(k) || k === 'fx' ? 'sign' : 'todo';
+    if (k === 'fx' && st === 'in_progress') return 'todo';
+    return st === 'blocked' ? 'done' : 'todo';
+  }
+  const autoStep = () => STEPS.find(k => !['done', 'bank'].includes(stateOf(k))) || 'done';
+  const nextOf = k => { const i = STEPS.indexOf(k); return STEPS.slice(i + 1).find(x => !['done', 'bank'].includes(stateOf(x))); };
+  const nextLine = k => { const n = nextOf(k); return n ? `<p class="ws-next">${esc(w2('next', { s: w2(n) }))}</p>` : ''; };
+  const doRow = (primary, secondary) => `<div class="st-do">${primary || ''}${secondary || ''}</div>`;
+  const btn = (id, label, cls = 'primary', extra = '') => `<button type="button" class="${cls}" id="${id}" ${extra}>${esc(label)}</button>`;
+  function progressRow(cur) {
+    return `<ol class="st-row" aria-label="Progress">${STEPS.map((k, i) => { const s = stateOf(k); const on = k === cur;
+      return `<li><button type="button" class="st-dot ${s}${on ? ' on' : ''}" data-step="${k}"><i>${s === 'done' ? '✓' : s === 'bank' ? '…' : i + 1}</i><span>${esc(w2(k))}</span></button></li>`; }).join('')}</ol>`;
+  }
+  // ---- editable fields with their source ----
+  function efield(key, label, value, src, opts = {}) {
+    const cur = S.edit[opts.form || 'acct'][key];
+    const v = cur != null ? cur : value;
+    const differs = cur != null && String(cur) !== String(value ?? '');
+    return `<label class="ws-f ef"><span>${esc(label)}</span><input data-ef="${esc(opts.form || 'acct')}.${esc(key)}" data-src="${esc(value ?? '')}" type="${opts.type || 'text'}" ${opts.inputmode ? `inputmode="${opts.inputmode}"` : ''} value="${esc(v ?? '')}">
+      <small class="ef-src">${esc(src)}</small><small class="ef-diff" ${differs ? '' : 'hidden'}>${esc(w2('differs'))}</small></label>`;
+  }
+  function ownersBlock(regOwners) {
+    const ROLE_EN = { '董事（代表人）': 'Director (representative)', '董事': 'Director', '股東': 'Shareholder', '負責人': 'Representative' };
+    const rows = S.edit.owners || regOwners.map(o => ({ name: o.name, share: String(o.share || '').replace('%', ''), role: (LANG === 'en' && ROLE_EN[o.role]) || o.role || '' }));
+    S.edit.owners = rows;
+    const total = rows.reduce((t, o) => t + (Number(o.share) || 0), 0);
+    return `<div class="ef-owners"><span class="s">${esc(w2('owners'))}</span>${rows.map((o, i) => `<div class="ef-orow" data-i="${i}">
+      <input data-ow="name" placeholder="${esc(w2('name'))}" value="${esc(o.name)}"><input data-ow="share" inputmode="numeric" placeholder="${esc(w2('share'))}" value="${esc(o.share)}"><input data-ow="role" placeholder="${esc(w2('role'))}" value="${esc(o.role)}">
+      <button type="button" class="linkbtn ef-rm" data-i="${i}">${esc(w2('remove'))}</button></div>`).join('')}
+      <button type="button" class="linkbtn ef-add">${esc(w2('addOwner'))}</button><small class="ef-over" ${total > 100 ? '' : 'hidden'}>${esc(w2('over'))}</small><small class="ef-src">${esc(w2('fromReg'))}</small></div>`;
+  }
+  // ---- the six screens ----
+  function screen(k) {
+    const st = stateOf(k);
+    if (k === 'consent') {
+      if (st === 'done') return receipt(k, S.skipped.has(k) ? w2('submitted') : w2('receipt.consent'));
+      return `<div class="st-see">${consent()}<p class="st-note">${esc(w2('agreeNote'))}</p></div>` + doRow(btn('st-agree', w2('agree'))) + nextLine(k);
+    }
+    if (k === 'checkup' && st === 'done') return receipt(k, S.skipped.has(k) ? w2('submitted') : w2('receipt.checkup'));
+    if (k === 'checkup') {
+      const cf = S.dash.cashflow_chart;
+      const head = cf ? (cf.data.first_negative_date ? `<p class="ws-headline bad">${esc(t('ws.d.head', { d: cf.data.first_negative_date, g: Math.round(cf.data.cash_gap || 0).toLocaleString('en-US') }))}</p>` : `<p class="ws-headline ok">${esc(t('ws.d.ok'))}</p>`) : '';
+      const chart = cf ? `<div class="grp gcard tcard tc-cashflow_chart">${Cards.html(cf)}</div>` : `<p class="ws-wait">${esc(t('ws.d.wait'))}</p>`;
+      const others = ['health_report', 'credit_view', 'external_profile'].map(x => S.dash[x]).filter(Boolean);
+      const more = others.length ? `<details class="st-more"><summary>${esc(w2('more'))}</summary><div class="ws-cards">${others.map(c => `<div class="grp gcard tcard tc-${c.template}">${Cards.html(c)}</div>`).join('')}</div></details>` : '';
+      return `<div class="st-see">${head}${chart}${more}</div>` + (st === 'done' && S.view === 'checkup' ? '' : doRow(btn('st-checkup', w2('checkupGo')))) + nextLine(k);
+    }
+    if (st === 'done') return receipt(k, S.skipped.has(k) ? w2('submitted') : `${LANG === 'en' ? planStep(k).title_en : planStep(k).title_zh}: ${detailOf(k)}`);
+    if (st === 'bank') {
+      const n = nextOf(k);
+      return `<div class="st-see"><p class="st-bank">${esc(w2('bank.' + k))}</p><p class="st-sub">${esc(detailOf(k))}</p></div>` + doRow(n ? btn('st-cont', w2('cont', { s: w2(n) }), 'primary', `data-to="${n}"`) : '') ;
+    }
+    if (st === 'sign') {
+      // the card is fetched by the customer page's poller; ask for it now if it is not on screen yet
+      if (!pendingIn(k) && typeof pollPending === 'function') setTimeout(pollPending, 0);
+      return `<div class="st-see"><p class="st-sub">${esc(w2('sign'))}</p><div class="st-appr"></div></div>` + nextLine(k);
+    }
+    if (k === 'acct') {
+      const f = S.forms.acct;
+      if (!f) return `<div class="st-see"><p class="st-sub">${esc(w2('acctLead'))}</p></div>` + doRow(btn('st-acct-load', w2('acctLoad'))) + nextLine(k);
+      const reg = f.registry || { company: f.公司名稱, founded: f.設立日期, capital: f.資本額, address: f.登記地址, representative: (f.負責人 || {}).name, owners: f.實質受益人 };
+      const src = w2('fromReg');
+      return `<div class="st-see"><div class="ws-grid ef-grid">${efield('company', t('f.company'), reg.company, src)}${efield('founded', t('f.found'), reg.founded, src, { type: 'date' })}
+        ${efield('capital', t('f.capital'), reg.capital, src, { inputmode: 'numeric' })}${efield('address', t('f.addr'), reg.address, src)}${efield('representative', t('f.rep'), reg.representative, src)}
+        <label class="ws-f ef"><span>${esc(t('f.taxid'))}</span><input value="${esc(f.統一編號 || '')}" readonly><small class="ef-src">${esc(src)}</small></label></div>
+        ${ownersBlock(arr(reg.owners))}<p class="st-note">${esc(w2('acctOk'))}</p></div>` + doRow(btn('st-acct-go', w2('acctGo'))) + nextLine(k);
+    }
+    if (k === 'loan') {
+      const f = S.forms.loan;
+      if (!f) return `<div class="st-see"><p class="st-sub">${esc(w2('loanLead'))}</p></div>` + doRow(btn('st-loan-load', w2('loanLoad'))) + nextLine(k);
+      const card = `<div class="grp gcard tcard tc-loan_precheck">${Cards.html({ template: 'loan_precheck', data: { ...f, demo: true } })}</div>`;
+      return `<div class="st-see"><div class="ws-grid ef-grid">${efield('amount', t('f.amount'), f.amount, LANG === 'en' ? 'Suggested by the pre-check' : '預審建議', { form: 'loan', inputmode: 'numeric' })}
+        ${efield('term_months', t('f.term'), f.term_months, LANG === 'en' ? 'Pre-check' : '預審', { form: 'loan', inputmode: 'numeric' })}${efield('use_of_funds', t('f.purpose'), (LANG === 'en' && f.use_of_funds_en) || f.use_of_funds || '', LANG === 'en' ? 'Pre-check' : '預審', { form: 'loan' })}</div>${card}</div>`
+        + doRow(btn('st-loan-go', w2('loanGo')), btn('st-loan-re', w2('loanRe'), 'btn')) + nextLine(k);
+    }
+    if (k === 'fx') {
+      const acctReady = ['bank', 'done'].includes(stateOf('acct'));
+      if (!acctReady) return `<div class="st-see"><p class="st-sub">${esc(w2('fxNeed'))}</p></div>` + doRow(btn('st-cont', w2('fxGoAcct'), 'primary', 'data-to="acct"')) + nextLine(k);
+      const f = S.forms.fx;
+      if (!f) return `<div class="st-see"><p class="st-sub">${esc(w2('fxLead'))}</p></div>` + doRow(btn('st-fx-load', w2('fxLoad'))) + nextLine(k);
+      const src = w2('fromInv');
+      return `<div class="st-see"><div class="ws-grid ef-grid">${efield('payee', t('f.benef'), f.payee, src, { form: 'fx' })}${efield('fx_amount', `${t('f.fxamt')} (${f.currency || ''})`, f.fx_amount, src, { form: 'fx', inputmode: 'numeric' })}
+        ${efield('value_date', t('f.vdate'), f.value_date, src, { form: 'fx', type: 'date' })}</div><div class="grp gcard tcard tc-fx_remittance">${Cards.html({ template: 'fx_remittance', data: f })}</div></div>`
+        + doRow(btn('st-fx-go', w2('fxGo'))) + nextLine(k);
+    }
+    if (k === 'rm') return `<div class="st-see"><p class="st-sub">${esc(w2('rmLead'))}</p></div>` + doRow(btn('st-rm-go', w2('rmGo')));
+    return '';
+  }
+  /** The submitted (or, for a skipped step, the seeded demo) values of a step, as a compact read-only list. */
+  function receiptData(k) {
+    const kv = rows => `<dl class="st-kv">${rows.filter(r => r[1] != null && r[1] !== '').map(([a, b]) => `<dt>${esc(a)}</dt><dd>${esc(b)}</dd>`).join('')}</dl>`;
+    const nt = v => (v == null || v === '' ? '' : 'NT$' + Math.round(Number(v)).toLocaleString('en-US'));
+    const en = LANG === 'en';
+    if (k === 'checkup') {
+      const cf = S.dash.cashflow_chart;
+      return cf ? `<p class="ws-headline ${cf.data.first_negative_date ? 'bad' : 'ok'}">${esc(cf.data.first_negative_date ? t('ws.d.head', { d: cf.data.first_negative_date, g: Math.round(cf.data.cash_gap || 0).toLocaleString('en-US') }) : t('ws.d.ok'))}</p><div class="grp gcard tcard tc-cashflow_chart">${Cards.html(cf)}</div>` : '';
+    }
+    if (k === 'acct' && S.forms.acct) {
+      const f = S.forms.acct, e = S.edit.acct || {};
+      const owners = (S.edit.owners || arr(f.實質受益人)).map(o => `${o.name} ${String(o.share).replace('%', '')}%`).join(en ? ', ' : '、');
+      return kv([[t('f.company'), e.company ?? f.公司名稱], [t('f.taxid'), f.統一編號], [t('f.capital'), nt(e.capital ?? f.資本額)], [t('f.rep'), e.representative ?? (f.負責人 || {}).name], [t('f.ubo'), owners]]);
+    }
+    if (k === 'loan' && S.forms.loan) {
+      const f = S.forms.loan, e = S.edit.loan || {};
+      const docs = arr(f.documents).filter(d => d.status === 'missing');
+      return `<div class="st-bignum"><span>${esc(t('f.amount'))}</span><b>${esc(nt(e.amount ?? f.amount))}</b></div>`
+        + kv([[t('f.term'), e.term_months ?? f.term_months], [en ? 'Programme' : '方案', en ? (f.program_en || f.program) : f.program], ['DSCR', `${f.dscr_before ?? '—'} → ${f.dscr_after ?? '—'}`]])
+        + (docs.length ? `<div class="st-docs"><span>${esc(en ? 'Documents still needed' : '尚缺文件')}</span>${docs.map((d, i) => `<label class="ws-check"><input type="checkbox" data-doc="${i}" ${S.docsOk && S.docsOk[d.doc] ? 'checked' : ''}><span>${esc(en ? (d.doc_en || d.doc) : d.doc)}</span></label>`).join('')}</div>` : '');
+    }
+    if (k === 'fx' && S.forms.fx) {
+      const f = S.forms.fx;
+      return kv([[t('f.fxamt'), `${f.currency || ''} ${Number(f.fx_amount || 0).toLocaleString('en-US')} ≈ ${nt(f.twd)}`], [t('f.benef'), f.payee], ['SWIFT', f.swift], [t('f.vdate'), f.value_date], [t('f.code'), f.purpose_code]]);
+    }
+    if (k === 'rm') {
+      const sum = String((S.rm && S.rm.case_summary) || '').split('\n').slice(1, 4);
+      return kv([[en ? 'Relationship manager' : '客戶經理', en ? 'Grace Lin' : '林怡君'], [en ? 'Contact' : '聯繫', en ? 'within 1 business day' : '1 個營業日內']])
+        + (sum.length && !en ? `<ul class="st-sum">${sum.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '');
+    }
+    return '';
+  }
+  function receipt(k, line) {
+    const extra = k === 'consent' ? `<details class="st-more"><summary>${esc(w2('more'))}</summary>${consent()}</details>` : receiptData(k);
+    // a finished step always offers the way forward (the bank may have approved while the customer was still here)
+    const n = nextOf(k) || (autoStep() === 'done' ? null : autoStep());
+    return `<div class="st-see"><p class="st-receipt">✓ ${esc(line)}</p>${extra}</div>` + (n && n !== k ? doRow(btn('st-cont', w2('cont', { s: w2(n) }), 'primary', `data-to="${n}"`)) : '') + nextLine(k);
+  }
   function render() {
     const kind = kindOf(S.customer) || {};
     const biz = !S.verified || kind.sme || kind.biz;
-    const step = !S.verified ? 1 : biz && !S.consented && kind.sme !== false ? 2 : 3;
-    // Only what matters now: one status line for what is done, the current step, and one grey "Next: …" line.
-    const status = S.verified && S.consented ? `<p class="ws-status"><span>✓ ${esc(t('ws.c.given'))}</span></p>` : '';
-    // Numbers as the customer sees them now that sign-in is gone: 1 Consent · 2 Dashboard · 3 Plan.
-    const names = { consent: t('ws.s2'), dash: t(biz ? 'ws.s3' : 'ws.s3p'), plan: t('ws.s4') };
-    const nextLine = list => (list.length ? `<p class="ws-next">${esc(t('ws.next'))}${esc(list.join(' → '))}</p>` : '');
-    // One renderer's exception never blanks the workspace: it becomes an error line with "Skip this step".
+    const errLine = S.err && S.errStep ? skipLine(S.err, S.errStep) : '';
     const safe = (fn, stepKey) => { try { return fn(); } catch (e) { console.warn('workspace', stepKey, e); return skipLine(humanError(e), stepKey); } };
     let body;
-    if (step === 1) body = `<p class="ws-wait">${esc(LANG === 'en' ? 'Opening your workspace…' : '正在開啟您的工作區…')}</p>`;
-    else if (step === 2) body = sec(1, names.consent, safe(consent, 'consent'), 'on') + nextLine([names.dash, names.plan]);
-    else if (!biz) body = sec(1, names.dash, safe(dash, 'dashboard'), 'on');
-    else body = sec(2, names.dash, safe(dash, 'dashboard'), 'on')
-      + (S.plan ? sec(3, names.plan, safe(plan, 'plan'), 'on') : `<div class="ws-planbtn">${safe(plan, 'plan')}</div>${nextLine([names.plan])}`);
-    const errLine = S.err && S.errStep ? skipLine(S.err, S.errStep) : '';
-    main.innerHTML = `<h1 class="title ws-title">${esc(t('ws.title'))}</h1>` + status + errLine + body;
+    if (!S.verified) body = `<p class="ws-wait">${esc(LANG === 'en' ? 'Opening your workspace…' : '正在開啟您的工作區…')}</p>`;
+    else if (!biz || kind.sme === false) body = sec(1, t(biz ? 'ws.s3' : 'ws.s3p'), safe(dash, 'dashboard'), 'on');
+    else {
+      const auto = autoStep();
+      const cur = S.view && STEPS.includes(S.view) ? S.view : auto;
+      body = progressRow(cur === 'done' ? '' : cur) + (cur === 'done'
+        ? `<div class="st-see"><p class="st-receipt">✓ ${esc(w2('alldone'))}</p>${STEPS.filter(x => x !== 'consent').map(x => { const d = safe(() => receiptData(x), x); return d ? `<details class="st-more"><summary>${esc(w2(x))}</summary>${d}</details>` : ''; }).join('')}</div>`
+        : `<section class="st-screen" data-step="${cur}"><h2 class="st-h">${esc(w2(cur))}</h2>${safe(() => screen(cur), cur)}${stateOf(cur) === 'done' ? '' : `<button type="button" class="linkbtn ws-skip st-skip" data-step="${cur}">${esc(t('skip'))}</button>`}</section>`);
+    }
+    main.innerHTML = `<h1 class="title ws-title">${esc(t('ws.title'))}</h1>` + errLine + body;
+    // approval cards (e-sign / 放行) sit inside the step that waits for them; otherwise out of sight
+    const slot = main.querySelector('.st-appr');
+    const here = slot ? (slot.closest('[data-step]') || {}).dataset?.step : null;
+    ws.appendChild(apprBox); apprBox.hidden = true;
+    if (slot && here && SLOT[here]) { Object.values(SLOT).forEach(el => { el.hidden = el !== SLOT[here]; }); slot.appendChild(apprBox); apprBox.hidden = false; }
     wire();
     Object.values(S.dash).forEach(c => { c.fresh = false; });
     S.fresh = {};
   }
+  const go = k => { S.view = k; render(); ws.scrollTo({ top: 0 }); };
   function wire() {
     const q = id => ws.querySelector('#' + id);
-    const keep = () => { const ph = q('si-phone'); if (ph) { const v = ph.value.replace(/[^\d+]/g, ''); if (v !== ph.value) ph.value = v; } const tx = q('si-taxid'); if (tx) { const v = tx.value.replace(/\D/g, ''); if (v !== tx.value) tx.value = v; } if (q('si-phone')) S.inp.phone = q('si-phone').value.trim(); if (q('si-bday')) S.inp.bday = q('si-bday').value.trim(); if (q('si-taxid')) S.inp.taxid = q('si-taxid').value.trim(); };
-    ws.querySelectorAll('.si-seg button').forEach(b => b.onclick = () => { keep(); S.mode = b.dataset.mode; S.err = ''; render(); });
-    if (q('si-bday')) q('si-bday').addEventListener('input', e => { const d = e.target.value.replace(/\D/g, '').slice(0, 8);
-      e.target.value = d.length > 6 ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}` : d.length > 4 ? `${d.slice(0, 4)}-${d.slice(4)}` : d; });
-    ['si-phone', 'si-taxid'].forEach(id => { const el = q(id); if (el) el.addEventListener('input', () => { const v = el.value.replace(id === 'si-phone' ? /[^\d+]/g : /\D/g, ''); if (v !== el.value) el.value = v; }); });
-    if (q('si-get')) q('si-get').onclick = () => { keep(); const h = hintOf(); if (h) { S.err = h; render(); return; } sendCode(); };
-    if (q('si-resend')) q('si-resend').onclick = () => { S.otpSent = false; sendCode(); };
-    if (q('si-login')) q('si-login').onclick = () => confirmCode(q('si-code').value.trim());
-    if (q('si-code')) { q('si-code').addEventListener('keydown', e => { if (e.key === 'Enter') confirmCode(q('si-code').value.trim()); }); if (S.otpSent) setTimeout(() => q('si-code') && q('si-code').focus({ preventScroll: true }), 50); }
-    if (q('ws-agree')) q('ws-agree').onchange = e => { q('ws-consent-btn').disabled = !e.target.checked; };
-    if (q('ws-consent-btn')) q('ws-consent-btn').onclick = () => giveConsent();
-    if (q('ws-plan-btn')) q('ws-plan-btn').onclick = () => run(async () => { const j = await form('create_service_plan'); if (j.output && j.output.case) S.plan = j.output.case; }, 'plan');
+    ws.querySelectorAll('.st-dot').forEach(b => b.onclick = () => go(b.dataset.step === autoStep() && autoStep() !== 'done' ? null : b.dataset.step));
     ws.querySelectorAll('.ws-skip').forEach(b => b.onclick = () => { b.disabled = true; skipStep(b.dataset.step); });
-    const sw = ws.querySelector('.ws-switch'); if (sw) sw.onclick = () => { hideBanner(); location.reload(); };
-    ws.querySelectorAll('[data-load]').forEach(b => b.onclick = () => run(() => loadForm(b.dataset.load), b.dataset.load));
-    if (q('acct-ok')) q('acct-ok').onchange = e => { q('acct-go').disabled = !e.target.checked; };
-    if (q('acct-go')) q('acct-go').onclick = () => run(async () => { await form('start_corporate_account_opening', { owner_confirmed: true }); await refreshPlan(); }, 'acct');
-    if (q('loan-re')) q('loan-re').onclick = () => run(async () => { const a = Number(String(q('loan-amt').value).replace(/[^\d.]/g, '')); await loadLoan(a > 0 ? a : undefined); }, 'loan');
-    if (q('loan-go')) q('loan-go').onclick = () => run(async () => { const a = Number(String(q('loan-amt').value).replace(/[^\d.]/g, ''));
-      if (a > 0 && a !== Number(S.forms.loan.amount)) await loadLoan(a); await form('apply_sme_loan', a > 0 ? { amount: a } : {}); await refreshPlan(); }, 'loan');
-    if (q('fx-go')) q('fx-go').onclick = () => run(async () => { await loadForm('fx'); await refreshPlan(); }, 'fx');
+    if (q('st-agree')) q('st-agree').onclick = () => giveConsent();
+    if (q('st-checkup')) q('st-checkup').onclick = () => { S.seenCheckup = true; go(null); };
+    if (q('st-cont')) q('st-cont').onclick = e => go(e.currentTarget.dataset.to === autoStep() ? null : e.currentTarget.dataset.to);
+    if (q('st-acct-load')) q('st-acct-load').onclick = () => run(() => loadForm('acct'), 'acct');
+    if (q('st-acct-go')) q('st-acct-go').onclick = () => run(async () => { await form('start_corporate_account_opening', { owner_confirmed: true, edits: editsFor('acct') }); await refreshPlan(); S.view = 'acct'; }, 'acct');
+    if (q('st-loan-load')) q('st-loan-load').onclick = () => run(() => loadLoan(), 'loan');
+    if (q('st-loan-re')) q('st-loan-re').onclick = () => run(async () => { const a = Number(S.edit.loan.amount); await loadLoan(a > 0 ? a : undefined); }, 'loan');
+    if (q('st-loan-go')) q('st-loan-go').onclick = () => run(async () => { const a = Number(S.edit.loan.amount);
+      if (a > 0 && a !== Number(S.forms.loan.amount)) await loadLoan(a);
+      await form('apply_sme_loan', { ...(a > 0 ? { amount: a } : {}), edits: editsFor('loan') }); await refreshPlan(); S.view = 'loan'; }, 'loan');
+    if (q('st-fx-load')) q('st-fx-load').onclick = () => run(async () => { await loadForm('fx'); S.view = 'fx'; if (typeof pollPending === 'function') pollPending(); }, 'fx');
+    if (q('st-fx-go')) q('st-fx-go').onclick = () => run(async () => { const j = await form('prepare_fx_remittance', { edits: editsFor('fx') }); if (j.card) S.forms.fx = j.card.data; await refreshPlan(); S.view = 'fx'; }, 'fx');
+    if (q('st-rm-go')) q('st-rm-go').onclick = () => run(async () => { const j = await form('request_rm', {}); if (j.output && !j.output.error) S.rm = j.output; await refreshPlan(); S.view = null; }, 'rm');
+    // editable fields: keep the customer's values; show the "differs from the source" note live (no re-render while typing)
+    ws.querySelectorAll('[data-ef]').forEach(inp => inp.addEventListener('input', () => {
+      const [fm, key] = inp.dataset.ef.split('.'); S.edit[fm][key] = inp.value;
+      const d = inp.parentElement.querySelector('.ef-diff'); if (d) d.hidden = String(inp.value) === String(inp.dataset.src);
+    }));
+    ws.querySelectorAll('.ef-orow input').forEach(inp => inp.addEventListener('input', () => {
+      const i = Number(inp.closest('.ef-orow').dataset.i); S.edit.owners[i][inp.dataset.ow] = inp.value;
+      const tot = S.edit.owners.reduce((t, o) => t + (Number(o.share) || 0), 0); const o = ws.querySelector('.ef-over'); if (o) o.hidden = tot <= 100;
+    }));
+    ws.querySelectorAll('[data-doc]').forEach(c => c.onchange = () => { const d = arr((S.forms.loan || {}).documents).filter(x => x.status === 'missing')[Number(c.dataset.doc)]; if (d) { S.docsOk = S.docsOk || {}; S.docsOk[d.doc] = c.checked; } });
+    ws.querySelectorAll('.ef-rm').forEach(b => b.onclick = () => { S.edit.owners.splice(Number(b.dataset.i), 1); render(); });
+    const add = ws.querySelector('.ef-add'); if (add) add.onclick = () => { S.edit.owners.push({ name: '', share: '', role: '' }); render(); };
+  }
+  /** Only the values the customer changed (and the owners list for the account form). */
+  function editsFor(fm) {
+    const out = {};
+    ws.querySelectorAll(`[data-ef^="${fm}."]`).forEach(inp => { const k = inp.dataset.ef.split('.')[1]; if (String(inp.value) !== String(inp.dataset.src)) out[k] = inp.value; });
+    if (fm === 'acct' && S.edit.owners) out.owners = S.edit.owners.filter(o => String(o.name).trim());
+    return out;
   }
   let dashFocus = false;
   // Owner rule: a failed step never blocks the demo. Every failure shows "Skip this step" (示範略過), which advances the
@@ -243,17 +451,23 @@
     return `<p class="ws-err" role="alert"><span>${esc(msg)}</span><button type="button" class="linkbtn ws-skip" data-step="${esc(stepKey)}">${esc(t('skip'))}</button></p>`;
   }
   async function skipStep(stepKey) {
+    // Owner: "I already pressed skip but it still blocked me." Skip advances NOW, unconditionally; the server catches up.
     S.err = ''; S.errStep = '';
-    let j = {};
-    try { const r = await fetch('/api/skip', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sid, step: stepKey }) }); j = await r.json(); } catch (e) {}
-    if (j && j.card) { try { takeCards([j.card]); } catch (e) {} }
-    try {
-      if (stepKey === 'consent') { S.consented = true; await loadDash(kindOf(S.customer) || { sme: true }); }
-      else if (stepKey === 'dashboard') { try { await loadDash(kindOf(S.customer) || { sme: true }); } catch (e) {} }
-      else await refreshPlan();
-    } catch (e) {}
-    if (stepKey === 'plan' && !S.plan) S.plan = { case_no: '—', progress: '0/5', steps: [], plan_created: true };
-    render(); syncSuggest();
+    const stepper = STEPS.includes(stepKey) ? stepKey : ({ dashboard: 'checkup', plan: 'checkup' })[stepKey] || null;
+    if (stepper) { S.skipped.add(stepper); if (stepper === 'consent') S.consented = true; if (stepper === 'checkup') S.seenCheckup = true; }
+    S.view = null; render(); syncSuggest();
+    const server = { consent: 'consent', checkup: 'dashboard', acct: 'acct', loan: 'loan', fx: 'fx', rm: 'rm' }[stepper] || stepKey;
+    fetch('/api/skip', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sid, step: server }) })
+      .then(r => r.json()).then(async j => {
+        for (const x of arr(j && j.results)) {
+          const o = x && x.output; if (!o) continue;
+          if (x.tool === 'start_corporate_account_opening' && o.form) S.forms.acct = S.forms.acct || o.form;
+          if (x.tool === 'precheck_sme_loan' && !o.error) S.forms.loan = S.forms.loan || o;
+          if (x.tool === 'request_rm' && !o.error) S.rm = o;
+        }
+        if (j && j.card) { try { if (j.card.template === 'fx_remittance') S.forms.fx = S.forms.fx || j.card.data; else takeCards([j.card]); } catch (e) {} }
+        try { await refreshPlan(); } catch (e) {} render();
+      }).catch(() => {});
   }
   async function run(fn, stepKey = '') {
     if (S.busy) return; S.busy = true; ws.classList.add('busy');
@@ -339,7 +553,7 @@
   async function giveConsent() {
     await run(async () => {
       const j = await form('start_business_checkup', { consent_confirmed: true });
-      if (j.output && !j.output.error && j.output.status !== 'NEEDS_CONSENT') { S.consented = true; dashFocus = true; await loadDash(kindOf(S.customer)); }
+      if (j.output && !j.output.error && j.output.status !== 'NEEDS_CONSENT') { S.consented = true; S.view = null; await loadDash(kindOf(S.customer)); }
       else if (!S.outErr) S.outErr = LANG === 'en' ? 'Consent was not recorded.' : '授權未完成。';
     }, 'consent');
   }
@@ -382,7 +596,15 @@
     if (took) { render(); badge(); }
     return rest;
   }
+  /** Which step a workspace card belongs to (for the chat's "Updated: <step> →" line). */
+  const STEP_OF = { cashflow_chart: 'checkup', health_report: 'checkup', credit_view: 'checkup', external_profile: 'checkup', loan_precheck: 'loan', fx_remittance: 'fx', service_plan: '' };
+  const TOOL_STEP = { start_business_checkup: 'checkup', business_health_report: 'checkup', start_corporate_account_opening: 'acct', precheck_sme_loan: 'loan', apply_sme_loan: 'loan', prepare_fx_remittance: 'fx', request_rm: 'rm' };
+  function stepLabel(template) { const k = STEP_OF[template]; return k ? w2(k) : t('ws.s4'); }
+  function show(step) { tab('ws'); if (step) go(step === autoStep() ? null : step); else go(null); }
   async function afterChat(j) {
+    // the AI started a step from the chat: the stepper jumps to it
+    const lastStep = arr(j && j.calls).map(c => TOOL_STEP[c.tool]).filter(Boolean).pop();
+    if (lastStep) S.view = lastStep === autoStep() ? null : lastStep;
     // the AI pre-filled the account-opening form in the chat: show it in the workspace
     const ac = arr(j && j.calls).filter(c => c.tool === 'start_corporate_account_opening' && c.output && c.output.form).pop();
     if (ac) { S.forms.acct = ac.output.form; S.fresh.acct = true; badge(); }
@@ -396,7 +618,12 @@
   setInterval(async () => {
     if (!S.verified) return;
     const st = await whoIs();
-    if (st.case && st.case.plan_created && JSON.stringify(st.case.steps) !== JSON.stringify(S.plan && S.plan.steps)) { S.plan = st.case; render(); }
+    if (st.case && st.case.plan_created && JSON.stringify(st.case.steps) !== JSON.stringify(S.plan && S.plan.steps)) {
+      const was = S.view ? stateOf(S.view) : null;
+      S.plan = st.case;
+      if (S.view && was !== 'done' && stateOf(S.view) === 'done') S.view = null; // approved by the bank: auto-advance
+      render();
+    }
   }, 4000);
 
   // ---------- suggestions per persona ----------
@@ -441,9 +668,14 @@
   /** Where an approval card (e-sign / 放行) for the SME journey goes: the workspace, which also comes to the front. */
   function approvalTarget(p) {
     if (!window.SME || SME.cardKind(p) === 'pay') return null;
+    const k = stepOfAction(p.action);
+    // a card for a step that is already done (e.g. skipped) is not shown
+    if (S.skipped.has(k)) return document.createElement('div');
     tab('ws');
-    setTimeout(() => apprBox.scrollIntoView({ block: 'center', behavior: 'smooth' }), 50);
-    return apprBox;
+    // the card sits inside its step: re-render once it is attached, so the stepper shows the signing screen
+    if (k !== 'other' && !S.skipped.has(k)) S.view = k === autoStep() ? null : k;
+    setTimeout(() => { render(); apprBox.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 30);
+    return SLOT[k];
   }
-  window.Workspace = { takeCards, afterChat, render, tab, approvalTarget };
+  window.Workspace = { takeCards, afterChat, render, tab, approvalTarget, show, stepOf: c => STEP_OF[c.template], stepLabel, refresh: async () => { await refreshPlan(); render(); } };
 })();

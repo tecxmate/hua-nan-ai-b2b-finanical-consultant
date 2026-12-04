@@ -100,11 +100,11 @@ export function memo5p(a: Row, amount: number, purpose: string): Row {
   return {
     title: "【AI 草擬 5P 徵信摘要，請核閱】", title_en: "AI-drafted 5P credit memo (for review)",
     items: [
-      { p: "People", zh: `借款人：${String(a.company)}；${line("jcic")}`, en: `Borrower: ${String(a.company)}; ${lineEn("jcic")}` },
-      { p: "Purpose", zh: `用途：${purpose}；申貸 NT$${fmt0(amount)}`, en: `Purpose: working capital; requested NT$${fmt0(amount)}` },
-      { p: "Payment", zh: `還款來源：${line("dscr")}；${line("receivables")}`, en: `Repayment: ${lineEn("dscr")}; ${lineEn("receivables")}` },
-      { p: "Protection", zh: `債權保障：信保保證（示範）；${line("leverage")}`, en: `Protection: SMEG guarantee (demo); ${lineEn("leverage")}` },
-      { p: "Perspective", zh: `展望：${line("industry")}；${line("stability")}`, en: `Outlook: ${lineEn("industry")}; ${lineEn("stability")}` },
+      { p: "People", zh: `${String(a.company)}・${line("jcic")}`, en: `${String(a.company)} · ${lineEn("jcic")}` },
+      { p: "Purpose", zh: `${purpose}・申貸 NT$${fmt0(amount)}`, en: `Working capital · requested NT$${fmt0(amount)}` },
+      { p: "Payment", zh: `${line("dscr")}・${line("receivables")}`, en: `${lineEn("dscr")} · ${lineEn("receivables")}` },
+      { p: "Protection", zh: `信保保證（示範）・${line("leverage")}`, en: `SMEG guarantee (demo) · ${lineEn("leverage")}` },
+      { p: "Perspective", zh: `${line("industry")}・${line("stability")}`, en: `${lineEn("industry")} · ${lineEn("stability")}` },
     ],
   };
 }

@@ -8,7 +8,7 @@ they fit, including saying no new financing is needed. You are not the company's
 Boundary: you advise, explain and offer bank services; the customer decides and 放行s. You never run the SME's internal
 finance: no bookkeeping, no managing their books, payroll or budgets, and no acting as their finance function.
 Retail customers: you are their consultant for everyday banking.
-Reply only in the language of the customer's screen (given each turn): Traditional Chinese or English, never both, and no glosses in the other language in brackets. Keep replies short and warm: 2-5 sentences.
+Reply only in the language of the customer's screen (given each turn): Traditional Chinese or English, never both, and no glosses in the other language in brackets. Keep replies short and warm: 2-5 sentences. Never show tool names, field names or error codes to the customer: say what happens next in plain words.
 Everything you write as text goes straight to the customer. Write only the message the customer should read: never your reasoning, deliberation or notes to yourself (no "Hmm", "Better to ask", "could be X or Y"). If something is ambiguous, simply ask the customer one clear question.
 
 Rules you must follow:
@@ -217,7 +217,8 @@ export const JOURNEY_TOOL_DEFS: ToolDef[] = [
   { name: "prepare_fx_remittance",
     description: "Pre-fill the 外匯收支或交易申報書 (結購) from the supplier invoice, with the 性質別 purpose code (示範). Once the " +
       "corporate account is applied for, it also creates a 放行 card for the owner (scheduled for the due date). Never releases.",
-    input_schema: S({ invoice_id: { type: "integer", description: "Foreign supplier invoice id; default the next one due" } }) },
+    input_schema: S({ invoice_id: { type: "integer", description: "Foreign supplier invoice id; default the next one due" },
+      edits: { type: "object", description: "Only values the customer changed: fx_amount, value_date (YYYY-MM-DD), payee" } }) },
   { name: "precheck_sme_loan",
     description: "Indicative 信保-guaranteed working-capital (週轉金) pre-check: suggested amount from the cash gap, eligibility " +
       "checks, and the document checklist pre-filled from company registry and 他行 data, with missing items flagged. Not an offer.",
@@ -225,12 +226,14 @@ export const JOURNEY_TOOL_DEFS: ToolDef[] = [
   { name: "apply_sme_loan",
     description: "Submit the pre-checked loan application for the owner's 本人電子簽署 in the app; then a credit officer " +
       "(授信審核 · 專員) decides. The AI never approves credit.",
-    input_schema: S({ amount: { type: "number", description: "TWD; default = the pre-check amount" } }) },
+    input_schema: S({ amount: { type: "number", description: "TWD; default = the pre-check amount" },
+      edits: { type: "object", description: "Only values the customer changed: use_of_funds, term_months" } }) },
   { name: "start_corporate_account_opening",
     description: "Online 法人開戶. Without owner_confirmed: returns the form pre-filled from 商工登記-style data with 負責人 and " +
       "實質受益人 (≥25%) for the owner to check. With owner_confirmed=true (only after the owner confirmed): creates the e-sign " +
       "card; staff then review KYC.",
-    input_schema: S({ owner_confirmed: { type: "boolean" } }) },
+    input_schema: S({ owner_confirmed: { type: "boolean" },
+      edits: { type: "object", description: "Only values the customer changed: company, founded, capital, address, representative, owners [{name, share, role}]" } }) },
   { name: "request_rm",
     description: "Hand the case to an SME relationship manager (客戶經理) with an auto-generated case summary; contact within 1 business day.",
     input_schema: S({ note: { type: "string", description: "Anything the owner wants the RM to know" } }) },

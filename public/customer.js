@@ -98,7 +98,7 @@ function approvalCard(p) {
     <div class="row"><span class="txt"><span class="s">${esc(T('ap.code'))}</span><span class="code" aria-label="${esc(T('ap.code'))} ${esc(code.split('').join(' '))}">${esc(code)}</span></span></div>
     <div class="row btns"><button class="btn no" type="button">${esc(T('ap.reject'))}</button><button class="primary yes" type="button">${esc(kind === 'esign' ? T('ap.sign') : T('ap.approve'))}</button></div>
     <div class="row result" role="status" hidden></div>
-    <p class="cfoot">${esc(T('ap.foot'))} #${esc(p.approval_id)}</p>`;
+    <p class="cfoot">${esc(T(kind === 'pay' ? 'ap.foot' : kind === 'fx' ? 'ap.foot.fx' : 'ap.foot.esign'))}</p>`;
   const yes = d.querySelector('.yes'), no = d.querySelector('.no'), res = d.querySelector('.result'), cdw = d.querySelector('.cd'), cd = d.querySelector('.cdt');
   const exp = parseTpe(p.expires_at);
   const st = { done:false };
@@ -119,8 +119,17 @@ function approvalCard(p) {
       let j = {}; try { j = await r.json(); } catch (e) {}
       const s = j.status || (r.ok ? 'unknown' : 'error ' + r.status);
       if (s === 'approved') {
-        let detail = ''; if (j.result) { try { detail = '\n' + (typeof j.result === 'string' ? j.result : JSON.stringify(j.result)); } catch (e) {} }
-        finish(true, kind === 'esign' ? T('ap.signed') : kind === 'fx' ? T('ap.fxok') : T('ap.ok'));
+        if (kind !== 'pay') {
+          // after signing, the card becomes one plain receipt line; the stepper moves on to "with the bank"
+          const hhmm = new Date().toLocaleTimeString(LANG === 'en' ? 'en-GB' : 'zh-TW', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Taipei' });
+          st.done = true;
+          d.className = 'grp appr done-good receipt';
+          d.innerHTML = `<p class="st-receipt">✓ ${esc(T(kind === 'fx' ? 'ap.rc.fx' : p.action === 'apply_sme_loan' ? 'ap.rc.loan' : 'ap.rc.acct', { t: hhmm }))}</p>`;
+          if (window.Workspace && Workspace.refresh) Workspace.refresh();
+          pollPending();
+          return;
+        }
+        finish(true, T('ap.ok'));
       } else {
         const msg = { rejected:T('ap.rejected'), expired:T('ap.expired'), bad_code:T('ap.badcode') }[s]
           || (s + (j.detail ? ' · ' + (typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail)) : ''));
@@ -203,8 +212,18 @@ async function send(text, channel, audioId) {
     add('msg bot', String(j.reply || '(no reply)').replace(/\*\*(.+?)\*\*/g, '$1').replace(/^#+\s*/gm, ''));
     if (j.demo_sms && window.otpBanner) { const m = String(j.demo_sms).match(/(\d{6})/); if (m) otpBanner(m[1]); }
     // Dashboard and plan cards go to the workspace (left); the rest show inline under the reply.
-    const rest = window.Workspace ? Workspace.takeCards(arr(j.cards)) : arr(j.cards);
-    if (window.Cards) rest.forEach(cd => { const el = Cards.el(cd); log.appendChild(el); if (cd.template === 'service_plan' && window.SME) SME.adopt(el, cd.data); });
+    const all = arr(j.cards);
+    const rest = window.Workspace ? Workspace.takeCards(all) : all;
+    // A card with a home in the workspace is never drawn in the chat: one small line points to it instead.
+    if (window.Workspace) {
+      const seen = new Set();
+      all.filter(c => c && !rest.includes(c)).forEach(c => {
+        const label = Workspace.stepLabel(c.template); if (seen.has(label)) return; seen.add(label);
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'ws-link'; b.textContent = T('ws.updated', { s: label });
+        b.onclick = () => Workspace.show(Workspace.stepOf(c)); log.appendChild(b);
+      });
+    }
+    if (window.Cards) rest.forEach(cd => { const el = Cards.el(cd); log.appendChild(el); });
     if (window.Workspace) Workspace.afterChat(j);
     if (j.mode === 'clerk' || /行員已接手/.test(String(j.reply || ''))) setClerk(true, j.clerk);
     arr(j.calls).forEach(c => { const o = c && c.output; if (o && typeof o === 'object' && (o.status === 'PENDING_STAFF_REVIEW' || (o.change_request_id != null && o.staff_review))) reviewCard(o, c); });

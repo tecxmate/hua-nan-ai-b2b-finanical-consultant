@@ -16,7 +16,12 @@
       what: { sme_credit_review: '核准週轉金', corporate_kyc_review: '核准法人開戶' },
       after: { sme_credit_review: '進入信保送保（7 個營業日內）→ 對保 → 撥款', corporate_kyc_review: '開立法人帳戶，客戶可放行外匯匯款' },
       ok: '已核准', rej: '已退回', fail: '未完成', signed: '已簽核（{r}），待 {n}', as: '簽核身分', why: '分級原因', memo: 'AI 5P 徵信摘要', visitor: '訪客（未登入）',
-      tiers: '分層核決（示範）', credit: '授信檢視', chatting: '對話中', reqM: '申請', limM: '建議額度', srcScore: '依健檢與平台資料計算（程式，非 AI）', srcLadder: '授權層級為示範門檻' },
+      tiers: '分層核決（示範）', credit: '授信檢視', chatting: '對話中', reqM: '申請', limM: '建議額度', srcScore: '依健檢與平台資料計算（程式，非 AI）', srcLadder: '授權層級為示範門檻',
+      hInvite: '本行已知（公開資料）', ctaInvite: '發送健檢邀請', invited: '已邀請', ctaOpenCust: '開啟客戶畫面', unknownTill: '授權前未知', whyList: '列入原因：{r}',
+      hLend: '現在可承作', lendUpTo: '最高 NT${l}', ctaReview: '檢視案件', ctaScore: '計分卡與層級', hReq: '申請 vs 建議額度', sugg: '建議額度 NT${l}',
+      hOverdue: '逾期應收', ctaRecv: '提供應收帳款管理服務', taskLogged: '已建立待辦：應收帳款管理', ctaPulse: '開啟 PULSE RM',
+      hLast: '客戶最後一句', ctaTake: '接手對話', sending: '處理中…', sent: '邀請已送到客戶對話', sentLog: '邀請已記錄（客戶尚未上線）',
+      srcMops: '來源：公開資訊觀測站（示範）', srcReg: '來源：商工登記（示範）', srcCode: '程式計算（非 AI）', founded: '成立 {y} · 員工 {e} 人' },
     en: { h: 'Customers', need: 'Needs your approval', prog: 'In progress', inv: 'Invite to check-up', nofin: 'No financing needed', fin: 'Financing suggested', live: 'Live', guest: 'Guest', nodata: 'No data yet',
       notsigned: 'Not signed in yet', steps: 'Step {a}/{b}', ai: 'AI activity log', score: 'Scorecard', ladder: 'Amount and approval tier', req: 'Requested', lim: 'Suggested limit',
       approve: 'Approve', edit: 'Edit', reject: 'Reject', decide: 'Your decision', will: 'If approved: {w}', signoff: 'Sign-off', demo: 'Demo',
@@ -25,13 +30,20 @@
       what: { sme_credit_review: 'Approve working capital', corporate_kyc_review: 'Approve the corporate account opening' },
       after: { sme_credit_review: 'SMEG filing (within 7 business days) → loan signing → disbursement', corporate_kyc_review: 'The corporate account opens; the customer can release the FX payment' },
       ok: 'Approved', rej: 'Rejected', fail: 'Not done', signed: 'Signed ({r}); waiting for {n}', as: 'Sign as', why: 'Why this tier', memo: 'AI 5P credit memo', visitor: 'Visitor (not signed in)',
-      tiers: 'Approval tiers (demo)', credit: 'Credit view', chatting: 'Chatting now', reqM: 'Requested', limM: 'Suggested limit', srcScore: 'From the check-up and platform data (computed by code, not the AI)', srcLadder: 'Approval tiers are demo thresholds' },
+      tiers: 'Approval tiers (demo)', credit: 'Credit view', chatting: 'Chatting now', reqM: 'Requested', limM: 'Suggested limit', srcScore: 'From the check-up and platform data (computed by code, not the AI)', srcLadder: 'Approval tiers are demo thresholds',
+      hInvite: 'What the bank already knows (public data)', ctaInvite: 'Send check-up invitation', invited: 'Invited', ctaOpenCust: 'Open customer view', unknownTill: 'Unknown until consent', whyList: 'On the list because: {r}',
+      hLend: 'Lendable now', lendUpTo: 'Up to NT${l}', ctaReview: 'Review case', ctaScore: 'Scorecard and tier', hReq: 'Requested vs suggested', sugg: 'Suggested limit NT${l}',
+      hOverdue: 'Overdue receivables', ctaRecv: 'Offer receivables management', taskLogged: 'Task logged: receivables management', ctaPulse: 'Open PULSE RM',
+      hLast: 'Last message from the customer', ctaTake: 'Take over chat', sending: 'Working…', sent: 'Invitation sent to the customer chat', sentLog: 'Invitation logged (customer not online yet)',
+      srcMops: 'Source: MOPS public data (demo)', srcReg: 'Source: company registry (demo)', srcCode: 'Computed by code (not AI)', founded: 'Founded {y} · {e} employees' },
   };
   const w = (k, v) => { const d = W[LANG === 'en' ? 'en' : 'zh']; let s = k.split('.').reduce((o, x) => (o || {})[x], d) ?? k; if (v) s = String(s).replace(/\{(\w+)\}/g, (m, x) => v[x] ?? ''); return s; };
   const fmt = n => Math.round(Number(n) || 0).toLocaleString('en-US');
+  const fmtV = v => (typeof v === 'number' || /^\d{5,}$/.test(String(v)) ? 'NT$' + fmt(v) : String(v ?? '—'));
   const shortName = s => String(s || '').replace(/(股份)?有限公司$/, '').replace(/（負責人）$/, '');
   const L = (o, k) => (o ? (LANG === 'en' && o[k + '_en'] ? o[k + '_en'] : o[k]) : '');
-  let snap = null, sel = null, picked = false, seenLive = new Set(), firstLoad = true;
+  let snap = null, sel = null, picked = false, seenLive = new Set(), firstLoad = true, acts = [], ACTS_AT = 0;
+  const pcache = {}; // cid -> {t, d}: /api/pulse/rm (deterministic radar)
 
   function rows() {
     const opps = arr(snap && snap.opportunities), cases = arr(snap && snap.sme_cases);
@@ -128,9 +140,73 @@
       ${!t1 && open.length ? `<label class="cd-as">${esc(w('as'))} <select class="cd-role">${open.map(x => `<option value="${esc(x.zh)}">${esc(roleName(x))}</option>`).join('')}</select></label>` : ''}` : '';
     return `<section class="cd-dec" data-id="${esc(q.id)}"><h3>${esc(w('decide'))}</h3><p class="cd-what"><b>${esc(what)}</b></p>
       ${after && after !== 'after.' + q.action ? `<p class="cd-after">${esc(w('will', { w: after }))}</p>` : ''}
-      ${ev.length ? `<div class="cd-ev">${ev.map(e => `<q class="rawtext">${esc(e.quote)}</q>`).join('')}</div>` : ''}${flow}
-      <div class="cd-btns"><button type="button" class="btn primary" data-act="ok">${esc(w('approve'))}</button>${t1 ? '' : `<button type="button" class="btn secondary" data-act="edit">${esc(w('edit'))}</button><button type="button" class="btn secondary" data-act="no">${esc(w('reject'))}</button>`}</div>
+      ${ev.length ? `<div class="cd-ev">${ev.map(e => `<q class="rawtext">${esc(e.quote)}</q>`).join('')}</div>` : ''}
+      ${arr(p.differs).length ? `<ul class="cd-diffs">${arr(p.differs).map(d => `<li>${esc(LANG === 'en' ? d.label_en : d.label_zh)}: ${esc(LANG === 'en' ? (d.src === 'registry' ? 'registry' : 'source') : (d.src === 'registry' ? '登記' : '來源'))} ${esc(fmtV(d.source))} → <b>${esc(LANG === 'en' ? 'customer' : '客戶')} ${esc(fmtV(d.customer))}</b></li>`).join('')}</ul>` : ''}${flow}
+      <div class="cd-btns"><button type="button" class="btn primary cd-cta-btn" data-act="ok">${esc(w('approve'))}</button>${t1 ? '' : `<details class="cd-moremenu"><summary class="btn secondary">${esc(LANG === 'en' ? 'More' : '更多')}</summary><div class="cd-menu"><button type="button" class="linkbtn" data-act="edit">${esc(w('edit'))}</button><button type="button" class="linkbtn" data-act="no">${esc(w('reject'))}</button></div></details>`}</div>
       <p class="cd-res" role="status"></p></section>`;
+  }
+  // ---------- ONE big SEE + ONE primary CTA, for every state (owner rule) ----------
+  const pulseOf = cid => {
+    const c = pcache[cid];
+    if (!c || Date.now() - c.t > 15000) {
+      pcache[cid] = { t: Date.now(), d: c ? c.d : null };
+      fetch('/api/pulse/rm?cid=' + encodeURIComponent(cid), { cache: 'no-store' }).then(x => x.ok ? x.json() : null)
+        .then(d => { if (d && !d.error) { pcache[cid] = { t: Date.now(), d }; const b = document.getElementById('cd-body'); if (b) b.dataset.sig = ''; try { render(); } catch (e) {} } }).catch(() => {});
+    }
+    return c ? c.d : null;
+  };
+  const actOf = (cid, kind) => acts.find(a => a.cid === cid && a.kind === kind);
+  function hero(r, cr) {
+    const H = (label, big, cap, btns, extra) => `<section class="cd-hero"><p class="cd-hl">${esc(label)}</p><p class="cd-big${/\d/.test(big) ? '' : ' txt'}">${big}</p>${extra || ''}${cap ? `<p class="cd-cap">${esc(cap)}</p>` : ''}<div class="cd-cta">${btns}</div><p class="cd-hres" role="status"></p></section>`;
+    const B = (cta, label, primary) => `<button type="button" class="btn ${primary ? 'primary cd-cta-btn' : 'secondary'}" data-cta="${cta}">${esc(label)}</button>`;
+    if (r.guest) {
+      const s = arr(typeof tlSessions !== 'undefined' ? tlSessions : []).find(x => x.sid === r.sid) || {};
+      return H(w('hLast'), `<q class="cd-quote">${esc(String(s.last_customer || '—').slice(0, 140))}</q>`, '', B('take', w('ctaTake'), true));
+    }
+    if (r.crs.length) {
+      const p = asObj(r.crs[0].params) || {};
+      const req = Number(p.amount || (cr && cr.requested) || 0), lim = Number((cr && cr.suggested_limit) || 0);
+      return `<section class="cd-hero"><p class="cd-hl">${esc(w('hReq'))}</p><p class="cd-big">NT$${fmt(req)}</p>${lim ? `<p class="cd-cap">${esc(w('sugg', { l: fmt(lim) }))} · ${esc(w('srcCode'))}</p>` : ''}</section>`;
+    }
+    const pu = pulseOf(r.id);
+    if (r.status === 'inv' || (pu && pu.state === 'unknown')) {
+      const inv = actOf(r.id, 'invite');
+      const pv = r.opp && r.opp.preview, kn = pu && pu.known;
+      const big = pv ? esc(L(pv, 'label')) : kn ? esc(LANG === 'en' ? kn.industry_en : kn.industry_zh) : esc(w('unknownTill'));
+      const cap = pv ? w('srcMops') : kn ? `${w('founded', { y: kn.founded || '—', e: kn.employees ?? '—' })} · ${w('srcReg')}` : w('whyList', { r: L(r.opp, 'signal') });
+      const btns = inv ? `<span class="cd-done">${esc(w('invited'))}</span>${B('cust', w('ctaOpenCust'), true)}` : B('invite', w('ctaInvite'), true);
+      return H(w('hInvite'), big, `${cap} · ${w('unknownTill')}`, btns, '');
+    }
+    if (r.status === 'nofin') {
+      const b = r.opp && r.opp.bar, task = actOf(r.id, 'nba');
+      const v = b ? Math.round(Number(b.value) * 100) : null;
+      const big = v != null ? `${v}%` : esc(L(r.opp, 'answer'));
+      const meter = b ? `<span class="cd-meter"><i style="width:${Math.min(100, v)}%"></i>${b.marker != null ? `<em style="left:${Math.round(b.marker * 100)}%"></em>` : ''}</span>` : '';
+      const btns = task ? `<span class="cd-done">${esc(w('taskLogged'))}</span>${B('pulse', w('ctaPulse'), true)}` : B('recv', w('ctaRecv'), true);
+      return H(b && b.kind === 'overdue' ? w('hOverdue') : L(r.opp, 'answer'), big, `${L(b, 'label') || ''} · ${w('srcCode')}`, btns, meter);
+    }
+    const lend = pu && pu.lendable != null ? pu.lendable : cr ? cr.suggested_limit : null;
+    const top = pu && arr(pu.points)[0];
+    const capTop = top ? `${LANG === 'en' ? top.en : top.zh} → ${LANG === 'en' ? top.product_en : top.product_zh}` : String(L(r.opp, 'signal') || '');
+    return H(w('hLend'), lend != null ? esc(w('lendUpTo', { l: fmt(lend) })) : esc(w('unknownTill')), `${capTop} · ${w('srcCode')}`,
+      B('pulse', w('ctaReview'), true) + (cr ? B('score', w('ctaScore'), false) : ''));
+  }
+  async function onCta(btn, r) {
+    const res = btn.closest('.cd-hero').querySelector('.cd-hres');
+    const cta = btn.dataset.cta;
+    if (cta === 'take') { if (typeof takeover === 'function') takeover(r.sid); return; }
+    if (cta === 'cust') { window.open('/', '_blank', 'noopener'); return; }
+    if (cta === 'pulse') { location.href = '/pulse/rm?cid=' + encodeURIComponent(r.id); return; }
+    if (cta === 'score') { const f = document.querySelector('#cd-body .cd-charts'); if (f) f.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+    btn.disabled = true; res.textContent = w('sending');
+    try {
+      const x = await fetch('/api/pulse/act', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ cid: r.id, kind: cta === 'invite' ? 'invite' : 'nba', note: cta }) });
+      const j = await x.json();
+      if (!x.ok || j.error) throw new Error(j.error || x.status);
+      acts.unshift({ cid: r.id, kind: j.kind });
+      res.textContent = cta === 'invite' ? w(j.delivered ? 'sent' : 'sentLog') : w('taskLogged');
+      setTimeout(() => { const b = document.getElementById('cd-body'); if (b) b.dataset.sig = ''; try { render(); } catch (e) {} }, 1500);
+    } catch (e) { res.textContent = w('fail'); btn.disabled = false; }
   }
   const tl = document.getElementById('cd-ai');
   function render() {
@@ -154,10 +230,14 @@
     const rec = recommendation(cr) || (r.opp ? `<p class="cd-rec ${r.status === 'fin' ? 'warn' : r.status === 'inv' ? '' : 'ok'}">${esc(L(r.opp, 'answer'))}${L(r.opp, 'product') ? ' · ' + esc(L(r.opp, 'product')) : ''}</p>` : '');
     const day = typeof TZ_DAY !== 'undefined' ? TZ_DAY : '';
     const charts = cr ? `<section class="cd-sec"><h4 class="cd-eye">${esc(w('credit'))}</h4><div class="cd-charts">${scorecard(cr)}${ladder(cr, r.crs.find(q => q.action === 'sme_credit_review'))}</div><p class="cd-sim">${esc(LANG === 'en' ? `Simulated · as of ${day}` : `模擬資料 · 截至 ${day}`)}</p></section>` : '';
-    const html = `<header class="cd-h"><h2>${esc(r.guest ? w('visitor') : r.full || r.name)}</h2><p class="cd-ask">${esc(ask)}</p>${rec}${stepBar}</header>${charts}${decision(r)}`;
+    let heroH = '';
+    try { heroH = hero(r, cr); } catch (e) { console.warn('hero', e); }
+    const line = r.crs.length && rec ? rec : `<p class="cd-ask">${esc(ask)}</p>`;
+    const html = `<header class="cd-h"><h2>${esc(r.guest ? w('visitor') : r.full || r.name)}</h2>${line}${stepBar}</header>${heroH}${decision(r)}${charts}`;
     const sig = JSON.stringify([html.length, html.slice(0, 400), LANG]);
     if (body.dataset.sig !== sig) {
       body.innerHTML = html; body.dataset.sig = sig;
+      body.querySelectorAll('[data-cta]').forEach(btn => btn.onclick = () => onCta(btn, r));
       const dec = body.querySelector('.cd-dec');
       if (dec) dec.querySelectorAll('[data-act]').forEach(btn => btn.onclick = async () => {
         const id = dec.dataset.id, act = btn.dataset.act, res = dec.querySelector('.cd-res');
@@ -184,6 +264,7 @@
   async function load() {
     const work = document.getElementById('work'); if (work && work.hidden) return;
     try { const r = await fetch('/api/console', { cache: 'no-store' }); if (r.ok) snap = await r.json(); } catch (e) {}
+    if (Date.now() - ACTS_AT > 5000) { ACTS_AT = Date.now(); try { const r = await fetch('/api/pulse/acts', { cache: 'no-store' }); if (r.ok) { const j = await r.json(); acts = arr(j.acts); } } catch (e) {} }
     try { render(); } catch (e) { console.warn('work view', e); }
   }
   const sum = document.querySelector('#cd-ai > summary');

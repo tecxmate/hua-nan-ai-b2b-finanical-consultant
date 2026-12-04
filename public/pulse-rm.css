@@ -1,0 +1,53 @@
+/* PULSE RM portal: two panes, lines not boxes, one big thing per tab. Uses the app.css tokens (Hua Nan colours). */
+body.page-pulse-rm { background:var(--bg); }
+.prm { display:grid; grid-template-columns:280px minmax(0, 1fr); gap:0; max-width:1440px; margin:0 auto; min-height:calc(100vh - var(--hdr) - 40px); }
+.prm-list { border-right:1px solid var(--border); padding:20px 20px 20px 24px; }
+.prm-lh { margin:0 0 8px; font-size:18px; }
+.prm-cl { list-style:none; margin:0; padding:0; }
+.prm-row { display:flex; flex-direction:column; gap:4px; width:100%; text-align:left; padding:12px 8px; background:none; border:0; border-bottom:1px solid var(--border); color:var(--ink); cursor:pointer; font:inherit; }
+.prm-row b { font-size:15px; } .prm-row span { font-size:13px; color:var(--ink-2); }
+.prm-row.on { background:var(--purple-tint); box-shadow:inset 3px 0 0 var(--purple); }
+.prm-main { padding:20px 32px 24px; min-width:0; }
+.prm-head h1 { margin:0; font-size:22px; } .prm-sub { margin:4px 0 0; color:var(--ink-2); font-size:14px; }
+.prm-tabs { display:flex; gap:24px; border-bottom:1px solid var(--border); margin:16px 0 20px; flex-wrap:wrap; }
+.prm-tabs button { background:none; border:0; padding:10px 0; font:inherit; font-size:15px; color:var(--ink-2); cursor:pointer; border-bottom:2px solid transparent; margin-bottom:-1px; }
+.prm-tabs button[aria-selected="true"] { color:var(--ink); font-weight:600; border-bottom-color:var(--purple); }
+.prm-hl { margin:0; font-size:13px; font-weight:600; color:var(--ink-2); }
+.prm-big { margin:4px 0 8px; font-size:40px; line-height:1.15; font-weight:700; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.prm-cap { margin:4px 0; font-size:13px; color:var(--ink-2); overflow-wrap:anywhere; }
+.prm-cta { margin-top:12px; } .prm-done { font-weight:600; color:var(--positive-text); }
+.prm-main .prm-btn { background:var(--purple); color:var(--on-purple); border-color:var(--purple); font-size:16px; padding:10px 20px; }
+.prm-res:empty { display:none; }
+.prm-sum { margin-bottom:20px; padding-bottom:12px; border-bottom:1px solid var(--border); }
+.prm-sum h3, .prm-checks h3, .prm-h3 { margin:0 0 6px; font-size:13px; color:var(--ink-2); font-weight:600; }
+.prm-sum ul, .prm-checks ul, .prm-cond { list-style:none; margin:0; padding:0; }
+.prm-sum li, .prm-checks li { display:flex; justify-content:space-between; gap:16px; padding:6px 0; border-bottom:1px solid var(--border); font-size:14px; }
+.prm-sum li small, .prm-checks li small { color:var(--ink-3); text-align:right; flex:none; max-width:45%; }
+.prm-pts { margin:16px 0 0; padding:0; list-style:none; counter-reset:p; }
+.prm-pts li { display:flex; flex-direction:column; gap:2px; padding:12px 0; border-top:1px solid var(--border); font-size:16px; }
+.prm-pts li span { font-size:13px; color:var(--ink-2); }
+.prm-verdict { margin:0 0 8px; font-size:22px; font-weight:700; }
+.prm-verdict.high { color:var(--danger); } .prm-verdict.medium { color:var(--warning); } .prm-verdict.low { color:var(--positive-text); }
+.prm-chart { width:100%; max-width:900px; height:auto; display:block; }
+.prm-ax text, .prm-safe { font-size:11px; fill:var(--ink-2); }
+.prm-leg { list-style:none; margin:8px 0 16px; padding:0; max-width:900px; }
+.prm-leg li { display:grid; grid-template-columns:14px 160px 1fr auto; gap:10px; align-items:center; padding:5px 0; border-bottom:1px solid var(--border); font-size:13px; }
+.prm-leg i { width:14px; height:3px; border-radius:2px; display:block; }
+.prm-leg em, .prm-sol .bad, .prm-sol .ok { font-style:normal; font-weight:600; }
+.bad { color:var(--danger); } .ok { color:var(--positive-text); }
+.prm-checks { display:grid; grid-template-columns:1fr 1fr; gap:32px; max-width:900px; }
+.prm-checks li.ok span::before { content:"✓ "; } .prm-checks li.bad span::before { content:"→ "; }
+.prm-checks li { color:var(--ink); }
+.prm-sol { width:100%; max-width:900px; border-collapse:collapse; font-size:14px; font-variant-numeric:tabular-nums; }
+.prm-sol th, .prm-sol td { text-align:left; padding:10px 12px 10px 0; border-bottom:1px solid var(--border); vertical-align:top; }
+.prm-sol thead th { font-size:15px; } .prm-sol thead th small { display:block; color:var(--purple); font-size:12px; font-weight:600; }
+.prm-sol tbody th { color:var(--ink-2); font-weight:500; width:150px; }
+.prm-sol .rec { background:var(--purple-tint); padding-left:10px; }
+.prm-sol td { font-size:14px; font-weight:400; } .prm-sol tr.bk th { color:var(--ink-3); } .prm-sol tr.bk:first-of-type th, .prm-sol tr.bk:first-of-type td { border-top:2px solid var(--border-md); }
+.prm-mini { position:relative; display:block; height:6px; margin-top:6px; background:var(--surface-2); border-radius:3px; }
+.prm-mini i { position:absolute; inset:0 auto 0 0; border-radius:3px; } .prm-mini i.ok { background:var(--success); } .prm-mini i.bad { background:var(--danger); }
+.prm-mini em { position:absolute; top:-3px; bottom:-3px; width:2px; background:var(--ink); }
+.prm-h3 { margin-top:20px; } .prm-cond li { padding:6px 0; border-bottom:1px solid var(--border); font-size:14px; }
+.prm-sim { margin-top:20px; font-size:12px; color:var(--ink-3); }
+@media (max-width:820px) { .prm { grid-template-columns:1fr; } .prm-list { border-right:0; border-bottom:1px solid var(--border); padding:16px; } .prm-main { padding:16px; } .prm-checks { grid-template-columns:1fr; } .prm-leg li { grid-template-columns:14px 1fr; } }
+.prm-cta { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:8px 0 16px; } .prm-res { font-size:14px; font-weight:600; color:var(--positive-text); } .prm-main .prm-btn:disabled { opacity:.55; cursor:default; }

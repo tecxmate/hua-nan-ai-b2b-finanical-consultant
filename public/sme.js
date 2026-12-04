@@ -51,7 +51,7 @@
     if (!polling) polling = setInterval(refreshPhone, 4000);
   }
   async function refreshPhone() {
-    if (!sid || !window.Cards) return;
+    if (!sid || !window.Cards || window.Workspace) return; // the plan lives in the workspace, never twice
     let v = null;
     try { const r = await fetch(`/api/case?sid=${encodeURIComponent(sid)}`, { cache:'no-store' }); if (!r.ok) return; v = (await r.json()).case; } catch (e) { return; }
     if (!v || !v.plan_created) return;
