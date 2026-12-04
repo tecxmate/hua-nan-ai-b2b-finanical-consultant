@@ -154,3 +154,22 @@ body.tab-chat .ws { display:none; }
   .chatpane { position:sticky; top:0; height:calc(100dvh - 65px); overflow:auto; border-left:1px solid var(--border); padding-left:24px !important; min-height:0 !important; }
   .gpage.ws-layout .try { display:none !important; }
 }
+
+/* step forms */
+.ws-forms { display:grid; gap:10px; margin-top:12px; }
+.ws-step > summary { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:12px 16px; cursor:pointer; list-style:none; }
+.ws-step > summary::-webkit-details-marker { display:none; }
+.ws-stepbody { padding:0 16px 14px; display:grid; gap:10px; }
+.ws-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px 14px; }
+.ws-ro { display:flex; flex-direction:column; gap:2px; font-size:12px; color:var(--ink-2); min-width:0; }
+.ws-ro b { font-weight:500; font-size:14px; color:var(--ink); overflow-wrap:anywhere; }
+.ws-from { margin:0; font-size:12px; color:var(--ink-3); }
+.ws-ubo, .ws-docs { display:grid; gap:6px; }
+.ws-ubo .s, .ws-docs .s { font-size:12px; color:var(--ink-2); }
+.ws-doc { display:flex; gap:8px; align-items:flex-start; font-size:13px; }
+.ws-doc b { flex:none; width:14px; color:var(--positive-text); } .ws-doc.miss b { color:var(--danger); }
+.ws-doc span { flex:1; } .ws-doc small { display:block; color:var(--ink-3); font-size:11px; }
+.ws-doc .btn.sm { font-size:11px; padding:2px 8px; }
+.ws-acts { display:flex; gap:8px; flex-wrap:wrap; }
+.ws-appr { display:grid; gap:12px; margin-top:12px; }
+@media (max-width: 520px) { .ws-grid { grid-template-columns:1fr; } }

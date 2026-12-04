@@ -20,6 +20,12 @@
     'p.c001':'林美玲', 'p.c001.d':'個人戶：轉帳、信用卡、證券開戶',
     'sms.demo':'簡訊（示範）',
     'sug.biz':'我的經營健檢重點是什麼？', 'sug.fx':'幫我準備日本貨款匯款', 'sug.loan':'幫我預審週轉金貸款', 'sug.acct':'我要開法人帳戶',
+    'f.acct':'d · 線上法人開戶', 'f.loan':'c · 信保／週轉金貸款申請', 'f.fx':'b · 外匯匯款（日本供應商）', 'f.prefill':'AI 預填', 'f.load':'由 AI 預填',
+    'f.company':'公司名稱', 'f.taxid':'統一編號', 'f.found':'設立日期', 'f.capital':'資本額', 'f.addr':'登記地址', 'f.rep':'負責人', 'f.ubo':'實質受益人（持股 ≥25%）',
+    'f.confirm':'我確認負責人與實質受益人資料正確', 'f.esign':'送出並電子簽署', 'f.amount':'申請金額（NT$）', 'f.term':'期數（月）', 'f.purpose':'用途',
+    'f.docs':'文件', 'f.upload':'上傳（示範）', 'f.recheck':'依此金額重新預審', 'f.apply':'送出申請（電子簽署）', 'f.benef':'受款人', 'f.fxamt':'匯出金額',
+    'f.code':'性質別', 'f.inv':'發票號碼', 'f.vdate':'預定匯出日', 'f.fee':'手續費＋郵電費', 'f.release':'送出放行', 'f.needacct':'需先完成法人開戶（d）才能送出放行。',
+    'f.from':'來源：', 'f.cards':'待您確認',
     'sug.factors':'哪些因素影響我的貸款條件？', 'sug.ext':'彙整我們公司的公開資訊', 'sug.tx':'查最近 30 天交易', 'sug.cash':'未來三個月現金夠嗎？',
   };
   const EN = {
@@ -40,6 +46,12 @@
     'p.c001':'林美玲', 'p.c001.d':'Retail: transfers, credit card, securities account',
     'sms.demo':'SMS (示範 demo)',
     'sug.biz':'What does my check-up say?', 'sug.fx':'Prepare the Japanese supplier payment', 'sug.loan':'Pre-check a working-capital loan', 'sug.acct':'Open a corporate account',
+    'f.acct':'d · Online corporate account', 'f.loan':'c · Guaranteed working-capital loan', 'f.fx':'b · FX payment (Japanese supplier)', 'f.prefill':'AI pre-filled', 'f.load':'Pre-fill with AI',
+    'f.company':'Company', 'f.taxid':'Tax ID (統編)', 'f.found':'Established', 'f.capital':'Capital', 'f.addr':'Registered address', 'f.rep':'Representative (負責人)', 'f.ubo':'Beneficial owners (≥25%)',
+    'f.confirm':'I confirm the representative and beneficial owners are correct', 'f.esign':'Submit and e-sign', 'f.amount':'Amount (NT$)', 'f.term':'Term (months)', 'f.purpose':'Purpose',
+    'f.docs':'Documents', 'f.upload':'Upload (示範)', 'f.recheck':'Re-check this amount', 'f.apply':'Submit application (e-sign)', 'f.benef':'Beneficiary', 'f.fxamt':'Amount',
+    'f.code':'Purpose code (性質別)', 'f.inv':'Invoice no.', 'f.vdate':'Value date', 'f.fee':'Fees + cable', 'f.release':'Submit for approval (放行)', 'f.needacct':'Open the corporate account (d) first, then submit for approval.',
+    'f.from':'Source: ', 'f.cards':'Waiting for you',
     'sug.factors':'What drives my loan terms?', 'sug.ext':'Gather our public company data', 'sug.tx':'Show the last 30 days of transactions', 'sug.cash':'Will cash last three months?',
   };
   try { Object.assign(I18N.zh, ZH); Object.assign(I18N.en, EN); } catch (e) {}
@@ -53,7 +65,11 @@
   ];
   const ws = document.getElementById('ws');
   if (!ws) return;
-  const S = { verified: false, customer: null, persona: null, consented: false, dash: {}, plan: null, otpSent: false, smsCode: '', busy: false, shortcut: false };
+  const S = { verified: false, customer: null, persona: null, consented: false, dash: {}, plan: null, otpSent: false, smsCode: '', busy: false, shortcut: false,
+    forms: {}, fresh: {} };
+  // a persistent box for approval cards (e-sign / 放行) raised from the workspace: not rebuilt by render()
+  const main = document.createElement('div'); main.id = 'ws-main'; ws.appendChild(main);
+  const apprBox = document.createElement('div'); apprBox.id = 'ws-approvals'; apprBox.className = 'ws-appr'; ws.appendChild(apprBox);
 
   async function form(tool, args = {}) {
     const r = await fetch(`/api/form/${tool}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sid, args }) });
@@ -106,19 +122,62 @@
     const box = c => c ? `<div class="grp gcard tcard tc-${c.template}${c.fresh ? ' ws-fresh' : ''}" data-template="${c.template}">${c.fresh ? `<p class="ws-ai">${esc(t('ws.ai'))}</p>` : ''}${Cards.html(c)}</div>` : '';
     return head + `<div class="ws-cards">${box(cf)}${box(hr)}${box(cv)}${box(ex)}${box(ac)}${box(tx)}</div>`;
   }
+  const fld = (label, value, attrs = '') => `<label class="ws-f"><span>${esc(label)}</span><input ${attrs} value="${esc(value ?? '')}"></label>`;
+  const ro = (label, value) => `<div class="ws-ro"><span>${esc(label)}</span><b>${esc(value ?? '—')}</b></div>`;
+  const ntd = v => (v == null || !isFinite(Number(v)) ? '—' : 'NT$' + Math.round(Number(v)).toLocaleString('en-US'));
+  const stepStatus = key => ((S.plan && S.plan.steps) || []).find(s => s.key === key) || {};
+  const stepPill = key => { const s = stepStatus(key); return s.status ? `<span class="pill status ${{ done: 'on', waiting_customer: 'warn', waiting_staff: 'warn', blocked: 'bad' }[s.status] || 'off'}"><i class="dot"></i>${esc(LANG === 'en' ? s.status_en : s.status_zh)}</span>` : ''; };
+  function acctForm() {
+    const f = S.forms.acct;
+    const done = ['done', 'waiting_staff'].includes(stepStatus('account_opening').status);
+    const body = !f ? `<button type="button" class="btn" data-load="acct">${esc(t('f.load'))}</button>` : `
+      <div class="ws-grid">${ro(t('f.company'), f.公司名稱)}${ro(t('f.taxid'), f.統一編號)}${ro(t('f.found'), f.設立日期)}${ro(t('f.capital'), ntd(f.資本額))}${ro(t('f.addr'), f.登記地址)}${ro(t('f.rep'), (f.負責人 || {}).name)}</div>
+      <p class="ws-from">${esc(t('f.from'))}${esc(f.資料來源 || '')}</p>
+      <div class="ws-ubo"><span class="s">${esc(t('f.ubo'))}</span>${arr(f.實質受益人).map(u => `<div class="ws-ro"><span>${esc(u.name)}</span><b>${esc(u.share)} · ${esc(u.role)}</b></div>`).join('')}</div>
+      ${done ? '' : `<label class="ws-check"><input type="checkbox" id="acct-ok"><span>${esc(t('f.confirm'))}</span></label>
+      <button type="button" class="primary" id="acct-go" disabled>${esc(t('f.esign'))}</button>`}`;
+    return formBox('acct', t('f.acct'), 'account_opening', body);
+  }
+  function loanForm() {
+    const f = S.forms.loan;
+    const done = ['done', 'waiting_staff', 'waiting_customer'].includes(stepStatus('loan_precheck').status);
+    const body = !f ? `<button type="button" class="btn" data-load="loan">${esc(t('f.load'))}</button>` : `
+      <div class="ws-grid">${fld(t('f.amount'), f.amount, 'id="loan-amt" inputmode="numeric"')}${ro(t('f.term'), f.term_months)}${ro(t('f.purpose'), f.use_of_funds || '')}${ro('DSCR', `${f.dscr_before ?? '—'} → ${f.dscr_after ?? '—'}`)}</div>
+      <p class="ws-from">${esc(f.program || '')}</p>
+      <div class="ws-docs"><span class="s">${esc(t('f.docs'))}</span>${arr(f.documents).map(d => `<div class="ws-doc ${d.status === 'missing' ? 'miss' : ''}"><b>${d.status === 'missing' ? '✗' : d.status === 'pending' ? '…' : '✓'}</b><span>${esc(d.doc)}<small>${esc(d.source || '')}</small></span>${d.status === 'missing' ? `<button type="button" class="btn sm" disabled>${esc(t('f.upload'))}</button>` : ''}</div>`).join('')}</div>
+      ${done ? '' : `<div class="ws-acts"><button type="button" class="btn" id="loan-re">${esc(t('f.recheck'))}</button><button type="button" class="primary" id="loan-go">${esc(t('f.apply'))}</button></div>`}`;
+    return formBox('loan', t('f.loan'), 'loan_precheck', body);
+  }
+  function fxForm() {
+    const f = S.forms.fx;
+    const st = stepStatus('fx_remittance').status;
+    const ready = ['waiting_staff', 'done'].includes(stepStatus('account_opening').status);
+    const body = !f ? `<button type="button" class="btn" data-load="fx">${esc(t('f.load'))}</button>` : `
+      <div class="ws-grid">${ro(t('f.benef'), `${f.payee || ''}（${f.country || ''}）${f.swift ? ' · ' + f.swift : ''}`)}${ro(t('f.fxamt'), `${f.currency || ''} ${Number(f.fx_amount || 0).toLocaleString('en-US')} ≈ ${ntd(f.twd)}`)}
+      ${ro(t('f.code'), `${f.purpose_code || ''} ${f.purpose || ''}`)}${ro(t('f.inv'), (String(f.basis || '').match(/供應商發票 (\S+?)：/) || [])[1] || '—')}${ro(t('f.vdate'), f.value_date)}${ro(t('f.fee'), f.fees ? `${ntd(f.fees.handling)} + ${ntd(f.fees.cable)}` : '—')}</div>
+      ${st === 'done' || st === 'waiting_customer' ? '' : ready ? `<button type="button" class="primary" id="fx-go">${esc(t('f.release'))}</button>` : `<p class="ws-from">${esc(t('f.needacct'))}</p>`}`;
+    return formBox('fx', t('f.fx'), 'fx_remittance', body);
+  }
+  function formBox(key, title, step, body) {
+    const open = S.fresh[key] || (S.plan && S.plan.next_action && S.plan.next_action.key === step);
+    return `<details class="grp ws-step${S.fresh[key] ? ' ws-fresh' : ''}" data-k="${key}"${open ? ' open' : ''}><summary><span class="t b">${esc(title)}</span>${stepPill(step)}</summary>
+      ${S.fresh[key] ? `<p class="ws-ai">${esc(t('ws.ai'))}</p>` : ''}<div class="ws-stepbody">${body}</div></details>`;
+  }
   function plan() {
-    if (S.plan) return `<div class="grp gcard tcard tc-service_plan">${Cards.html({ template: 'service_plan', data: S.plan })}</div>`;
+    if (S.plan) return `<div class="grp gcard tcard tc-service_plan">${Cards.html({ template: 'service_plan', data: S.plan })}</div>`
+      + `<div class="ws-forms">${acctForm()}${loanForm()}${fxForm()}</div>`;
     if (S.consented) return `<button type="button" class="primary" id="ws-plan-btn">${esc(t('ws.p.make'))}</button>`;
     return `<p class="ws-wait">${esc(t('ws.p.wait'))}</p>`;
   }
   function render() {
     const step = !S.verified ? 1 : !S.consented && (PERSONAS.find(x => x.id === S.customer) || {}).sme !== false ? 2 : 3;
-    ws.innerHTML = `<h1 class="title ws-title">${esc(t('ws.title'))}</h1>` +
+    main.innerHTML = `<h1 class="title ws-title">${esc(t('ws.title'))}</h1>` +
       sec(1, t('ws.s1'), signIn(), step === 1 ? 'on' : 'done') + sec(2, t('ws.s2'), consent(), step === 2 ? 'on' : S.consented ? 'done' : '') +
       sec(3, t('ws.s3'), dash(), S.consented || Object.keys(S.dash).length ? 'on' : '') + sec(4, t('ws.s4'), plan(), S.plan ? 'on' : '') +
-      `<div id="ws-approvals"></div>`;
+      '';
     wire();
     Object.values(S.dash).forEach(c => { c.fresh = false; });
+    S.fresh = {};
   }
   function wire() {
     ws.querySelectorAll('.ws-persona').forEach(b => b.onclick = () => persona(b.dataset.p));
@@ -129,6 +188,13 @@
     if (q('ws-consent-btn')) q('ws-consent-btn').onclick = () => giveConsent();
     if (q('ws-plan-btn')) q('ws-plan-btn').onclick = () => run(async () => { const j = await form('create_service_plan'); if (j.output && j.output.case) S.plan = j.output.case; });
     const sw = ws.querySelector('.ws-switch'); if (sw) sw.onclick = () => location.reload();
+    ws.querySelectorAll('[data-load]').forEach(b => b.onclick = () => run(() => loadForm(b.dataset.load)));
+    if (q('acct-ok')) q('acct-ok').onchange = e => { q('acct-go').disabled = !e.target.checked; };
+    if (q('acct-go')) q('acct-go').onclick = () => run(async () => { await form('start_corporate_account_opening', { owner_confirmed: true }); await refreshPlan(); });
+    if (q('loan-re')) q('loan-re').onclick = () => run(async () => { const a = Number(String(q('loan-amt').value).replace(/[^\d.]/g, '')); await loadLoan(a > 0 ? a : undefined); });
+    if (q('loan-go')) q('loan-go').onclick = () => run(async () => { const a = Number(String(q('loan-amt').value).replace(/[^\d.]/g, ''));
+      if (a > 0 && a !== Number(S.forms.loan.amount)) await loadLoan(a); await form('apply_sme_loan', a > 0 ? { amount: a } : {}); await refreshPlan(); });
+    if (q('fx-go')) q('fx-go').onclick = () => run(async () => { await loadForm('fx'); await refreshPlan(); });
   }
   async function run(fn) {
     if (S.busy) return; S.busy = true; ws.classList.add('busy');
@@ -197,19 +263,34 @@
       tab('ws');
     });
   }
+  async function loadLoan(amount) {
+    const j = await form('precheck_sme_loan', amount ? { amount } : {});
+    if (j.output && !j.output.error) S.forms.loan = j.output;
+  }
+  async function loadForm(k) {
+    if (k === 'acct') { const j = await form('start_corporate_account_opening', {}); if (j.output && j.output.form) S.forms.acct = j.output.form; }
+    if (k === 'loan') await loadLoan();
+    if (k === 'fx') { const j = await form('prepare_fx_remittance', {}); if (j.card) S.forms.fx = j.card.data; }
+    await refreshPlan();
+  }
+  async function refreshPlan() { const st = await whoIs(); if (st.case) S.plan = st.case; }
   async function whoIs() {
     try { const r = await fetch(`/api/case?sid=${encodeURIComponent(sid)}`, { cache: 'no-store' }); return r.ok ? await r.json() : {}; } catch (e) { return {}; }
   }
 
   // ---------- cards from forms and from the chat ----------
-  const WS_TEMPLATES = new Set(['cashflow_chart', 'health_report', 'service_plan', 'account_summary', 'transactions_table', 'external_profile', 'credit_view']);
+  const WS_TEMPLATES = new Set(['cashflow_chart', 'health_report', 'service_plan', 'account_summary', 'transactions_table', 'external_profile', 'credit_view',
+    'loan_precheck', 'fx_remittance']);
   /** Takes the workspace's cards (dashboard, plan); returns the rest for the chat. */
   function takeCards(cards) {
     const rest = [];
     let took = false;
     for (const c of cards || []) {
       if (!c || !WS_TEMPLATES.has(c.template)) { rest.push(c); continue; }
-      if (c.template === 'service_plan') S.plan = c.data; else S.dash[c.template] = { ...c, fresh: true };
+      if (c.template === 'service_plan') S.plan = c.data;
+      else if (c.template === 'loan_precheck') { S.forms.loan = c.data; S.fresh.loan = true; }
+      else if (c.template === 'fx_remittance') { S.forms.fx = c.data; S.fresh.fx = true; }
+      else S.dash[c.template] = { ...c, fresh: true };
       if (c.template === 'cashflow_chart' || c.template === 'health_report') S.consented = true;
       took = true;
     }
@@ -217,6 +298,10 @@
     return rest;
   }
   async function afterChat(j) {
+    // the AI pre-filled the account-opening form in the chat: show it in the workspace
+    const ac = arr(j && j.calls).filter(c => c.tool === 'start_corporate_account_opening' && c.output && c.output.form).pop();
+    if (ac) { S.forms.acct = ac.output.form; S.fresh.acct = true; badge(); }
+    if (arr(j && j.calls).some(c => /^(apply_sme_loan|start_corporate_account_opening|prepare_fx_remittance|request_rm|precheck_sme_loan)$/.test(c.tool))) { await refreshPlan(); render(); }
     if (j && j.verified && !S.verified) {
       const st = await whoIs();
       if (st.verified) { S.verified = true; S.customer = st.customer_id; render(); syncSuggest(); }
@@ -251,5 +336,12 @@
   tab('ws');
   render();
   window.addEventListener('langchange', () => { render(); syncSuggest(); });
-  window.Workspace = { takeCards, afterChat, render, tab };
+  /** Where an approval card (e-sign / 放行) for the SME journey goes: the workspace, which also comes to the front. */
+  function approvalTarget(p) {
+    if (!window.SME || SME.cardKind(p) === 'pay') return null;
+    tab('ws');
+    setTimeout(() => apprBox.scrollIntoView({ block: 'center', behavior: 'smooth' }), 50);
+    return apprBox;
+  }
+  window.Workspace = { takeCards, afterChat, render, tab, approvalTarget };
 })();

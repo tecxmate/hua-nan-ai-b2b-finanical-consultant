@@ -107,7 +107,8 @@ function approvalCard(p) {
   yes.onclick = () => call(true);
   no.onclick = () => call(false);
   cards.push({ cd, cdw, exp, st, expire: () => finish(false, T('ap.expired')) });
-  log.appendChild(d);
+  const target = (window.Workspace && Workspace.approvalTarget(p)) || log;
+  target.appendChild(d);
   // the hero: bring the card's top into view, not the bottom of the log
   bringIntoView(d); // the whole card, buttons included, when it fits
 }
