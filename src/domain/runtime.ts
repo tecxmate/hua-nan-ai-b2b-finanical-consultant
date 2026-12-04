@@ -34,6 +34,7 @@ import * as gw from "./gateway.ts";
 import * as sme from "./sme.ts";
 import * as retail from "./retail.ts";
 import * as sec from "./securities.ts";
+import * as jr from "./journey.ts";
 import * as rv from "./review.ts";
 import { ACTION_ZH } from "./labels.ts";
 
@@ -47,7 +48,7 @@ export type Approval = { approval_id: number; status: string; confirm_code: stri
 
 export { TOOL_DEFS, SYSTEM_PROMPT, VOICE_PROMPT, toSpeech } from "./tools.ts";
 
-const TOOLS: Record<string, bank.Tool> = { ...bank.TOOLS, ...sme.TOOLS, ...retail.TOOLS, ...sec.TOOLS };
+const TOOLS: Record<string, bank.Tool> = { ...bank.TOOLS, ...sme.TOOLS, ...retail.TOOLS, ...sec.TOOLS, ...jr.TOOLS };
 /** Names of every tool the runtime can run. */
 export const TOOL_NAMES: string[] = Object.keys(TOOLS);
 
@@ -164,9 +165,10 @@ function preview(ctx: Ctx, s: bank.Session, name: string, a: A): { before: unkno
 /** Drop + create + seed every domain table (and clear sessions). Dates relative to `now`, Taipei. */
 export function resetAll(db: Db, now?: Date): void {
   const ctx = ctxOf(db, now);
-  for (const stmt of [...bank.SCHEMA, ...gw.SCHEMA, ...sme.SCHEMA, ...retail.SCHEMA, ...sec.SCHEMA, ...rv.SCHEMA]) run(ctx, stmt);
+  for (const stmt of [...bank.SCHEMA, ...gw.SCHEMA, ...sme.SCHEMA, ...retail.SCHEMA, ...sec.SCHEMA, ...jr.SCHEMA, ...rv.SCHEMA]) run(ctx, stmt);
   bank.seed(ctx);
   sme.seed(ctx);
+  jr.seed(ctx);
   gw.seed(ctx);
   retail.seed(ctx);
   rv.seed(ctx);
@@ -247,6 +249,7 @@ export function consoleSnapshot(db: Db, now?: Date): Record<string, unknown> {
   snap.approvals = (snap.approvals as Row[]).map(({ confirm_code: _drop, ...rest }) => rest);
   snap.sme = sme.snapshot(ctx);
   snap.securities_applications = sec.snapshot(ctx);
+  snap.sme_cases = jr.snapshot(ctx);
   snap.change_requests = rv.listChangeRequests(ctx);
   return snap;
 }
@@ -258,6 +261,13 @@ export function decideApproval(db: Db, id: number, approve: boolean, code: strin
 /** Pending approvals INCLUDING confirm_code — only for the customer's banking-app view. */
 export function pendingApprovals(db: Db, customerId?: string | null): Row[] {
   return gw.pendingApprovals(ctxOf(db), customerId ?? null);
+}
+
+/** The SME case tracker (service plan + step statuses) for a session's verified customer, or null. */
+export function caseForSession(db: Db, sid: string, now?: Date): Record<string, unknown> | null {
+  const ctx = ctxOf(db, now);
+  const s = bank.loadSession(ctx, sid);
+  return s.verified ? jr.caseForCustomer(ctx, s.customer_id) : null;
 }
 
 export function cashflowForecast(db: Db, customerId: string, scenario: string, now?: Date): Record<string, unknown> {
@@ -278,6 +288,8 @@ export function correctionStats(db: Db): Row[] {
 
 const INTERNAL_EXECUTORS: Record<string, (ctx: Ctx, params: Row, customerId: string | null) => Row> = {
   securities_final_approval: (ctx, p, cid) => sec.finalApprove(ctx, p, cid),
+  sme_credit_review: (ctx, p, cid) => jr.creditApprove(ctx, p, cid),
+  corporate_kyc_review: (ctx, p, cid) => jr.kycApprove(ctx, p, cid),
 };
 
 /**

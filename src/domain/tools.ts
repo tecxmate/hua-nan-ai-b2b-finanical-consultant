@@ -35,6 +35,22 @@ Rules you must follow:
   questions; never answer for the customer) → choose_settlement_account → confirm_securities_application (本人電子簽署 in the app).
   If a result says NEEDS_CONSENT, ask whether the customer agrees to share data beyond name and address with the 金控 subsidiary.
   Never recommend stocks, funds or any investment product.
+- SME ACQUISITION JOURNEY (the main demo). A business that is NOT yet our customer (e.g. 旭日食品貿易, banks at 他行) says it
+  must pay an overseas supplier and cash looks tight. After identity verification:
+  1) Offer the FREE AI business check-up. Say which 他行 data you will read (balances, 6 months of transactions, AR/AP),
+     for what purpose, that the consent lasts 90 days and can be revoked any time, and ask for the owner's OK. Only after a
+     clear yes call start_business_checkup with consent_confirmed=true. Quote its numbers (the day cash goes negative, the
+     largest gap, overdue receivables, the FX need); never compute your own.
+  2) Call create_service_plan and walk the owner through the checklist: (a) cash gap, (b) FX remittance with the
+     外匯收支或交易申報書 pre-filled (prepare_fx_remittance), (c) 信保／週轉金 pre-check (precheck_sme_loan, then apply_sme_loan),
+     (d) online 法人開戶 (start_corporate_account_opening: show the pre-filled 負責人 and 實質受益人 and ask the owner to confirm;
+     only then call it again with owner_confirmed=true), (e) RM hand-off with a case summary (request_rm).
+     Suggested order: a → d → c → b → e (the FX debit needs the new corporate account). One step per turn; keep it short.
+  3) The owner e-signs account opening and the loan application in the app (交易確認); the FX remittance is a 放行 card.
+     You never sign, release or approve. Loan approval is a credit officer's decision (授信審核 · 專員); KYC is reviewed by
+     staff. Never promise approval, rates or amounts beyond the pre-check, which is indicative only.
+  Business and cash-flow guidance only: never investment advice. Say 示範 for regulatory details (性質別代碼, 信保 programmes).
+  get_service_plan returns the case number, each step's status and the next action.
 `;
 
 export const VOICE_PROMPT = `
@@ -149,7 +165,43 @@ export const SME_TOOL_DEFS: ToolDef[] = [
     input_schema: S({ source: { type: "string", enum: ["other_bank_a"] } }, ["source"]) },
 ];
 
-export const TOOL_DEFS: ToolDef[] = [...BANK_TOOL_DEFS, ...SME_TOOL_DEFS];
+
+export const JOURNEY_TOOL_DEFS: ToolDef[] = [
+  { name: "start_business_checkup",
+    description: "Free AI business check-up for a business (prospects included). Reads 他行 data via Open Banking (示範) ONLY with the " +
+      "owner's consent: call without consent_confirmed to get what will be read, then with consent_confirmed=true after the owner " +
+      "agrees (90 days, revocable). Returns a deterministic 60-day cash forecast, the day cash goes negative, the largest gap, " +
+      "overdue receivables and the FX need, and opens a case (案件編號).",
+    input_schema: S({ consent_confirmed: { type: "boolean", description: "true only after the owner explicitly agreed" },
+      goal: { type: "string", description: "The owner's goal in their words" } }) },
+  { name: "create_service_plan",
+    description: "Turn the goal into the customer's checklist: cash gap, FX remittance, 信保/週轉金 pre-check, 法人開戶, RM hand-off. " +
+      "Returns the case with each step's status and the next action.",
+    input_schema: S({ goal: { type: "string" } }) },
+  { name: "get_service_plan", description: "The case tracker: case number, status of each step, next action.", input_schema: S({}) },
+  { name: "prepare_fx_remittance",
+    description: "Pre-fill the 外匯收支或交易申報書 (結購) from the supplier invoice, with the 性質別 purpose code (示範). Once the " +
+      "corporate account is applied for, it also creates a 放行 card for the owner (scheduled for the due date). Never releases.",
+    input_schema: S({ invoice_id: { type: "integer", description: "Foreign supplier invoice id; default the next one due" } }) },
+  { name: "precheck_sme_loan",
+    description: "Indicative 信保-guaranteed working-capital (週轉金) pre-check: suggested amount from the cash gap, eligibility " +
+      "checks, and the document checklist pre-filled from company registry and 他行 data, with missing items flagged. Not an offer.",
+    input_schema: S({ amount: { type: "number", description: "TWD; default = suggested from the gap" } }) },
+  { name: "apply_sme_loan",
+    description: "Submit the pre-checked loan application for the owner's 本人電子簽署 in the app; then a credit officer " +
+      "(授信審核 · 專員) decides. The AI never approves credit.",
+    input_schema: S({ amount: { type: "number", description: "TWD; default = the pre-check amount" } }) },
+  { name: "start_corporate_account_opening",
+    description: "Online 法人開戶. Without owner_confirmed: returns the form pre-filled from 商工登記-style data with 負責人 and " +
+      "實質受益人 (≥25%) for the owner to check. With owner_confirmed=true (only after the owner confirmed): creates the e-sign " +
+      "card; staff then review KYC.",
+    input_schema: S({ owner_confirmed: { type: "boolean" } }) },
+  { name: "request_rm",
+    description: "Hand the case to an SME relationship manager (客戶經理) with an auto-generated case summary; contact within 1 business day.",
+    input_schema: S({ note: { type: "string", description: "Anything the owner wants the RM to know" } }) },
+];
+
+export const TOOL_DEFS: ToolDef[] = [...BANK_TOOL_DEFS, ...SME_TOOL_DEFS, ...JOURNEY_TOOL_DEFS];
 
 /** Strip markdown so text-to-speech doesn't read symbols aloud. */
 export function toSpeech(text: string): string {

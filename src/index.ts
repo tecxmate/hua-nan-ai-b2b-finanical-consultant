@@ -8,6 +8,7 @@
 //   POST /api/reset                drop and reseed this tenant's bank
 //   GET  /api/tools                POST /api/tools/:name {sid, args}
 //   GET  /api/approvals/pending    with confirm codes (the customer's app)
+//   GET  /api/case?sid=            the SME case tracker for that conversation's verified customer
 //   GET  /api/whoami               staff: {role, tenant, join_url, mcp_url, turns_left, bank}; customer: {role, turns_left}
 //   POST /api/audio?sid=&role=     raw audio body (webm/ogg/mp4/wav, ≤2 MB) → {audio_id}; GET /api/audio/:id
 //   GET  /api/interactions?sid=    transcript lines [{id, ts, role, text, channel, audio_id, meta}]
@@ -342,6 +343,7 @@ async function api(req: Request, env: Env, url: URL, who: Auth): Promise<Respons
   if (req.method === "GET" && path === "/api/forecast") return json(await bank.forecast(url.searchParams.get("scenario") || "base"));
   if (req.method === "GET" && path === "/api/tools") return json(await bank.tools());
   if (req.method === "GET" && path === "/api/approvals/pending") return json(await bank.pending(url.searchParams.get("customer_id")));
+  if (req.method === "GET" && path === "/api/case") return json(await bank.caseFor(String(url.searchParams.get("sid") ?? "").slice(0, 64)));
   if (post && path === "/api/reset") {
     if (!(await toolAllowed(req, env))) return json({ detail: LIMIT_REACHED }, 429);
     return json(await bank.reset());

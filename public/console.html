@@ -9,6 +9,7 @@
 <link rel="icon" type="image/svg+xml" href="brand/tecxmate-mark-purple.svg">
 <link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="grouped.css">
+<link rel="stylesheet" href="sme.css">
 <script>
   try { const t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
 </script>
@@ -40,7 +41,7 @@
   </div>
 </header>
 
-<main class="work" id="work">
+<main class="work has-case" id="work">
   <section class="card atwork" aria-labelledby="aw-h">
     <div class="ch"><div><h2 id="aw-h">AI 行員 正在做什麼 <span class="en">· Agent at work</span></h2></div><span class="sp"></span><span class="mut sm" id="aw-who"></span></div>
     <ul class="perms" id="perms" aria-label="權限 Permissions">
@@ -52,6 +53,10 @@
     </ul>
     <div class="tlwrap" id="tlwrap"><ol class="steps" id="steps" aria-live="polite"></ol></div>
     <div class="older" id="older"></div>
+  </section>
+  <section class="card smecase" id="smecase" aria-labelledby="sme-h">
+    <div class="ch"><div><h2 id="sme-h">服務計畫・案件 <span class="en">· Service plan &amp; case</span></h2></div></div>
+    <div class="sme-list" id="smecase-list"></div>
   </section>
   <section class="card needs" aria-labelledby="nd-h">
     <div class="ch"><div><h2 id="nd-h">需要你 <span class="en">· Needs you</span> <span class="n" id="n-needs"></span></h2></div></div>
@@ -176,5 +181,6 @@
 <script src="qr.js"></script>
 <script src="common.js"></script>
 <script src="console.js"></script>
+<script src="sme.js"></script>
 </body>
 </html>

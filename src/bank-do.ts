@@ -105,7 +105,7 @@ export type ChatOut = {
   suggestion_id?: number;
 };
 
-const SCHEMA = "tw-2026.12.04-5-hold"; // v4: checks/outcome/QA samples + _sessions/_suggestions/_llm_checks
+const SCHEMA = "tw-2026.12.04-6-sme-journey"; // v4: checks/outcome/QA samples + _sessions/_suggestions/_llm_checks
 
 export class BankDO extends DurableObject<Env> {
   sql: SqlStorage;
@@ -344,6 +344,12 @@ export class BankDO extends DurableObject<Env> {
 
   reject(id: number): Record<string, unknown> {
     return decideApproval(this.db, id, false, null);
+  }
+
+  /** The SME case tracker for this conversation's verified customer (customer app), or {case: null}. */
+  caseFor(sid: string): { case: Record<string, unknown> | null } {
+    const f = (domain as unknown as { caseForSession?: (db: Db, sid: string) => Record<string, unknown> | null }).caseForSession;
+    return { case: typeof f === "function" && sid ? f(this.db, sid) : null };
   }
 
   forecast(scenario = "base"): Record<string, unknown> {

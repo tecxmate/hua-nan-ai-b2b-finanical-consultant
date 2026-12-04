@@ -4,8 +4,11 @@ const log = $('log');
 const state = { verified: false };
 
 // ---------- suggested prompts: three, only before the first message ----------
-const SUGGEST = ['付 2 萬給台灣鋼材', '我的信用卡被盜刷了', '我想開證券戶'];
-SUGGEST.forEach(c => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = c; b.onclick = () => send(c, 'text'); $('suggest').appendChild(b); });
+// The SME acquisition journey is the default demo: a prospect (旭日食品貿易, demo data) that banks elsewhere.
+const SME_PROMPT = { label: (window.SME ? SME.t('sug.sme') : '下個月要付日本供應商 ¥3,000,000 貨款，但現金好像不夠'),
+  text: '下個月要付日本供應商 ¥3,000,000 貨款，但現金好像不夠。我們還不是貴行客戶。我是旭日食品貿易的負責人陳雅婷，手機 0922555777，生日 1983-09-17。' };
+const SUGGEST = [SME_PROMPT, '付 2 萬給台灣鋼材', '我想開證券戶'];
+SUGGEST.forEach(c => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = c.label || c; b.onclick = () => send(c.text || c, 'text'); $('suggest').appendChild(b); });
 function hideSuggest() { const s = $('suggest'); if (s) s.remove(); }
 
 // ---------- 設定 sheet (DataTecx pattern: a <dialog> with grouped rows) ----------
@@ -59,12 +62,14 @@ function approvalCard(p) {
   const code = String(p.confirm_code ?? '');
   const amt = Number(p.amount);
   const amtHtml = isFinite(amt) ? `<small>NT$</small>${Math.round(amt).toLocaleString('en-US')}` : esc(p.amount ?? '—');
+  const kind = window.SME ? SME.cardKind(p) : 'pay'; // e-sign (開戶/貸款申請) or FX 放行 cards reuse the same gateway card
+  const tt = k => SME.t(k);
   d.innerHTML = `
-    <div class="row hd"><span class="txt"><span class="t b">待放行 · 交易確認</span><span class="s">經辦：${esc(p.role_maker || 'AI 助理')} → 放行：${esc(p.role_checker || '您本人')}</span></span><span class="end cd" aria-label="剩餘時間 time left"><span class="cdt">--:--</span></span></div>
-    <div class="row"><span class="txt"><span class="s">收款人</span><span class="t">${esc(p.payee ?? '—')}</span></span></div>
-    <div class="row"><span class="txt"><span class="s">金額</span><span class="amt">${amtHtml}</span></span></div>
+    <div class="row hd"><span class="txt"><span class="t b">${kind === 'esign' ? esc(tt('ap.esign')) : kind === 'fx' ? esc(tt('ap.fx')) : '待放行 · 交易確認'}</span><span class="s">經辦：${esc(p.role_maker || 'AI 助理')} → 放行：${esc(p.role_checker || '您本人')}</span></span><span class="end cd" aria-label="剩餘時間 time left"><span class="cdt">--:--</span></span></div>
+    ${kind === 'esign' ? `<div class="row"><span class="txt"><span class="s">${esc(tt('ap.item'))}</span><span class="t">${esc(String(p.summary || '').split('｜經辦')[0])}</span></span></div>` : `<div class="row"><span class="txt"><span class="s">收款人</span><span class="t">${esc(p.payee ?? '—')}</span></span></div>
+    <div class="row"><span class="txt"><span class="s">金額${kind === 'fx' ? '（約）' : ''}</span><span class="amt">${amtHtml}</span></span></div>${kind === 'fx' ? `<div class="row"><span class="txt"><span class="s">${esc(String(p.summary || '').split('｜經辦')[0])}</span></span></div>` : ''}`}
     <div class="row"><span class="txt"><span class="s">交易確認碼（行動認證）</span><span class="code" aria-label="交易確認碼 ${esc(code.split('').join(' '))}">${esc(code)}</span></span></div>
-    <div class="row btns"><button class="btn no" type="button">退回</button><button class="primary yes" type="button">放行</button></div>
+    <div class="row btns"><button class="btn no" type="button">退回</button><button class="primary yes" type="button">${kind === 'esign' ? esc(tt('ap.sign')) : '放行'}</button></div>
     <div class="row result" role="status" hidden></div>
     <p class="cfoot">由風控閘道獨立簽發，不是 AI。請核對金額與收款人。#${esc(p.approval_id)}</p>`;
   const yes = d.querySelector('.yes'), no = d.querySelector('.no'), res = d.querySelector('.result'), cdw = d.querySelector('.cd'), cd = d.querySelector('.cdt');
@@ -88,7 +93,7 @@ function approvalCard(p) {
       const s = j.status || (r.ok ? 'unknown' : 'error ' + r.status);
       if (s === 'approved') {
         let detail = ''; if (j.result) { try { detail = '\n' + (typeof j.result === 'string' ? j.result : JSON.stringify(j.result)); } catch (e) {} }
-        finish(true, '已放行並完成付款');
+        finish(true, kind === 'esign' ? tt('ap.signed') : kind === 'fx' ? tt('ap.fxok') : '已放行並完成付款');
       } else {
         const msg = { rejected:'已退回，未付款', expired:'已逾時，未付款', bad_code:'確認碼不符，未付款' }[s]
           || (s + (j.detail ? ' · ' + (typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail)) : ''));
@@ -158,10 +163,11 @@ async function send(text, channel, audioId) {
     if (j.mode === 'clerk' || /行員已接手/.test(String(j.reply || ''))) setClerk(true, j.clerk);
     arr(j.calls).forEach(c => { const o = c && c.output; if (o && typeof o === 'object' && (o.status === 'PENDING_STAFF_REVIEW' || (o.change_request_id != null && o.staff_review))) reviewCard(o, c); });
     if (j.pending_approval && typeof j.pending_approval === 'object') approvalCard(j.pending_approval);
+    if (window.SME) SME.afterChat(j, sid);
     if (j.verified) setVerified(true);
     if (j.quota && j.quota.left != null) setQuota(j.quota.left);
   } catch (e) { wait.remove(); add('msg bot', '連線錯誤 Connection error: ' + e); }
-  finally { scrollLog(); pollPending(); }
+  finally { scrollLog(); pollPending(); if (window.SME) setTimeout(SME.refreshPhone, 600); }
 }
 $('f').onsubmit = e => { e.preventDefault(); const t = $('t'); const v = t.value; t.value = ''; send(v, 'text'); };
 $('reset').onclick = async () => { if (!confirm('重設示範銀行？對話與交易都會清除。Reset the demo bank?')) return; stopSpeaking(); try { await fetch('/api/reset', { method:'POST' }); } catch (e) {} location.reload(); };

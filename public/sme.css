@@ -1,0 +1,27 @@
+/* SME journey cards: light, few boxes; uses the Tecxmate tokens from app.css. */
+.sme-steps { list-style:none; margin:0; padding:0; }
+.sme-step { display:flex; align-items:center; gap:10px; padding:8px 0; border-top:1px solid var(--border); }
+.sme-step:first-child { border-top:0; }
+.sme-step .txt { flex:1; min-width:0; display:flex; flex-direction:column; }
+.sme-step .t { font-size:14px; color:var(--ink); }
+.sme-step .s { font-size:12px; color:var(--ink-2); overflow-wrap:anywhere; }
+.sme-step.done .t { color:var(--ink-2); }
+.sme-k { flex:none; width:20px; height:20px; border-radius:var(--r-pill); display:inline-grid; place-items:center; font-size:11px; font-weight:600;
+  color:var(--purple-dark); background:var(--purple-tint); }
+.sme-step.done .sme-k { color:var(--positive-text); background:var(--success-tint); }
+.sme-step.blocked .sme-k { color:var(--danger); background:var(--danger-tint); }
+.sme-step .pill { flex:none; white-space:nowrap; }
+.sme-plan .sme-steps { padding:0 16px; }
+.sme-bar { display:block; flex:1; height:6px; border-radius:var(--r-pill); background:var(--surface-2); overflow:hidden; }
+.sme-bar .sme-fill { display:block; height:100%; background:var(--purple); border-radius:inherit; transition:width .4s ease; }
+.sme-prog { font-variant-numeric:tabular-nums; font-weight:600; color:var(--purple-dark); }
+/* console column */
+.work.has-case { grid-template-columns:minmax(0,5fr) minmax(0,3fr) minmax(0,3fr); }
+.smecase .sme-list { overflow:auto; min-height:0; display:flex; flex-direction:column; gap:20px; padding:0 20px 20px; }
+.sme-case { display:flex; flex-direction:column; gap:8px; }
+.sme-case .sme-bar { flex:none; }
+.sme-case + .sme-case { border-top:1px solid var(--border); padding-top:16px; }
+.sme-h { display:flex; align-items:baseline; gap:8px; }
+.sme-h .sp { flex:1; }
+.sme-next { margin:0; font-size:13px; color:var(--purple-dark); font-weight:600; }
+@media (max-width: 1100px) { .work.has-case { grid-template-columns:1fr; } }

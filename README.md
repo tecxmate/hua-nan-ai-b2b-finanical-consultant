@@ -25,6 +25,7 @@ All banks, people and companies are fictional; the demo bank code is 999. The ru
 
 - **Retail:** 約定 and 非約定 transfers (fees, limits, 警示 block), the credit-card statement and payment (循環利息 note), 定存 解約 (八折) and 續存, 卡片掛失 (credit and debit), disputes, 拒絕行銷 and 共同行銷 consent, and 證券開戶 (KYC, 交割帳戶, e-sign, staff final approval; rules in `docs/research/tw-securities-opening.md`).
 - **SME:** the AI CFO (consented multi-bank data, cash-flow forecast, collection reminders, supplier payments).
+- **SME acquisition journey (the default demo):** a prospect that banks elsewhere (C007, phone 0922555777, birthday 1983-09-17) gets a free AI business check-up on consented 他行 data: the day its cash goes negative, the gap, overdue receivables and the FX need. A service plan follows: FX 申報書 pre-filled, a 信保/週轉金 pre-check with a document checklist, online 法人開戶 and an RM hand-off. The customer e-signs and 放行s; 授信審核 and KYC are staff change requests. A case tracker shows on the phone (`GET /api/case?sid=`) and in the console. Code: `src/domain/journey.ts`.
 
 ## How it runs
 
@@ -54,7 +55,7 @@ Sources and the [UNVERIFIED] marks are in `docs/research/`. Check any figure you
 ```bash
 npm install
 npm test                                              # Worker + MCP tests
-node --experimental-strip-types test/domain.test.mjs  # 46 domain tests, no Cloudflare needed
+node --experimental-strip-types test/domain.test.mjs  # 86 domain tests, no Cloudflare needed
 npm run check                                         # tsc
 cp .dev.vars.example .dev.vars && npm run dev         # local, http://localhost:8787
 npx wrangler deploy                                   # see DEPLOY.md (secrets: ANTHROPIC_API_KEY, IP_SALT)

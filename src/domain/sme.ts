@@ -172,12 +172,16 @@ function getCashflowForecast(ctx: Ctx, s: Session, a: A): Row {
   return cashflowForecast(ctx, s.customer_id, a.scenario === undefined ? "base" : a.scenario);
 }
 
-const TONES: Record<string, (v: { cp: unknown; id: unknown; amt: number; due: unknown; state: string }) => string> = {
+type ToneVars = { cp: unknown; id: unknown; amt: number; due: unknown; state: string; me: string };
+const TONES: Record<string, (v: ToneVars) => string> = {
   polite: (v) => `您好，${v.cp} 敬啟：本公司發票 #${v.id}（金額 NT$${fmt0(v.amt)}，到期日 ${v.due}）${v.state}，` +
-    "煩請撥冗安排付款。若已付款請忽略本通知，謝謝您的支持。福爾摩沙精密有限公司 敬上",
+    `煩請撥冗安排付款。若已付款請忽略本通知，謝謝您的支持。${v.me} 敬上`,
   firm: (v) => `${v.cp} 您好：發票 #${v.id}（金額 NT$${fmt0(v.amt)}，到期日 ${v.due}）${v.state}。請於 7 日內完成付款，` +
-    "如有疑問請與本公司聯繫。福爾摩沙精密有限公司",
+    `如有疑問請與本公司聯繫。${v.me}`,
 };
+/** The sender's company name: the customer name before the 負責人 bracket. */
+const companyOf = (ctx: Ctx, cid: string | null) =>
+  String(one(ctx, "SELECT name FROM customers WHERE id=?", cid)?.name ?? "").split("（")[0] || "本公司";
 
 function draftCollectionReminder(ctx: Ctx, s: Session, a: A): Row {
   const e = needSme(ctx, s);
@@ -196,7 +200,7 @@ function draftCollectionReminder(ctx: Ctx, s: Session, a: A): Row {
     }
     const days = daysBetween(T, String(r.due));
     const state = days < 0 ? `已逾期 ${-days} 天` : `將於 ${days} 天後到期`;
-    const body = TONES[tone as string]({ cp: r.counterparty, id: r.id, amt: Number(r.amount), due: r.due, state });
+    const body = TONES[tone as string]({ cp: r.counterparty, id: r.id, amt: Number(r.amount), due: r.due, state, me: companyOf(ctx, s.customer_id) });
     const { lastId } = run(ctx, "INSERT INTO drafts (customer_id, invoice_id, counterparty, tone, body, status, created) VALUES (?,?,?,?,?,?,?)",
       s.customer_id, r.id, r.counterparty, tone, body, "draft", nowIso(ctx));
     drafts.push({ draft_id: lastId, invoice_id: r.id, to: r.counterparty, body });

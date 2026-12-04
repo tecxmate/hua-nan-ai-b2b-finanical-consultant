@@ -71,9 +71,9 @@ const verifyAs = (db, sid, cid) => {
 
 // ---------------------------------------------------------------- module surface
 
-test("TOOL_DEFS: 34 tools, Anthropic format, all runnable", () => {
-  assert.equal(rt.TOOL_DEFS.length, 34);
-  assert.equal(new Set(rt.TOOL_DEFS.map((t) => t.name)).size, 34);
+test("TOOL_DEFS: 42 tools, Anthropic format, all runnable", () => {
+  assert.equal(rt.TOOL_DEFS.length, 42);
+  assert.equal(new Set(rt.TOOL_DEFS.map((t) => t.name)).size, 42);
   assert.deepEqual(new Set(rt.TOOL_DEFS.map((t) => t.name)), new Set(rt.TOOL_NAMES));
   for (const t of rt.TOOL_DEFS) {
     assert.equal(typeof t.description, "string");
@@ -1045,7 +1045,7 @@ test("correctionStats: simulated pilot rows + live outcomes, autonomy tiers, rec
 
 // ================================================================ full test-and-fix pass
 
-const CUSTOMERS = ["C001", "C002", "C003", "C004", "C005", "C006"];
+const CUSTOMERS = ["C001", "C002", "C003", "C004", "C005", "C006", "C007"];
 /** Plausible arguments per tool (some will legitimately fail for some customers). */
 const VALID = {
   verify_identity: { phone: "0912345678", birthday: "1988-03-14" }, confirm_otp: { code: "123456" },
@@ -1063,6 +1063,9 @@ const VALID = {
   renew_deposit: { deposit_id: "TD-77821" }, report_lost_debit_card: { card_no: "5420-****-****-4455", reason: "lost" },
   start_securities_account_opening: { purpose: "投資" }, submit_risk_profile: { answers: ["a", "b", "c", "b", "a"] },
   choose_settlement_account: { account_id: "4455" }, confirm_securities_application: {}, get_securities_application: {},
+  start_business_checkup: { consent_confirmed: true, goal: "付日本貨款" }, create_service_plan: { goal: "付日本貨款" },
+  get_service_plan: {}, prepare_fx_remittance: { invoice_id: 1 }, precheck_sme_loan: { amount: 600000 },
+  apply_sme_loan: { amount: 600000 }, start_corporate_account_opening: { owner_confirmed: true }, request_rm: { note: "請來電" },
 };
 const GARBAGE = [null, 0, -1, 1e308, NaN, "", "abc", [], [null], {}, { x: { y: 1 } }, true];
 function argVariants(name) {
@@ -1094,7 +1097,7 @@ function userText(r) {
     replacement: o.replacement, next_steps: o.next_steps, reason: o.error === "NEEDS_CONSENT" ? o.reason : undefined };
 }
 
-test("sweep: all 34 tools × C001–C006 × valid/garbage/extra args, verified and unverified — clean errors, never a throw", () => {
+test("sweep: all 42 tools × C001–C007 × valid/garbage/extra args, verified and unverified — clean errors, never a throw", () => {
   let calls = 0;
   for (const cid of CUSTOMERS) {
     const db = fresh();
@@ -1517,6 +1520,163 @@ test("e2e: console keys, forecast, unverified external caller, reject unknown", 
   assert.equal(rt.cashflowForecast(db, "C004", "delay50").first_negative_day, 60);
   assert.equal(ex(db, "ext", "pay_supplier", { payee: "台灣鋼材", amount: 1, purpose: "x" }).gateway.decision, "block");
   assert.ok(["not_found", "rejected"].includes(rt.decideApproval(db, 999, false, null).status));
+});
+
+
+// ================================================================ SME acquisition journey (C007 prospect)
+
+const pending = (db) => rt.pendingApprovals(db, "C007");
+const sign = (db, ap) => rt.decideApproval(db, ap.approval_id, true, ap.confirm_code ?? db.all("SELECT confirm_code FROM approvals WHERE id=?", ap.approval_id)[0].confirm_code, T0);
+const step = (v, key) => v.steps.find((s) => s.key === key);
+
+test("journey: prospect C007 needs consent before any 他行 data is read", () => {
+  const db = fresh();
+  const sid = verify(db, "j0", "0922555777", "1983-09-17");
+  assert.equal(db.all("SELECT segment FROM customers WHERE id='C007'")[0].segment, "PROSPECT");
+  const r = ex(db, sid, "start_business_checkup", {});
+  assert.equal(r.gateway.decision, "allow");
+  assert.equal(r.output.status, "NEEDS_CONSENT");
+  assert.equal(r.output.checkup, undefined);
+  assert.equal(db.all("SELECT count(*) AS n FROM consents WHERE customer_id='C007'")[0].n, 0);
+  assert.equal(db.all("SELECT count(*) AS n FROM sme_cases")[0].n, 0);
+  // non-business customers are refused
+  const s1 = verifyAs(db, "j0b", "C001");
+  assert.equal(ex(db, s1, "start_business_checkup", { consent_confirmed: true }).output.error, "NOT_BUSINESS_CUSTOMER");
+  // unverified is blocked by the gateway
+  assert.equal(ex(db, "anon", "start_business_checkup", { consent_confirmed: true }).gateway.decision, "block");
+});
+
+test("journey: check-up is deterministic: negative day, gap, overdue AR, FX need, revocable consent", () => {
+  const db = fresh();
+  const sid = verify(db, "j1", "0922555777", "1983-09-17");
+  const r = ex(db, sid, "start_business_checkup", { consent_confirmed: true, goal: "下個月付日本供應商 ¥3,000,000" });
+  const ck = r.output.checkup;
+  assert.match(r.output.case_no, /^SME-20261204-\d{3}$/);
+  assert.equal(ck.start_cash, 1_150_000);
+  assert.equal(ck.first_negative_day, 28);
+  assert.equal(ck.first_negative_date, "2027-01-01");
+  assert.match(ck.first_negative_trigger, /外匯匯出｜山田水産/);
+  assert.equal(ck.cash_gap, 461_300); // 1,150,000 −420k −180k +260k −95k −120k −636,300 −420k
+  assert.equal(ck.lowest_day, 31);
+  assert.deepEqual(ck.overdue_receivables.map((x) => x.counterparty), ["美味餐飲集團股份有限公司", "港都海產行"]);
+  assert.equal(ck.overdue_total, 525_000);
+  assert.equal(ck.fx_needs[0].currency, "JPY");
+  assert.equal(ck.fx_needs[0].amount, 3_000_000);
+  assert.equal(ck.fx_needs[0].twd_estimate, 636_300);
+  assert.equal(r.output.consent.active, true);
+  assert.deepEqual(r.output.consent.scopes, ["balances", "transactions"]);
+  // the consent is revocable (staff-reviewed revoke, as for every consent change)
+  const rv = ex(db, sid, "revoke_consent", { source: "other_bank_a" });
+  assert.equal(rv.output.status, "PENDING_STAFF_REVIEW");
+  accept(db, rv.output.change_request_id);
+  const again = ex(db, sid, "start_business_checkup", {});
+  assert.equal(again.output.status, "NEEDS_CONSENT");
+});
+
+test("journey: full SME acquisition: plan → account (e-sign + KYC) → loan (e-sign + 授信審核 · 專員) → FX 放行 → RM", () => {
+  const db = fresh();
+  const sid = verify(db, "j2", "0922555777", "1983-09-17");
+  ex(db, sid, "start_business_checkup", { consent_confirmed: true });
+  let v = ex(db, sid, "create_service_plan", {}).output.case;
+  assert.equal(v.steps.length, 5);
+  assert.deepEqual(v.steps.map((s) => s.key), ["cashflow_gap", "fx_remittance", "loan_precheck", "account_opening", "rm_handoff"]);
+  assert.equal(step(v, "cashflow_gap").status, "done");
+  assert.equal(v.progress, "1/5");
+  assert.equal(v.next_action.key, "account_opening"); // a → d → c → b → e
+
+  // (b) FX before the account exists: pre-filled 申報書, no 放行 card
+  let fx = ex(db, sid, "prepare_fx_remittance", {});
+  assert.equal(fx.gateway.decision, "allow");
+  assert.equal(fx.output.status, "PREPARED");
+  assert.equal(fx.approval, null);
+  assert.match(fx.output.form.匯款性質, /進口貨款/);
+  assert.match(fx.output.form.性質別代碼, /示範/);
+  assert.equal(fx.output.form.統一編號, "90070071");
+  assert.equal(fx.output.form.結購金額, 3_000_000);
+  assert.match(fx.output.form.性質別依據, /YS-2026-1187/);
+
+  // (d) 法人開戶: pre-filled form first, then e-sign card only after the owner confirms
+  const draft = ex(db, sid, "start_corporate_account_opening", {});
+  assert.equal(draft.gateway.decision, "allow");
+  assert.equal(draft.output.status, "NEEDS_OWNER_CONFIRMATION");
+  assert.deepEqual(draft.output.form.實質受益人.map((u) => u.name), ["陳雅婷", "林志明"]);
+  const ac = ex(db, sid, "start_corporate_account_opening", { owner_confirmed: true });
+  assert.equal(ac.gateway.decision, "step_up");
+  assert.equal(ac.output.status, "PENDING_CUSTOMER_APPROVAL");
+  assert.ok(!JSON.stringify(ac.output).includes(ac.approval.confirm_code));
+  assert.equal(step(rt.caseForSession(db, sid, T0), "account_opening").status, "waiting_customer");
+  const signed = sign(db, ac.approval);
+  assert.equal(signed.status, "approved", JSON.stringify(signed));
+  assert.equal(step(rt.caseForSession(db, sid, T0), "account_opening").status, "waiting_staff");
+  const kycCr = rt.listChangeRequests(db, "pending").find((c) => c.action === "corporate_kyc_review");
+  assert.match(kycCr.summary, /法人開戶 KYC 覆核 · 專員/);
+  const kyc = accept(db, kycCr.id);
+  assert.equal(kyc.status, "executed", JSON.stringify(kyc));
+  assert.equal(step(rt.caseForSession(db, sid, T0), "account_opening").status, "done");
+  assert.equal(db.all("SELECT segment FROM customers WHERE id='C007'")[0].segment, "SME");
+
+  // (c) loan pre-check: indicative, documents pre-filled, missing flagged
+  const pc = ex(db, sid, "precheck_sme_loan", {});
+  assert.equal(pc.gateway.decision, "allow");
+  assert.equal(pc.output.amount, 600_000); // ceil(461,300 × 1.2 / 100k) × 100k
+  assert.equal(pc.output.indicative, true);
+  assert.match(pc.output.program, /即時保/);
+  assert.ok(pc.output.documents.some((d) => d.status === "prefilled"));
+  assert.ok(pc.output.documents.some((d) => d.status === "from_other_bank"));
+  assert.ok(pc.output.missing.length >= 3);
+  assert.match(pc.output.note, /授信專員/);
+  const la = ex(db, sid, "apply_sme_loan", {});
+  assert.equal(la.gateway.decision, "step_up");
+  assert.equal(la.output.status, "PENDING_CUSTOMER_APPROVAL");
+  assert.equal(step(rt.caseForSession(db, sid, T0), "loan_precheck").status, "waiting_customer");
+  assert.equal(sign(db, la.approval).status, "approved");
+  const credit = rt.listChangeRequests(db, "pending").find((c) => c.action === "sme_credit_review");
+  assert.match(credit.summary, /^授信審核 · 專員｜旭日食品貿易有限公司/);
+  assert.match(credit.summary, /缺件：/);
+  assert.equal(step(rt.caseForSession(db, sid, T0), "loan_precheck").status, "waiting_staff");
+  // the AI cannot approve credit: no tool does it, and the domain refuses to approve twice
+  assert.ok(!rt.TOOL_NAMES.includes("sme_credit_review"));
+  assert.equal(accept(db, credit.id).status, "executed");
+  assert.equal(step(rt.caseForSession(db, sid, T0), "loan_precheck").status, "done");
+
+  // (b) FX again: now a 放行 card, scheduled on release
+  fx = ex(db, sid, "prepare_fx_remittance", {});
+  assert.equal(fx.gateway.decision, "step_up");
+  assert.ok(fx.gateway.checks.find((c) => c.id === "corp_account_ready").pass);
+  assert.equal(fx.approval.amount, 636_300);
+  assert.match(fx.approval.summary, /JPY 3,000,000/);
+  assert.equal(step(rt.caseForSession(db, sid, T0), "fx_remittance").status, "waiting_customer");
+  assert.equal(sign(db, fx.approval).status, "approved");
+  assert.equal(step(rt.caseForSession(db, sid, T0), "fx_remittance").status, "done");
+
+  // (e) RM hand-off with a case summary
+  const rm = ex(db, sid, "request_rm", { note: "希望週三下午聯絡" });
+  assert.match(rm.output.case_summary, /SME-20261204-001/);
+  assert.match(rm.output.case_summary, /最大缺口 NT\$461,300/);
+  v = rm.output.case;
+  assert.equal(v.progress, "5/5");
+  assert.equal(v.status, "completed");
+  assert.equal(v.next_action, null);
+  const con = rt.consoleSnapshot(db, T0);
+  assert.equal(con.sme_cases[0].case_no, "SME-20261204-001");
+  assert.ok(con.tickets.some((t) => t.kind === "sme_rm_handoff"));
+});
+
+test("journey: rejected e-sign and declined credit show truthfully on the tracker", () => {
+  const db = fresh();
+  const sid = verify(db, "j3", "0922555777", "1983-09-17");
+  ex(db, sid, "start_business_checkup", { consent_confirmed: true });
+  ex(db, sid, "precheck_sme_loan", { amount: 500000 });
+  const la = ex(db, sid, "apply_sme_loan", {});
+  rt.decideApproval(db, la.approval.approval_id, false, null, T0);
+  assert.equal(step(rt.caseForSession(db, sid, T0), "loan_precheck").status, "in_progress");
+  const la2 = ex(db, sid, "apply_sme_loan", {});
+  sign(db, la2.approval);
+  const credit = rt.listChangeRequests(db, "pending").find((c) => c.action === "sme_credit_review");
+  rt.decideChangeRequest(db, credit.id, false, "授信專員", "營收資料不足", T0);
+  assert.equal(step(rt.caseForSession(db, sid, T0), "loan_precheck").status, "blocked");
+  assert.equal(ex(db, sid, "apply_sme_loan", {}).output.error, "ALREADY_SUBMITTED");
+  assert.equal(ex(db, sid, "precheck_sme_loan", { amount: -5 }).output.error, "BAD_ARGUMENTS");
 });
 
 console.log(`\n${passed} passed, ${failures.length} failed`);

@@ -23,7 +23,7 @@ export const STAFF_REQUIRED = new Set(["update_contact_preferences", "open_dispu
 export const PROTECTIVE = new Set(["freeze_card", "report_lost_debit_card"]);
 /** Other writes that run on an allow decision; a deterministic sample goes to QA. */
 export const QA_WRITE_ACTIONS = new Set(["draft_collection_reminder", "start_securities_account_opening",
-  "submit_risk_profile", "choose_settlement_account", "handoff_to_human"]);
+  "submit_risk_profile", "choose_settlement_account", "handoff_to_human", "start_business_checkup", "request_rm"]);
 /** Share of auto-executed writes sampled for QA (示範). */
 export const QA_SAMPLE_RATE = 0.2;
 
@@ -36,6 +36,8 @@ export const AUTONOMY: Record<string, Autonomy> = {
   request_financing_consult: "one_click", transfer_funds: "one_click", pay_supplier: "one_click", terminate_deposit: "one_click",
   open_dispute: "human_led", confirm_securities_application: "human_led", securities_final_approval: "human_led",
   start_securities_account_opening_review: "human_led",
+  sme_credit_review: "human_led", corporate_kyc_review: "human_led", apply_sme_loan: "human_led",
+  start_corporate_account_opening: "human_led", prepare_fx_remittance: "one_click",
 };
 
 const PILOT: [string, number, number, number][] = [

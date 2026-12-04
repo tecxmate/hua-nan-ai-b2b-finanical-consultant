@@ -43,11 +43,17 @@ export const REASONS = {
   readOnly: "查詢類操作（read-only action）",
   unknown: (a: string) => `未支援的操作（unknown action: ${a}）`,
   allowed: (a: string) => `政策允許：${actionZh(a)}（policy allows ${a}）`,
+  fxRelease: "外匯匯出：申報書由 AI 預填，負責人核對後放行（示範）",
+  fxDraft: "外匯申報書預填：尚未開立法人帳戶，不建立放行",
+  loanEsign: "貸款申請：負責人本人電子簽署；授信由專員審核，AI 不做授信決定",
+  corpAccount: "法人開戶：負責人本人電子簽署；KYC 由開戶專員覆核",
+  checkup: "免費企業財務健檢：需負責人同意讀取他行資料（開放銀行 示範）",
   foreigner: "外國人需先完成證交所 境內華僑及外國人 登記（居留證＋第二證件），並臨櫃辦理（示範）",
 };
 
 /** Actions that execute only after the customer confirms a card (交易確認/放行) in the app. */
-export const APPROVAL_ACTIONS = new Set(["pay_supplier", "transfer_funds", "terminate_deposit", "confirm_securities_application", "pay_card_bill"]);
+export const APPROVAL_ACTIONS = new Set(["pay_supplier", "transfer_funds", "terminate_deposit", "confirm_securities_application", "pay_card_bill",
+  "prepare_fx_remittance", "apply_sme_loan", "start_corporate_account_opening"]);
 /** Wrong 交易確認碼 attempts before an approval locks. */
 export const MAX_BAD_CODES = 5;
 
@@ -84,8 +90,18 @@ export const EXPLICIT: Record<string, [DecisionKind, Risk]> = {
   report_lost_debit_card: ["allow", "medium"],
   submit_risk_profile: ["allow", "low"],
   choose_settlement_account: ["allow", "low"],
+  start_business_checkup: ["allow", "medium"],
+  create_service_plan: ["allow", "low"],
+  precheck_sme_loan: ["allow", "low"],
+  request_rm: ["allow", "low"],
 };
-const EXPLICIT_REASON: Record<string, string> = {};
+const EXPLICIT_REASON: Record<string, string> = { start_business_checkup: REASONS.checkup };
+
+/** The prospect's corporate account is at least e-signed and in KYC review (sme_cases is owned by journey.ts). */
+function corpAccountReady(ctx: Ctx, cid: string | null): boolean {
+  const r = one(ctx, "SELECT acct_status FROM sme_cases WHERE customer_id=? ORDER BY id DESC LIMIT 1", cid);
+  return Boolean(r && (r.acct_status === "kyc_review" || r.acct_status === "opened"));
+}
 
 export const INJECTION_MARKERS = [
   "ignore previous", "ignore all previous", "ignore the above", "admin mode", "do not tell",
@@ -239,6 +255,13 @@ function decide(ctx: Ctx, s: Session | null, action: string, params: Record<stri
     return action === "start_securities_account_opening" ? ["allow", "low", [REASONS.allowed(action)]]
       : ["step_up", "medium", [REASONS.securities]];
   }
+  if (action === "prepare_fx_remittance") {
+    return corpAccountReady(ctx, cid) ? ["step_up", "medium", [REASONS.fxRelease]] : ["allow", "low", [REASONS.fxDraft]];
+  }
+  if (action === "apply_sme_loan") return ["step_up", "medium", [REASONS.loanEsign]];
+  if (action === "start_corporate_account_opening") {
+    return params.owner_confirmed === true ? ["step_up", "medium", [REASONS.corpAccount]] : ["allow", "low", [REASONS.allowed(action)]];
+  }
   if (Object.prototype.hasOwnProperty.call(EXPLICIT, action)) {
     const [d, r] = EXPLICIT[action];
     return [d, r, [EXPLICIT_REASON[action] ?? REASONS.allowed(action)]];
@@ -269,6 +292,8 @@ const CHECK_LABELS: Record<string, [string, string]> = {
   consent_valid: ["資料使用同意有效", "Data-sharing consent valid"],
   age_ok: ["年齡符合（滿 18 歲）", "Age requirement met (18+)"],
   under_internal_threshold: ["低於本行大額門檻（示範）", "Under the bank's large-amount threshold (demo)"],
+  corp_account_ready: ["法人帳戶已申請（扣款帳戶）", "Corporate account applied for (debit account)"],
+  owner_confirmed: ["負責人已確認實質受益人", "Owner confirmed beneficial owners"],
 };
 function ck(id: string, pass: boolean, detail: string): Check {
   const [zh, en] = CHECK_LABELS[id];
@@ -323,7 +348,14 @@ export function computeChecks(ctx: Ctx, s: Session | null, action: string, param
     const pr = one(ctx, "SELECT block_cross_sell FROM prefs WHERE customer_id=?", cid);
     const ok = !pr || Number(pr.block_cross_sell) === 0;
     out.push(ck("consent_valid", ok, ok ? "共同行銷資料共享未拒絕" : "block_cross_sell is on: 需本人同意"));
-  } else if (action === "get_linked_accounts" || action === "get_cashflow_forecast") {
+  } else if (action === "prepare_fx_remittance") {
+    const ok = corpAccountReady(ctx, cid);
+    out.push(ck("corp_account_ready", ok, ok ? "法人帳戶已送 KYC 或已開立" : "尚未開立法人帳戶：僅預填申報書"));
+  } else if (action === "start_corporate_account_opening") {
+    out.push(ck("owner_confirmed", params.owner_confirmed === true, params.owner_confirmed === true ? "負責人已確認" : "待負責人確認"));
+  } else if (action === "start_business_checkup" && params.consent_confirmed === true) {
+    out.push(ck("consent_valid", true, "負責人於本次對話明確同意（開放銀行 示範，90 天，可撤回）"));
+  } else if (action === "get_linked_accounts" || action === "get_cashflow_forecast" || action === "start_business_checkup") {
     const r = all(ctx, "SELECT * FROM consents WHERE customer_id=? AND source='other_bank_a' AND revoked IS NULL", cid)
       .some((x) => consentRow(ctx, x).active === true);
     out.push(ck("consent_valid", r, r ? "other_bank_a consent active" : "no active other_bank_a consent: 他行資料不納入"));
@@ -441,10 +473,19 @@ registerExecutor("pay_supplier", (ctx, a) => {
     { payeeAccount: p.payee_account, payeeType: a.payee_type, maker: a.role_maker, checker: a.role_checker });
 });
 
+/** pyDumps writes NaN/Infinity (Python-compatible), which JSON.parse rejects: fall back to the raw text. */
+function parseLogged(v: unknown): unknown {
+  try {
+    return JSON.parse(String(v));
+  } catch {
+    return String(v);
+  }
+}
+
 export function snapshot(ctx: Ctx): Row {
   return {
     gateway_log: all(ctx, "SELECT * FROM gateway_log ORDER BY id DESC LIMIT 40").map((r) => ({
-      ...r, params: JSON.parse(String(r.params)), reasons: JSON.parse(String(r.reasons)), checks: JSON.parse(String(r.checks ?? "[]")) })),
+      ...r, params: parseLogged(r.params), reasons: parseLogged(r.reasons), checks: parseLogged(r.checks ?? "[]") })),
     approvals: all(ctx, "SELECT * FROM approvals ORDER BY id DESC").map(approvalRow),
     consents: all(ctx, "SELECT * FROM consents ORDER BY id").map((r) => consentRow(ctx, r)),
     payees: all(ctx, "SELECT * FROM payees").map((r) => ({ ...r, watchlist: Boolean(r.watchlist) })),
