@@ -23,7 +23,7 @@
     'si.get':'取得驗證碼', 'si.sent':'驗證碼已傳送至 {p}', 'si.otp':'請輸入 6 位數簡訊驗證碼', 'si.login':'登入', 'si.resend':'重新取得',
     'si.fail':'驗證失敗，請確認手機號碼與生日。', 'si.failbiz':'驗證失敗，請確認統一編號、負責人手機號碼與生日。', 'si.badotp':'驗證碼不正確，請重新輸入。',
     'si.notify':'華南銀行', 'si.sms':'您的驗證碼為 {c}，5分鐘內有效，請勿提供他人。', 'si.now':'現在', 'si.tap':'點一下即可帶入',
-    'si.lead':'登入以取得免費經營健檢與財務建議。', 'si.bdayph':'例：1983-09-17', 'si.bdaybad':'請輸入出生日期，例：1983-09-17。', 'si.phonehint':'請輸入 8–10 位數字的手機號碼。', 'si.taxhint':'統一編號為 8 位數字（可留空）。', 'si.codehint':'請輸入 6 位數驗證碼。',
+    'si.lead':'登入以取得免費經營健檢與財務建議。', 'si.bdayph':'例：1983-09-17', 'si.bdaybad':'請輸入出生日期。', 'si.phonehint':'請輸入手機號碼。', 'si.taxhint':'統一編號為 8 位數字（可留空）。', 'si.codehint':'請輸入 6 位數驗證碼。',
     'sug.biz':'健檢重點', 'sug.fx':'準備日本匯款', 'sug.loan':'預審週轉金', 'sug.acct':'開法人帳戶',
     'f.acct':'d · 線上法人開戶', 'f.loan':'c · 信保／週轉金貸款申請', 'f.fx':'b · 外匯匯款（日本供應商）', 'f.prefill':'AI 預填', 'f.load':'由 AI 預填',
     'f.company':'公司名稱', 'f.taxid':'統一編號', 'f.found':'設立日期', 'f.capital':'資本額', 'f.addr':'登記地址', 'f.rep':'負責人', 'f.ubo':'實質受益人（持股 ≥25%）',
@@ -54,7 +54,7 @@
     'si.get':'Get code', 'si.sent':'Code sent to {p}', 'si.otp':'Enter the 6-digit SMS code', 'si.login':'Sign in', 'si.resend':'Send again',
     'si.fail':"We couldn't verify those details. Please check your mobile number and birthday.", 'si.failbiz':"We couldn't verify those details. Please check the tax ID, mobile number and birthday.", 'si.badotp':'That code is not right. Please try again.',
     'si.notify':'Hua Nan Bank', 'si.sms':'Hua Nan Bank: your verification code is {c}, valid for 5 minutes. Do not share it.', 'si.now':'now', 'si.tap':'Tap to fill in',
-    'si.lead':'Sign in for a free business check-up and financial advice.', 'si.bdayph':'YYYY-MM-DD', 'si.bdaybad':'Please enter a birthday, e.g. 1983-09-17.', 'si.phonehint':'Please enter a mobile number of 8–10 digits.', 'si.taxhint':'The tax ID has 8 digits (or leave it empty).', 'si.codehint':'Please enter the 6-digit code.',
+    'si.lead':'Sign in for a free business check-up and financial advice.', 'si.bdayph':'YYYY-MM-DD', 'si.bdaybad':'Please enter a birthday.', 'si.phonehint':'Please enter a mobile number.', 'si.taxhint':'The tax ID has 8 digits (or leave it empty).', 'si.codehint':'Please enter the 6-digit code.',
     'sug.biz':'Check-up summary', 'sug.fx':'Prepare FX payment', 'sug.loan':'Pre-check a loan', 'sug.acct':'Open a company account',
     'f.acct':'d · Online corporate account', 'f.loan':'c · Guaranteed working-capital loan', 'f.fx':'b · FX payment (Japanese supplier)', 'f.prefill':'AI pre-filled', 'f.load':'Pre-fill with AI',
     'f.company':'Company', 'f.taxid':'Tax ID', 'f.found':'Established', 'f.capital':'Capital', 'f.addr':'Registered address', 'f.rep':'Representative', 'f.ubo':'Beneficial owners (≥25%)',
@@ -242,21 +242,20 @@
   const normDate = v => { const m = /^(\d{4})[-/.]?(\d{1,2})[-/.]?(\d{1,2})$/.exec(String(v || '').trim()); return m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : ''; };
   function hintOf() {
     const ph = S.inp.phone.replace(/\D/g, '');
-    if (ph.length < 8 || ph.length > 10) return t('si.phonehint');
-    if (!normDate(S.inp.bday)) return t('si.bdaybad');
-    if (S.mode === 'biz' && S.inp.taxid && S.inp.taxid.replace(/\D/g, '').length !== 8) return t('si.taxhint');
+    if (!ph.length) return t('si.phonehint');
+    if (!String(S.inp.bday || '').trim()) return t('si.bdaybad');
     return '';
   }
   async function sendCode() {
     await run(async () => {
       S.err = '';
-      const args = { phone: S.inp.phone.replace(/\D/g, ''), birthday: normDate(S.inp.bday), kind: S.mode === 'biz' ? 'business' : 'personal' };
+      const args = { phone: S.inp.phone.replace(/\D/g, ''), birthday: normDate(S.inp.bday) || String(S.inp.bday || '').trim(), kind: S.mode === 'biz' ? 'business' : 'personal' };
       if (S.mode === 'biz' && S.inp.taxid) args.tax_id = S.inp.taxid.replace(/\D/g, '');
       const j = await form('verify_identity', args);
       if (j.output && j.output.step === 'OTP_SENT') {
         S.otpSent = true; S.sentTo = maskP(args.phone); S.smsCode = codeOf(j.demo_sms);
         if (S.smsCode) otpBanner(S.smsCode);
-      } else S.err = hintOf() || t('si.phonehint');
+      } else S.err = hintOf() || (LANG === 'en' ? 'Something went wrong. Please try again.' : '系統暫時無法完成，請再試一次。');
     });
   }
   async function confirmCode(code) {

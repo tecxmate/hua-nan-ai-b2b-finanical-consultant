@@ -146,7 +146,8 @@ test("admit anyone: known details map to the seed; unknown details create a new 
   assert.ok(acc.length >= 2);
   assert.ok(ex(db, "r", "get_cards").output.cards.length >= 1);
   // only missing fields fail
-  assert.equal(ex(db, "m", "verify_identity", { phone: "12", birthday: "x" }).output.error, "MISSING_FIELDS");
+  assert.equal(ex(db, "m", "verify_identity", { phone: "", birthday: "" }).output.error, "MISSING_FIELDS");
+  assert.equal(ex(db, "m2", "verify_identity", { phone: "0966860601", birthday: "2345-23-45" }).output.step, "OTP_SENT"); // a typo never blocks
 });
 
 test("forecast base", () => {
