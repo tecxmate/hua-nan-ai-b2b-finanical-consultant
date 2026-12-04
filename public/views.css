@@ -103,3 +103,7 @@
 .ws-sec + .ws-sec { padding-top:20px; }
 .ws-h { margin-bottom:12px !important; }
 .ws-title { padding-left:0 !important; padding-right:0 !important; }
+
+/* action levels L1–L4: small text badges, no boxes */
+.lvl { font-size:10px; font-weight:700; letter-spacing:.3px; vertical-align:1px; }
+.lvl.l1 { color:var(--ink-3); } .lvl.l2 { color:#1f6feb; } .lvl.l3 { color:var(--purple-dark); } .lvl.l4 { color:#b25d00; }

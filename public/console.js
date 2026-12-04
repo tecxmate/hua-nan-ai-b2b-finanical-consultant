@@ -667,6 +667,12 @@ function paramsText(input) {
   if (p.changes && typeof p.changes === 'object') bits.push(Object.keys(p.changes).map(k => LANG === 'en' ? k.replace(/^block_/, 'no ').replace(/_/g, ' ') : (FIELD[k] || k)).join(LANG === 'en' ? ', ' : '、'));
   return bits.join(' · ');
 }
+// Action levels (Jensen): L1 info · L2 analysis/recommendation · L3 controlled workflow (case, prefill, booking, signing
+// request) · L4 credit decision, signing, drawdown: humans only, the AI never executes. A label on the existing gateway.
+const L2_TOOLS = /^(business_health_report|get_credit_factors|gather_external_profile|get_cashflow_forecast|precheck_sme_loan|list_invoices)$/;
+const levelOf = name => (L2_TOOLS.test(name) ? 2 : READS.test(name) ? 1 : 3);
+const LVL_TIP = { 1: 'L1 資訊 info', 2: 'L2 分析建議 analysis', 3: 'L3 受控流程 controlled workflow', 4: 'L4 人工決定 humans only' };
+const lvl = n => ` <span class="lvl l${n}" title="${esc(LVL_TIP[n])}">L${n}</span>`;
 function stepsFor(lines) {
   const crById = new Map(crRows.map(q => [String(q.id), q]));
   const apprById = new Map(arr(lastConsole && lastConsole.approvals).map(a => [String(a.id ?? a.approval_id), a]));
@@ -687,8 +693,8 @@ function stepsFor(lines) {
       const dec = decWord(g.decision);
       // the template card the server derived from this tool's output (cards.js), shown under the step that produced it
       const cardStep = () => { if (m.card && window.Cards) { const h = Cards.html(m.card); if (h) S('k', 'ai', T('st.card'), `<div class="grp gcard tcard tc-${esc(m.card.template)}">${h}</div>`, { cls: 'cardstep' }); } };
-      if (READS.test(name) && g.decision !== 'block') { S('q', 'ai', T('st.looked'), `${esc(actLabel(name))}${name === 'suggest_action' && input.name ? '：' + esc(actLabel(input.name)) : ''} <span class="gwmini ${dec[0]}">${esc(T('gw.mini', { d: dec[1] }))}</span>`, { cls: 'read' }); cardStep(); return; }
-      S('p', 'ai', T('st.prep'), `${esc(actLabel(name))}${paramsText(input) ? ' · ' + esc(paramsText(input)) : ''}`, { cls: 'prep' });
+      if (READS.test(name) && g.decision !== 'block') { S('q', 'ai', T('st.looked'), `${lvl(levelOf(name))} ${esc(actLabel(name))}${name === 'suggest_action' && input.name ? '：' + esc(actLabel(input.name)) : ''} <span class="gwmini ${dec[0]}">${esc(T('gw.mini', { d: dec[1] }))}</span>`, { cls: 'read' }); cardStep(); return; }
+      S('p', 'ai', T('st.prep'), `${lvl(levelOf(name))} ${esc(actLabel(name))}${paramsText(input) ? ' · ' + esc(paramsText(input)) : ''}`, { cls: 'prep' });
       const crq = out.change_request_id != null ? crById.get(String(out.change_request_id)) : null;
       const rules = ruleLine(g, crq);
       const blocked = g.decision === 'block' || out.error === 'BLOCKED_BY_POLICY';
@@ -696,13 +702,13 @@ function stepsFor(lines) {
       if (blocked) return;
       if (out.status === 'PENDING_STAFF_REVIEW') {
         const st = crq ? crq.status : 'pending';
-        if (st === 'pending') S('w', 'staff', T('st.waitstaff'), crq && arr(crq.mismatches).length ? `<span class="rule bad">${esc(T('st.mmfix'))}</span>` : '', { cls: 'wait' });
-        else if (st === 'rejected') S('w', 'staff', T('st.staffno'), '', { cls: 'stop' });
-        else S('w', 'staff', T('st.staffok'), crq && crq.outcome === 'accepted_with_edits' ? esc(T('st.edited')) : '', { cls: 'done' });
+        if (st === 'pending') S('w', 'staff', T('st.waitstaff'), lvl(4) + (crq && arr(crq.mismatches).length ? `<span class="rule bad">${esc(T('st.mmfix'))}</span>` : '') + '', { cls: 'wait' });
+        else if (st === 'rejected') S('w', 'staff', T('st.staffno'), lvl(4), { cls: 'stop' });
+        else S('w', 'staff', T('st.staffok'), lvl(4) + (crq && crq.outcome === 'accepted_with_edits' ? esc(T('st.edited')) : ''), { cls: 'done' });
       } else if (out.approval_id != null || /CUSTOMER_APPROVAL|PENDING_APPROVAL/i.test(String(out.status || ''))) {
         const a = apprById.get(String(out.approval_id)); const st = a ? String(a.status) : 'pending';
-        if (st === 'pending') S('w', 'cust', T('st.waitcust'), '', { cls: 'wait' });
-        else if (st === 'approved') S('d', 'cust', T('st.done'), esc(T('st.custdone')), { cls: 'done' });
+        if (st === 'pending') S('w', 'cust', T('st.waitcust'), lvl(4), { cls: 'wait' });
+        else if (st === 'approved') S('d', 'cust', T('st.done'), lvl(4) + esc(T('st.custdone')), { cls: 'done' });
         else S('w', 'cust', T('st.notdone'), esc(a && (LANG === 'en' ? a.status : (a.status_zh || a.status))), { cls: 'stop' });
       } else if (out.error) S('d', 'ai', T('st.notdone'), esc(short(pickLang(out.message || out.error))), { cls: 'stop' });
       else S('d', 'ai', T('st.done'), esc(short(pickLang(out.staff_review || out.message || out.status || ''))), { cls: 'done' });
