@@ -56,6 +56,18 @@ export class LimiterDO extends DurableObject<Env> {
     return { allowed: true, reason: null, left: left - 1 };
   }
 
+  private bedrockNext = 0;
+
+  /** Amazon Bedrock pacing across every visitor: returns how long the caller must wait before its model call, so calls
+   *  start at least `minMs` apart (the hackathon account allows under 1 request per second). In memory on purpose:
+   *  this one instance serialises all callers, and losing the slot on eviction only means one call goes out sooner. */
+  bedrockSlot(minMs: number): number {
+    const now = Date.now();
+    const at = Math.max(now, this.bedrockNext);
+    this.bedrockNext = at + minMs;
+    return at - now;
+  }
+
   /** Give a turn back when the model never answered (no credentials, API down). */
   refundTurn(tenant: string, ipHash: string): void {
     const day = taipeiDay();

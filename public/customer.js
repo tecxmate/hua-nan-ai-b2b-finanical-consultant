@@ -15,6 +15,21 @@ window.setSuggest = keys => { suggestKeys = keys; renderSuggest(); };
 renderSuggest();
 function hideSuggest() {}
 
+// ---------- first-use AI notice (once per browser) ----------
+const AI_NOTICE_KEY = 'pulse_ai_notice';
+function aiNotice() {
+  try { if (localStorage.getItem(AI_NOTICE_KEY)) return; } catch (e) {}
+  const d = document.createElement('div');
+  d.className = 'grp gcard ainotice'; d.setAttribute('role', 'note'); d.setAttribute('aria-labelledby', 'ainotice-t');
+  const li = ['ai.1', 'ai.2', 'ai.3', 'ai.4'].map((k, i) => `<li><b>${i + 1}</b><span>${esc(T(k))}</span></li>`).join('');
+  d.innerHTML = `<div class="row"><span class="txt"><span class="t b" id="ainotice-t">${esc(T('ai.t'))}</span></span></div>
+    <ol class="ai-pts">${li}</ol><p class="ai-otp">${esc(T('ai.otp'))}</p>
+    <div class="row btns"><button type="button" class="primary yes">${esc(T('ai.ok'))}</button></div>`;
+  d.querySelector('.yes').onclick = () => { d.remove(); try { localStorage.setItem(AI_NOTICE_KEY, '1'); } catch (e) {} };
+  log.prepend(d);
+}
+aiNotice();
+
 // ---------- 設定 sheet (DataTecx pattern: a <dialog> with grouped rows) ----------
 const sheet = $('settings');
 $('setlink').onclick = e => { e.preventDefault(); if (sheet.showModal) sheet.showModal(); else sheet.setAttribute('open', ''); };

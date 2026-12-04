@@ -3,6 +3,7 @@
 // Methods are called over Durable Object RPC from src/index.ts.
 import { DurableObject } from "cloudflare:workers";
 import Anthropic from "@anthropic-ai/sdk";
+import { AnthropicBedrock } from "@anthropic-ai/bedrock-sdk";
 import type { Env } from "./index.ts";
 import {
   type Db,
@@ -25,6 +26,10 @@ import { type Check, type Line, ageOn, buildEvidence, isCustomerLine, laneOf, no
 
 const MAX_ROUNDS = 12; // tool-call rounds per turn, as agent.py
 const NO_CREDS = "⚠️ No valid Anthropic credentials. Set ANTHROPIC_API_KEY and restart.";
+const NO_AWS_CREDS = "⚠️ No AWS credentials for Bedrock. Set AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY (and AWS_SESSION_TOKEN) and restart.";
+const BEDROCK_MIN_INTERVAL_MS = 1100;
+/** Bedrock model ids carry a geo prefix and "anthropic."; the Anthropic API ids do not. */
+export const bedrockModel = (m: string): string => (m.includes("anthropic.") ? m : `us.anthropic.${m}`);
 const API_ERR = "⚠️ 模型服務暫時無法使用，請稍後再試。 The assistant is unavailable right now; please try again.";
 const NET_ERR = "⚠️ Network error reaching the model. Check the Wi-Fi and try again.";
 const REFUSAL = "抱歉，這個問題我無法處理，已為您轉接專人。 Sorry, I can't help with that; a human agent will follow up.";
@@ -118,7 +123,7 @@ export type ChatOut = {
   suggestion_id?: number;
 };
 
-const SCHEMA = "tw-2026.12.04-7-consultant"; // v7: 華南 AI 財務顧問 seeds, credit/external tables, no locks // v4: checks/outcome/QA samples + _sessions/_suggestions/_llm_checks
+const SCHEMA = "tw-2026.12.04-8-preauth"; // v8: txns.status (預授權), duplicate-charge seeds // v7: 華南 AI 財務顧問 seeds, credit/external tables, no locks // v4: checks/outcome/QA samples + _sessions/_suggestions/_llm_checks
 
 export class BankDO extends DurableObject<Env> {
   sql: SqlStorage;
@@ -249,14 +254,17 @@ export class BankDO extends DurableObject<Env> {
       this.log(sid, "system", reply, channel, null, { model_failed: true });
       return { reply, speak: reply, calls, model_failed: true };
     };
-    if (!this.env.ANTHROPIC_API_KEY) return fail(NO_CREDS);
-    const client = new Anthropic({
-      apiKey: this.env.ANTHROPIC_API_KEY,
-      baseURL: this.env.ANTHROPIC_BASE_URL || undefined,
-      // A voice turn cannot wait the SDK's default 10 minutes × 3 attempts.
-      timeout: Number(this.env.AGENT_TIMEOUT_MS) > 0 ? Number(this.env.AGENT_TIMEOUT_MS) : 60_000,
-      maxRetries: 1,
-    });
+    const bedrock = this.env.AGENT_PROVIDER === "bedrock";
+    if (bedrock ? !(this.env.AWS_ACCESS_KEY_ID && this.env.AWS_SECRET_ACCESS_KEY) : !this.env.ANTHROPIC_API_KEY) return fail(bedrock ? NO_AWS_CREDS : NO_CREDS);
+    // A voice turn cannot wait the SDK's default 10 minutes × 3 attempts.
+    const timeout = Number(this.env.AGENT_TIMEOUT_MS) > 0 ? Number(this.env.AGENT_TIMEOUT_MS) : 60_000;
+    // Bedrock: the InvokeModel client (the Mantle endpoint is not enabled on the hackathon account). Credentials are
+    // passed explicitly: there is no AWS credential chain inside a Worker.
+    const client = bedrock
+      ? new AnthropicBedrock({ awsRegion: this.env.AWS_REGION || "us-west-2", awsAccessKey: this.env.AWS_ACCESS_KEY_ID!,
+        awsSecretKey: this.env.AWS_SECRET_ACCESS_KEY!, awsSessionToken: this.env.AWS_SESSION_TOKEN || null, timeout, maxRetries: 1 })
+      : new Anthropic({ apiKey: this.env.ANTHROPIC_API_KEY, baseURL: this.env.ANTHROPIC_BASE_URL || undefined, timeout, maxRetries: 1 });
+    const model = this.env.AGENT_MODEL || "claude-opus-5-5";
     // Saved when the turn ends cleanly, or (on a model failure) up to the last finished tool round: never with a
     // dangling tool_use, and never losing tool results for actions that really ran.
     const messages = this.load(sid);
@@ -301,15 +309,16 @@ export class BankDO extends DurableObject<Env> {
     };
     try {
       for (let round = 0; round < MAX_ROUNDS; round++) {
+        if (bedrock) await this.bedrockPace();
         const resp = await client.beta.messages.create({
-          model: this.env.AGENT_MODEL || "claude-opus-5-5",
+          model: bedrock ? bedrockModel(model) : model,
           max_tokens: 16000,
           system,
           tools: [...TOOL_DEFS, SUGGEST_ACTION] as unknown as Anthropic.Beta.BetaTool[],
           messages: messages as Anthropic.Beta.BetaMessageParam[],
           output_config: { effort: (this.env.AGENT_EFFORT || "low") as "low" },
-          betas: ["server-side-fallback-2026-07-01"],
-          fallbacks: "default",
+          // Server-side refusal fallbacks are not offered on Bedrock; a refusal there ends the turn with REFUSAL below.
+          ...(bedrock ? {} : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" }),
         } as Anthropic.Beta.MessageCreateParamsNonStreaming);
         // Pass content back unchanged (thinking blocks included).
         messages.push({ role: "assistant", content: resp.content });
@@ -723,6 +732,13 @@ export class BankDO extends DurableObject<Env> {
       "staff", null, { change_request_id: id, accept, reviewer, note, edits, result },
     );
     return result;
+  }
+
+  /** Wait for this call's slot in the global Bedrock pace (LimiterDO), so all visitors together stay under 1 rps. */
+  private async bedrockPace(): Promise<void> {
+    const gap = Number(this.env.BEDROCK_MIN_INTERVAL_MS) > 0 ? Number(this.env.BEDROCK_MIN_INTERVAL_MS) : BEDROCK_MIN_INTERVAL_MS;
+    const wait = await this.env.LIMITER.get(this.env.LIMITER.idFromName("global")).bedrockSlot(gap);
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
   }
 
   // ---------------- v4: optional LLM cross-check (CHECKER_MODEL; off by default) ----------------

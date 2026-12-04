@@ -50,6 +50,14 @@ export interface Env {
   LIMITER: DurableObjectNamespace<LimiterDO>;
   ANTHROPIC_API_KEY?: string;
   ANTHROPIC_BASE_URL?: string;
+  /** "bedrock" sends the agent loop to Amazon Bedrock (AWS_* below); anything else uses the Anthropic API (default). */
+  AGENT_PROVIDER?: string;
+  AWS_REGION?: string;
+  AWS_ACCESS_KEY_ID?: string;
+  AWS_SECRET_ACCESS_KEY?: string;
+  AWS_SESSION_TOKEN?: string;
+  /** Minimum gap between Bedrock calls across all visitors (default 1100 ms, under 1 request per second). */
+  BEDROCK_MIN_INTERVAL_MS?: string;
   AGENT_MODEL?: string;
   AGENT_EFFORT?: string;
   IP_SALT?: string;

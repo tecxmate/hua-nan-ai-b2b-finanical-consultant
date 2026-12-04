@@ -31,7 +31,7 @@
     'f.docs':'文件', 'f.upload':'上傳（示範）', 'f.recheck':'依此金額重新預審', 'f.apply':'送出申請（電子簽署）', 'f.benef':'受款人', 'f.fxamt':'匯出金額',
     'f.code':'性質別', 'f.inv':'發票號碼', 'f.vdate':'預定匯出日', 'f.fee':'手續費＋郵電費', 'f.release':'送出放行', 'f.needacct':'需先完成法人開戶（d）才能送出放行。',
     'f.from':'來源：', 'f.cards':'待您確認',
-    'sug.factors':'影響貸款條件的因素', 'sug.ext':'彙整公開資訊', 'sug.tx':'最近交易', 'sug.mom':'轉 5,000 元給林媽媽', 'ws.s3p':'帳戶總覽', 'sug.cash':'現金夠用嗎？',
+    'sug.factors':'影響貸款條件的因素', 'sug.ext':'彙整公開資訊', 'sug.tx':'最近交易', 'sug.dup':'好像被重複扣款', 'sug.dup.send':'我昨天在小林食堂刷了 2,500 元，好像被扣兩次。', 'sug.mom':'轉 5,000 元給林媽媽', 'ws.s3p':'帳戶總覽', 'sug.cash':'現金夠用嗎？',
   };
   const EN = {
     'ws.tab':'Workspace', 'ws.chat':'Assistant', 'ws.title':'Workspace',
@@ -62,7 +62,7 @@
     'f.docs':'Documents', 'f.upload':'Upload (demo)', 'f.recheck':'Re-check this amount', 'f.apply':'Submit application (e-sign)', 'f.benef':'Beneficiary', 'f.fxamt':'Amount',
     'f.code':'Purpose code', 'f.inv':'Invoice no.', 'f.vdate':'Value date', 'f.fee':'Fees + cable', 'f.release':'Submit for approval', 'f.needacct':'Open the corporate account (d) first, then submit for approval.',
     'f.from':'Source: ', 'f.cards':'Waiting for you',
-    'sug.factors':'What drives my terms', 'sug.ext':'Public company data', 'sug.tx':'Recent transactions', 'sug.mom':'Send NT$5,000 to 林媽媽', 'ws.s3p':'Accounts', 'sug.cash':'Will cash last?',
+    'sug.factors':'What drives my terms', 'sug.ext':'Public company data', 'sug.tx':'Recent transactions', 'sug.dup':'Charged twice?', 'sug.dup.send':'I paid NT$2,500 at 小林食堂 yesterday and I think I was charged twice.', 'sug.mom':'Send NT$5,000 to 林媽媽', 'ws.s3p':'Accounts', 'sug.cash':'Will cash last?',
   };
   try { Object.assign(I18N.zh, ZH); Object.assign(I18N.en, EN); } catch (e) {}
   const t = (k, v) => T(k, v);
@@ -408,7 +408,7 @@
     else if (p.sme && !p.ext && p.id !== 'C008') setSuggest(['sug.sme', 'sug.acct', 'sug.loan']);
     else if (p.id === 'C008') setSuggest(['sug.ext', 'sug.factors', 'sug.loan']);
     else if (p.biz) setSuggest(['sug.cash', 'sug.1', 'sug.biz']);
-    else setSuggest(['sug.tx', 'sug.mom', 'sug.3']);
+    else setSuggest(['sug.dup', 'sug.tx', 'sug.mom']);
   }
 
   // ---------- phone tabs ----------
