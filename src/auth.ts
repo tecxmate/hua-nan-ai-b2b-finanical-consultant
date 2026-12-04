@@ -53,6 +53,8 @@ export const CUSTOMER_ROUTES: [string, RegExp][] = [
   ["POST", /^\/api\/5p\/answer$/],
   ["POST", /^\/api\/file$/],
   ["GET", /^\/api\/file\/\d+$/],
+  // The anonymous check-up (/check). Its totals (/api/checkup/stats) are bank-side, so they stay staff-only.
+  ["POST", /^\/api\/checkup$/],
 ];
 export const customerMay = (method: string, path: string) => CUSTOMER_ROUTES.some(([m, re]) => m === method && re.test(path));
 

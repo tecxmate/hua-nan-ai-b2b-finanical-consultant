@@ -22,6 +22,8 @@
 //   POST /api/sessions/:sid/send {text, suggestion_id?}        → {ok, interaction_id}
 //   POST /api/sessions/:sid/act {suggestion_id, action_index, edits?} → {output, gateway, approval_id}
 //   GET  /api/messages?sid=&after= {sid, mode, clerk, messages:[{id, ts, role:"clerk", text}]} (customer app poll)
+//   POST /api/checkup {a:{ind,rev,prob,ar,fx}} → {offers}   anonymous check-up from /check (option codes only)
+//   GET  /api/checkup/stats?since= totals for the bank side of /demo (grades, problems, offers); staff only
 //   POST /api/tts {text, lang}     audio/mpeg bytes (Workers AI); 503 {error:"tts_unavailable"} when it can't speak
 //   POST /mcp/:tenant:token        MCP (16-hex tenant + 32-hex token, 48 hex), stateless Streamable HTTP, JSON responses (+ log_transcript tool)
 //   POST /mcp/:tenant:token/audio?session_id=&role=   raw audio body → {audio_id}
@@ -39,6 +41,7 @@ import { LimiterDO, type Limits } from "./limiter-do.ts";
 import { type Auth, MAX_ARG, type Role, customerMay, ipKey, tooLong } from "./auth.ts";
 import * as auth from "./auth.ts";
 import { toSpeech } from "./domain/runtime.ts";
+import { parseAnswers } from "./domain/checkup.ts";
 import { DEFAULT_TTS_MODEL_EN, TTS_MAX, decodeTtsAudio, ttsInput, ttsLang } from "./tts.ts";
 import { FILE_MAX_BYTES, checkFile, cleanName } from "./domain/docs.ts";
 import { AUDIO_MAX_BYTES, LOG_TRANSCRIPT, RateLimited, checkAudio, handleMcpBody, type ToolDef } from "./mcp.ts";
@@ -369,6 +372,19 @@ async function api(req: Request, env: Env, url: URL, who: Auth): Promise<Respons
     }
   }
 
+  if (post && path === "/api/checkup") {
+    // The anonymous check-up (/check): option codes only. The SME gets the offers back, never the grade.
+    const a = parseAnswers((await readJson(req)).a);
+    if (!a) return json({ detail: "five answers are required" }, 400);
+    const ip = await hashIp(clientIp(req), env.IP_SALT ?? "");
+    const r = await limiter(env).checkup(tenant, ip, a, 5, 500, 5000);
+    return r.ok ? json({ offers: r.offers }) : json({ detail: LIMIT_REACHED, reason: r.reason }, 429);
+  }
+  if (req.method === "GET" && path === "/api/checkup/stats") {
+    // Bank side (/demo): totals only. since = epoch seconds; 0 or missing = everything kept (30 days).
+    const since = Number(url.searchParams.get("since") ?? 0);
+    return json(await limiter(env).checkupStats(Number.isFinite(since) ? since : 0), 200, { "cache-control": "no-store" });
+  }
   if (req.method === "GET" && path === "/api/console") return json(await bank.console());
   if (req.method === "GET" && path === "/api/pulse/acts") return json(await bank.pulseActs());
   if (post && path === "/api/pulse/act") {

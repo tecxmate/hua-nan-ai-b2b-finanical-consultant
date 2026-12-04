@@ -9,7 +9,9 @@
 <!-- /demo: the two sides on one screen for the projector and the video.
      Left: what the SME sees (the chat, /?simple). Right: what only the bank sees (/console).
      Both frames share this browser's cookie, so they are the same demo bank: what the SME says on the left
-     shows up as a grade, a limit and a decision on the right. No server change; nothing here is stored. -->
+     shows up as a grade, a limit and a decision on the right.
+     Under the bank side: the live panel. People in the room scan its QR code, answer the anonymous check-up (/check),
+     and the totals appear here: how many, the grade mix and what the bank could offer. ?live=0 hides it. -->
 <style>
   html, body { height:100%; margin:0; }
   /* app.css makes every body a header/main/footer grid at the screen height: this page is one block instead */
@@ -22,9 +24,47 @@
   .dm-f { flex:1; width:100%; min-height:0; border:1px solid var(--border, #e5e5ea); background:var(--card, #fff); }
   .dm-f.sme { border-radius:28px; border-width:6px; border-color:var(--ink, #1d1d1f); }
   .dm-f.bank { border-radius:12px; border-top:4px solid var(--night, #141A26); }
+
+  /* ---------- live panel: anonymous check-ups from the room ---------- */
+  .lv { flex:none; display:grid; grid-template-columns:auto minmax(150px, auto) minmax(0, 1fr) minmax(0, 1fr); gap:24px; align-items:start;
+        margin-top:12px; padding:14px 18px; border:1px solid var(--border); border-radius:12px; background:var(--card); box-sizing:border-box; }
+  .lv[hidden] { display:none; }
+  .lv-t { margin:0 0 8px; font-size:13px; font-weight:600; color:var(--ink-2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .lv-qr { display:flex; flex-direction:column; align-items:center; gap:6px; }
+  .lv-qr a { display:block; width:132px; height:132px; border-radius:8px; overflow:hidden; background:#fff; }
+  .lv-qr .qr { width:132px; height:132px; display:block; }
+  .lv-qr span { font-size:12px; color:var(--ink-2); white-space:nowrap; }
+  .lv-num { display:block; font-size:60px; line-height:1; font-weight:700; font-variant-numeric:tabular-nums; letter-spacing:-1px; transform-origin:left center; }
+  .lv-num.bump { animation:lv-bump .6s ease-out; }
+  @keyframes lv-bump { 0% { transform:scale(1); } 30% { transform:scale(1.18); color:var(--purple); } 100% { transform:scale(1); } }
+  @media (prefers-reduced-motion: reduce) { .lv-num.bump { animation:none; } }
+  .lv-unit { display:block; margin-top:6px; font-size:14px; color:var(--ink); white-space:nowrap; }
+  .lv-since { display:flex; gap:8px; align-items:center; margin-top:10px; font-size:12px; color:var(--ink-3); white-space:nowrap; }
+  .lv-since button { appearance:none; border:0; background:none; padding:0; color:var(--ink-2); font:inherit; text-decoration:underline; cursor:pointer; }
+  .lv-bar { display:flex; height:28px; border-radius:6px; overflow:hidden; background:var(--surface-2); }
+  .lv-bar i { display:flex; align-items:center; justify-content:center; font-style:normal; font-size:13px; font-weight:700; min-width:0; transition:flex-grow .4s ease; }
+  .lv-bar .gA { background:var(--positive-text); color:#fff; } .lv-bar .gB { background:color-mix(in srgb, var(--positive-text) 72%, var(--card)); color:#fff; }
+  .lv-bar .gC { background:color-mix(in srgb, var(--positive-text) 45%, var(--card)); color:var(--ink); }
+  .lv-bar .gD { background:color-mix(in srgb, var(--warning) 60%, var(--card)); color:var(--ink); } .lv-bar .gE { background:var(--warning); color:#1d1d1f; }
+  .lv-g, .lv-off, .lv-n { min-width:0; }
+  .lv-ig { display:flex; flex-wrap:wrap; justify-content:space-between; gap:2px 12px; margin:8px 0 0; font-size:13px; }
+  .lv-ig span { white-space:nowrap; }
+  .lv-ig b { font-variant-numeric:tabular-nums; }
+  .lv-ig .ig { color:var(--positive-text); } .lv-ig .nig { color:var(--ink); }
+  .lv-empty { margin:6px 0 0; font-size:13px; color:var(--ink-2); }
+  .lv-o { list-style:none; margin:0; padding:0; display:grid; gap:5px; }
+  .lv-o li { display:grid; grid-template-columns:minmax(0, 8.5em) minmax(24px, 1fr) 2em; gap:8px; align-items:center; font-size:13px; }
+  .lv-o .nm { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .lv-o .tr { height:10px; border-radius:5px; background:var(--surface-2); overflow:hidden; }
+  .lv-o .tr i { display:block; height:100%; width:0; background:var(--purple); border-radius:5px; transition:width .4s ease; }
+  .lv-o .ct { text-align:right; font-weight:600; font-variant-numeric:tabular-nums; }
+  @media (max-height: 760px) { .lv { padding:10px 14px; gap:18px; } .lv-qr a, .lv-qr .qr { width:104px; height:104px; } .lv-num { font-size:46px; } .lv-o { gap:3px; } }
+  @media (max-width: 1240px) { .lv { grid-template-columns:auto minmax(130px, auto) minmax(0, 1fr); } .lv-off { display:none; } }
+
   @media (max-width: 900px) {
     body { overflow:auto; height:auto; } .dm { grid-template-columns:1fr; height:auto; }
     .dm-f.sme { height:80vh; } .dm-f.bank { height:100vh; }
+    .lv { grid-template-columns:auto 1fr; } .lv-g, .lv-off { grid-column:1 / -1; } .lv-off { display:block; }
   }
   @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .dm-h.bank { color:var(--ink); } }
   :root[data-theme="dark"] .dm-h.bank { color:var(--ink); }
@@ -39,17 +79,39 @@
   <section class="dm-col">
     <h1 class="dm-h bank" id="h-bank"></h1>
     <iframe class="dm-f bank" id="f-bank" src="/console" title="Bank"></iframe>
+    <aside class="lv" id="lv" aria-label="Live check-ups"></aside>
   </section>
 </main>
+<script src="qr.js"></script>
 <script>
 (() => {
   const T = {
-    zh: { sme: '企業看到的', smeS: '建議與服務', bank: '只有銀行看到的', bankS: '評等、額度、核決' },
-    en: { sme: 'What the SME sees', smeS: 'advice and services', bank: 'What only the bank sees', bankS: 'grade, limit, approval' },
+    zh: { sme: '企業看到的', smeS: '建議與服務', bank: '只有銀行看到的', bankS: '評等、額度、核決',
+      lvT: '現場匿名健檢', unit: '家企業已填寫', scan: '掃描，20 秒匿名健檢',
+      since: '自 {t} 起', all: '全部', restart: '重新計數',
+      gT: '評等分布（示範）', ig: '投資等級 A–C', nig: '非投資等級 D–E', empty: '等第一份：掃描左邊的 QR code',
+      oT: '銀行可提供', off: { loan: '週轉金貸款', receivables: '應收帳款融資', fx_hedge: '外匯避險', purchase: '購料融資', invest: '閒置資金理財' } },
+    en: { sme: 'What the SME sees', smeS: 'advice and services', bank: 'What only the bank sees', bankS: 'grade, limit, approval',
+      lvT: 'Live check-ups', unit: 'anonymous businesses', scan: 'Scan: 20-second check-up',
+      since: 'Since {t}', all: 'All', restart: 'Restart count',
+      gT: 'Grade mix (demo)', ig: 'Investment grade A–C', nig: 'Sub-investment D–E', empty: 'Waiting for the first one: scan the QR code',
+      oT: 'What the bank can offer', off: { loan: 'Working capital', receivables: 'Receivables', fx_hedge: 'FX hedging', purchase: 'Purchase loans', invest: 'Idle-cash yield' } },
   };
+  const OFFERS = ['loan', 'receivables', 'fx_hedge', 'purchase', 'invest'];
+  const GRADES = ['A', 'B', 'C', 'D', 'E'];
   const get = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const put = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const lv = document.getElementById('lv');
+  const checkUrl = `${location.origin}/check`;
+  let lang = 'zh', stats = null, shownN = null;
+  const live = new URLSearchParams(location.search).get('live') !== '0';
+  lv.hidden = !live;
+
   function paint() {
-    const lang = get('lang') === 'en' ? 'en' : 'zh';
+    // Same rule as the app (common.js), so the headings match the frames: the saved choice, else the browser's language.
+    const saved = get('lang');
+    lang = saved === 'en' || saved === 'zh' ? saved : /^zh/i.test(navigator.language || '') ? 'zh' : 'en';
     const t = T[lang];
     document.documentElement.lang = lang === 'en' ? 'en' : 'zh-Hant';
     document.getElementById('h-sme').innerHTML = `${t.sme}<small>${t.smeS}</small>`;
@@ -57,8 +119,63 @@
     const th = get('theme');
     if (th === 'dark' || th === 'light') document.documentElement.setAttribute('data-theme', th);
     else document.documentElement.removeAttribute('data-theme');
+    renderLive();
   }
+
+  // ---------- live panel ----------
+  const since = () => { const v = Number(get('checkupSince')); return Number.isFinite(v) && v > 0 ? v : 0; };
+  const hhmm = s => { try { return new Intl.DateTimeFormat('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Taipei' }).format(new Date(s * 1000)); } catch (e) { return ''; } };
+  let qrSvg = '';
+  try { qrSvg = window.QR ? QR.svg(checkUrl, { label: 'QR code: ' + checkUrl }) : ''; } catch (e) {}
+
+  function renderLive() {
+    if (!live) return;
+    const t = T[lang], s = stats, n = s ? s.n : 0;
+    const host = checkUrl.replace(/^https?:\/\//, '');
+    const sv = since();
+    const sinceLine = sv
+      ? `<span>${esc(t.since.replace('{t}', hhmm(sv)))}</span><button type="button" data-all>${esc(t.all)}</button><button type="button" data-restart>${esc(t.restart)}</button>`
+      : `<button type="button" data-restart>${esc(t.restart)}</button>`;
+    let grades;
+    if (n > 0) {
+      const segs = GRADES.map(g => { const c = s.grades[g] || 0; return c ? `<i class="g${g}" style="flex-grow:${c}" title="${g}: ${c}">${c / n >= 0.08 ? g : ''}</i>` : ''; }).join('');
+      grades = `<div class="lv-bar" role="img" aria-label="${esc(GRADES.map(g => `${g} ${s.grades[g] || 0}`).join(', '))}">${segs}</div>
+        <p class="lv-ig"><span class="ig">${esc(t.ig)} <b>${s.ig}</b></span><span class="nig">${esc(t.nig)} <b>${s.nig}</b></span></p>`;
+    } else {
+      grades = `<div class="lv-bar"></div><p class="lv-empty">${esc(t.empty)}</p>`;
+    }
+    const max = Math.max(1, ...OFFERS.map(o => (s && s.offers[o]) || 0));
+    const offers = OFFERS.map(o => { const c = (s && s.offers[o]) || 0; return `<li><span class="nm">${esc(t.off[o])}</span><span class="tr"><i style="width:${(c / max) * 100}%"></i></span><span class="ct">${c}</span></li>`; }).join('');
+    lv.innerHTML = `
+      <div class="lv-qr"><a href="/check" target="_blank" rel="noopener" aria-label="${esc(t.scan)}">${qrSvg}</a><span>${esc(host)}</span></div>
+      <div class="lv-n"><p class="lv-t">${esc(t.lvT)}</p><b class="lv-num" id="lv-num">${n}</b><span class="lv-unit">${esc(t.unit)}</span><div class="lv-since">${sinceLine}</div></div>
+      <div class="lv-g"><p class="lv-t">${esc(t.gT)}</p>${grades}</div>
+      <div class="lv-off"><p class="lv-t">${esc(t.oT)}</p><ul class="lv-o">${offers}</ul></div>`;
+    if (shownN !== null && n > shownN) { const el = document.getElementById('lv-num'); if (el) el.classList.add('bump'); }
+    shownN = n;
+  }
+  lv.addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.restart !== undefined) put('checkupSince', String(Math.floor(Date.now() / 1000)));
+    else if (b.dataset.all !== undefined) put('checkupSince', null);
+    else return;
+    stats = null; shownN = null; renderLive(); poll();
+  });
+  let timer = null;
+  async function poll() {
+    clearTimeout(timer);
+    if (!live) return;
+    try {
+      const r = await fetch(`/api/checkup/stats?since=${since()}`, { cache: 'no-store' });
+      if (r.ok) { stats = await r.json(); renderLive(); }
+    } catch (e) {}
+    timer = setTimeout(poll, document.hidden ? 15000 : 3000);
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });
+
   paint();
+  poll();
   // A language or theme switch inside either frame writes localStorage; the 'storage' event reaches this page.
   window.addEventListener('storage', (e) => { if (e.key === 'lang' || e.key === 'theme') paint(); });
   // Inside the frames: hide the 客戶端 | 行內 switch (each frame is already one side) and the prototype footer.
