@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bank Console · tecxmate</title>
+<meta name="description" content="The bank admin console of a fictional bank: every action of the AI agent through the Trust Gateway, live.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/svg+xml" href="brand/tecxmate-mark-purple.svg">
+<link rel="stylesheet" href="app.css">
+<script>
+  try { const t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
+</head>
+<body class="page-console">
+<header class="top">
+  <a class="lockup" href="https://tecxmate.com" target="_blank" rel="noopener" aria-label="tecxmate">
+    <img class="wm" src="brand/tecxmate-wordmark-purple.svg" alt="tecxmate" width="132" height="20">
+  </a>
+  <span class="divider" aria-hidden="true"></span>
+  <span class="product">Banking Agent</span>
+  <span class="divider" aria-hidden="true"></span>
+  <h1 class="ctitle">行員後台 · Bank console</h1>
+  <span class="pill status live"><i class="dot"></i>即時 live</span>
+  <span class="sp"></span>
+  <a class="ctl link" href="/" target="_blank" rel="noopener">客戶 App<svg class="i" aria-hidden="true"><use href="#i-external"/></svg></a>
+  <button type="button" class="ctl icon" id="theme" aria-label="切換主題 Toggle theme" title="切換主題 Toggle theme">
+    <svg class="i only-light" aria-hidden="true"><use href="#i-moon"/></svg>
+    <svg class="i only-dark" aria-hidden="true"><use href="#i-sun"/></svg>
+  </button>
+  <button type="button" class="ctl btn2" id="reset" title="重設示範 Reset demo"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg><span class="lbl">重設 Reset</span></button>
+</header>
+
+<main class="admin">
+  <div class="kpis">
+    <div class="kpi"><div class="k">客戶身分 Identity</div><div class="v" id="kpi-ver"><span class="pill status off"><i class="dot"></i>未驗證 not verified</span></div><div class="s" id="kpi-ver-s">等待客戶完成簡訊 OTP · waiting for SMS OTP</div></div>
+    <div class="kpi"><div class="k">今日閘道決策 Gateway today</div><div class="v num" id="kpi-gw">0</div><div class="s mix" id="kpi-gwmix"></div></div>
+    <div class="kpi"><div class="k">待放行 Pending approvals</div><div class="v num" id="kpi-appr">0</div><div class="s">經辦與放行分離 · maker-checker</div></div>
+    <div class="kpi"><div class="k">開放銀行授權 Consent</div><div class="v" id="kpi-cons">—</div><div class="s" id="kpi-cons-s">多銀行開放資料 multi-bank open data</div></div>
+  </div>
+
+  <div class="card join">
+    <div class="ch"><div><span class="eyebrow"><svg class="i" aria-hidden="true"><use href="#i-qr"/></svg>手機掃描加入</span><h2 class="big">Scan to join on your phone</h2></div></div>
+    <div class="joinbody">
+      <div class="qrbox" id="joinqr" aria-live="polite"></div>
+      <p class="body">用手機相機掃描，在手機上和 AI 行員對話；這裡即時顯示每個決策。Chat on your phone; every decision shows up here live.</p>
+      <div class="urlrow"><a class="url" id="joinurl" href="#" target="_blank" rel="noopener">—</a><button type="button" class="btn2 sm" id="copyjoin" aria-label="複製加入連結 Copy join link"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg><span>複製 Copy</span></button></div>
+    </div>
+  </div>
+
+  <div class="card cf">
+    <div class="ch"><div><h2>SME 現金流預測 Cash-flow forecast</h2><p class="sub">福爾摩沙精密 C004 · 90 天 days <span id="cfmeta"></span></p></div></div>
+    <div id="cfchart" class="chart"><div class="empty">載入中 loading…</div></div>
+    <p class="fine">計算：確定性規則，非 LLM · Deterministic rules, not the LLM</p>
+  </div>
+
+  <div class="card gw">
+    <div class="ch"><div><h2>風控閘道 Trust Gateway <span class="n" id="n-gw"></span></h2><p class="sub">每個動作都經過，獨立於 LLM · every action, independent of the LLM</p></div><span class="sp"></span><span class="pill status live"><i class="dot"></i>即時 live</span></div>
+    <ol class="feed" id="gwfeed" aria-live="polite"></ol>
+  </div>
+
+  <div class="card mcp">
+    <div class="ch"><div><span class="eyebrow">MCP</span><h2>連接你的語音代理 Connect your voice agent</h2></div></div>
+    <div class="urlrow">
+      <code id="mcpurl" class="url">—</code>
+      <button type="button" class="btn2 sm" id="copy" aria-label="複製 MCP 網址 Copy MCP URL"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg><span>複製 Copy</span></button>
+    </div>
+    <p class="body">Point any MCP-capable voice agent here; it acts on this same bank, through the same Trust Gateway.</p>
+  </div>
+
+  <div class="card tbl w2"><div class="ch"><div><h2>待放行交易 <span class="n" id="n-appr"></span></h2><p class="sub">經辦與放行分離，綁定金額與收款人 · maker-checker, bound to amount + payee</p></div></div><div class="tw"><table id="appr"></table></div></div>
+  <div class="card tbl"><div class="ch"><div><h2>約定轉入帳號 <span class="n" id="n-payees"></span></h2><p class="sub">非約定或未生效帳號需加強驗證 · non-designated payees need step-up</p></div></div><div class="tw"><table id="payees"></table></div></div>
+  <div class="card tbl"><div class="ch"><div><h2>開放銀行授權 Consents <span class="n" id="n-consents"></span></h2><p class="sub">多銀行開放資料 · multi-bank open data</p></div></div><div class="tw"><table id="consents"></table></div></div>
+  <div class="card tbl"><div class="ch"><div><h2>簡訊 SMS outbox <span class="n" id="n-sms"></span></h2><p class="sub">模擬手機：把驗證碼念給 AI · simulated phone</p></div></div><div class="tw"><table id="sms"></table></div></div>
+  <div class="card tbl w2"><div class="ch"><div><h2>稽核紀錄 Audit log <span class="n" id="n-audit"></span></h2><p class="sub">每次工具呼叫，伺服器端 · every tool call, server-side</p></div></div><div class="tw"><table id="audit"></table></div></div>
+  <div class="card tbl"><div class="ch"><div><h2>案件 Tickets <span class="n" id="n-tickets"></span></h2></div></div><div class="tw"><table id="tickets"></table></div></div>
+  <div class="card tbl"><div class="ch"><div><h2>信用卡 Cards <span class="n" id="n-cards"></span></h2></div></div><div class="tw"><table id="cards"></table></div></div>
+  <div class="card tbl"><div class="ch"><div><h2>會員 360 Customers <span class="n" id="n-custs"></span></h2><p class="sub">segment · tags · RFM</p></div></div><div class="tw"><table id="custs"></table></div></div>
+</main>
+
+<footer class="foot">
+  <span>示範銀行代碼 999 · 非真實銀行 · All banks, people and companies here are fictional · Built by</span>
+  <a href="https://tecxmate.com" target="_blank" rel="noopener" aria-label="tecxmate"><img src="brand/tecxmate-wordmark-white.svg" alt="tecxmate" width="106" height="16"></a>
+</footer>
+
+<script src="qr.js"></script>
+<script src="common.js"></script>
+<script src="console.js"></script>
+</body>
+</html>

@@ -110,6 +110,17 @@ export default {
       if (m) return await mcp(req, env, m[1]);
       if (path.startsWith("/mcp")) return json({ error: "unknown tenant; GET /api/whoami for your MCP URL" }, 404);
 
+      // ---------- join: /?join=<tenant> puts a phone on the bank the console is showing ----------
+      const join = url.searchParams.get("join");
+      if (join && !path.startsWith("/api/")) {
+        if (!TENANT_RE.test(join)) return json({ error: "bad join link" }, 400);
+        url.searchParams.delete("join");
+        return new Response(null, {
+          status: 302,
+          headers: { location: url.pathname + url.search, "set-cookie": tenantCookie(join, url.protocol === "https:") },
+        });
+      }
+
       // ---------- tenant cookie ----------
       let tenant = readCookie(req.headers.get("cookie"), COOKIE);
       let setCookie: string | null = null;

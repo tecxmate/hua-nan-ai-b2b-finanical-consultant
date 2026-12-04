@@ -6,6 +6,12 @@ Voice agents already listen and speak well; what banks lack is one that can **ta
 
 All banks, people and companies are fictional; the demo bank code is 999. The rules follow real Taiwan practice, as documented in `docs/research/`.
 
+## Two pages
+
+- **`/` (customer app):** built for phones (full screen, safe areas, 44px targets, voice). On desktop it shows the app in a phone-width column next to a QR code.
+- **`/console` (bank admin panel):** built for desktop and projectors. It shows KPIs, the cash-flow chart, a live Trust Gateway feed, 待放行交易 and the tables.
+- **Join from a phone:** the console's QR code opens `/?join=<tenant>`. A judge scans it and chats on their phone with the bank shown on the projector, and every decision appears on the console live. The QR encoder is our own (`public/qr.js`), checked by decoding.
+
 ## How it runs
 
 - **One Cloudflare Worker** (`src/index.ts`) serves the UI (`public/`), the HTTP API and a remote **MCP** endpoint.
