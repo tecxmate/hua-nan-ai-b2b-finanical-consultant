@@ -56,7 +56,10 @@ ta.addEventListener('input', grow);
 ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('f').requestSubmit(); } });
 
 // The page scrolls (not the log): keep the newest line just above the pinned composer.
-function scrollLog() { requestAnimationFrame(() => { const p = document.querySelector('.chatpane'); if (p && p.scrollHeight > p.clientHeight + 4) p.scrollTop = p.scrollHeight; else window.scrollTo({ top: document.documentElement.scrollHeight }); }); }
+function scrollLog() { requestAnimationFrame(() => {
+  // Desktop shell: the log itself is the scroller. Always follow to the newest line (and again once cards have laid out).
+  if (['auto', 'scroll'].includes(getComputedStyle(log).overflowY)) { log.scrollTop = log.scrollHeight; setTimeout(() => { log.scrollTop = log.scrollHeight; }, 120); return; }
+  const p = document.querySelector('.chatpane'); if (p && p.scrollHeight > p.clientHeight + 4) p.scrollTop = p.scrollHeight; else window.scrollTo({ top: document.documentElement.scrollHeight }); }); }
 function bringIntoView(d) { requestAnimationFrame(() => { const room = window.innerHeight - 190; d.scrollIntoView({ block: d.offsetHeight <= room ? 'end' : 'start' }); }); }
 function add(cls, text) { const d = document.createElement('div'); d.className = cls; d.textContent = text; log.appendChild(d); scrollLog(); return d; }
 
@@ -232,6 +235,7 @@ async function send(text, channel, audioId) {
     if (j.verified) { setVerified(true); if (window.hideOtpBanner) hideOtpBanner(); }
     speak(j.speak || j.reply || '');
     if (j.quota && j.quota.left != null) setQuota(j.quota.left);
+    scrollLog();
     return j;
   } catch (e) {
     wait.remove(); add('msg bot', T('conn.err') + e);
@@ -494,8 +498,11 @@ window.addEventListener('langchange', () => {
   const SCRIPTS = {
     retail: { zh: ['我昨天在小林食堂刷了 2,500 元，好像被扣兩次。', '那東橫INN 3,200 那筆也是重複扣款嗎？', '好，小林食堂第二筆幫我申請爭議。'],
               en: ['I paid NT$2,500 at 小林食堂 yesterday and I think I was charged twice.', 'Is the 東橫INN NT$3,200 one a duplicate too?', 'OK, please dispute the second 小林食堂 charge.'] },
-    sme:    { zh: ['下個月要付日本供應商 ¥3,000,000 貨款，但現金好像不夠。', '幫我預審週轉金。', '好，幫我準備外匯匯款。'],
-              en: ['We must pay a Japanese supplier ¥3,000,000 next month, but cash looks tight.', 'Please pre-check a working-capital loan.', 'OK, please prepare the FX payment.'] },
+    sme:    { zh: ['下個月要付日本供應商 ¥3,000,000 貨款，但現金好像不夠。', '好，先幫我線上開法人帳戶。', '負責人和實質受益人都正確，請送出。',
+                   '幫我準備日本貨款的外匯匯款。', '再幫我預審信保週轉金。', '好，送出週轉金申請。', '最後幫我轉介客戶經理。'],
+              en: ['We must pay a Japanese supplier ¥3,000,000 next month, but cash looks tight.', 'OK, open the corporate account online first.',
+                   'The representative and beneficial owners are correct; please submit.', 'Prepare the FX payment for the Japanese supplier.',
+                   'Also pre-check a guaranteed working-capital loan.', 'OK, submit the loan application.', 'Finally, hand me over to a relationship manager.'] },
   };
   const AS = new URLSearchParams(location.search).get('as');
   const story = () => SCRIPTS[AS === 'lin' ? 'retail' : 'sme'][LANG === 'en' ? 'en' : 'zh'];
@@ -504,18 +511,34 @@ window.addEventListener('langchange', () => {
   const label = () => { btn.textContent = running ? (LANG === 'en' ? 'Stop' : '停止') : T('sim.pill'); btn.setAttribute('aria-pressed', String(running)); };
   async function typeAndSend(text) {
     ta.value = '';
-    for (const ch of text) { if (!running) return null; ta.value += ch; grow(); await pause(35); }
+    for (const ch of text) { if (!running) return null; ta.value += ch; grow(); await pause(55); }
     await pause(300); ta.value = ''; grow();
     return send(text, 'text');
   }
+  // Click what a person would click: consent in the workspace, then any 簽署 / 放行 card the turn produced.
+  const clickable = () => [...document.querySelectorAll('.gcard.appr .row.btns .primary.yes:not([disabled])')].filter(b => !b.dataset.simDone && b.offsetParent !== null || (!b.dataset.simDone && document.body.classList.contains('simple')));
+  async function pressCards() {
+    for (const b of clickable()) { if (!running) return; b.dataset.simDone = '1'; b.scrollIntoView({ block: 'center' }); await pause(1200); b.click(); await pause(1500); }
+  }
+  async function consentFirst() {
+    const box = document.getElementById('ws-agree'), go = document.getElementById('ws-consent-btn');
+    if (box && go && !box.checked) { box.click(); await pause(600); go.click(); await pause(4000); }
+  }
   async function play() {
+    const note = document.querySelector('.ainotice .yes'); if (note) note.click();
+    await consentFirst();
     for (const line of story()) {
       if (!running) break;
       let j = await typeAndSend(line);
       // Not signed in yet: read the simulated SMS code and send it, then carry on.
       const code = j && j.demo_sms && String(j.demo_sms).match(/(\d{6})/);
       if (running && code && !j.verified) j = await typeAndSend((LANG === 'en' ? 'Code ' : '驗證碼 ') + code[1]);
-      await pause(1800);
+      // Reading time for the viewer, from the reply length (about 3 minutes for the whole SME story).
+      await pause(Math.min(9000, 2500 + 45 * String((j && j.reply) || '').length));
+      await pause(1200); // pending 簽署 / 放行 cards arrive by poll
+      await pressCards();
+      scrollLog();
+      await pause(1000);
     }
     running = false; label();
   }
