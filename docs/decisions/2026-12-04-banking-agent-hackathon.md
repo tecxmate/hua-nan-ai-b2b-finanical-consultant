@@ -13,7 +13,7 @@ related: [2026-10-04-snapshot-to-object-storage]
 
 ## Summary
 
-For the NTU × 華南銀行 FinTech Hackathon on 2026-12-04, [niko] asked for a bank customer-service agent that can **take action**, not only talk. His reason was that Tecxmate's voice agents already listen and speak well, but none can safely act. The result lives in `banking-agent/` and is live at https://formosa-demo-bank.niko-tecx.workers.dev.
+For the NTU × 華南銀行 FinTech Hackathon on 2026-12-04, [niko] asked for a bank customer-service agent that can **take action**, not only talk. His reason was that Tecxmate's voice agents already listen and speak well, but none can safely act. The result lives in `banking-agent/` and is live at https://bank.tecxmate.com (also https://formosa-demo-bank.niko-tecx.workers.dev).
 
 ## Decisions
 

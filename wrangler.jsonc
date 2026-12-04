@@ -6,6 +6,9 @@
 	"main": "src/index.ts",
 	"compatibility_date": "2026-11-01",
 	"compatibility_flags": ["nodejs_compat"],
+	// The demo's public address. The workers.dev address stays on, so older links and QR codes keep working.
+	"routes": [{ "pattern": "bank.tecxmate.com", "custom_domain": true }],
+	"workers_dev": true,
 	"assets": {
 		"directory": "public",
 		"binding": "ASSETS",

@@ -1,6 +1,12 @@
 # Banking Agent: a voice agent that can act, safely
 
-Built for the NTU × 華南銀行 FinTech Hackathon on 2026-12-04 (Track 1 AI Banking Agents, with Track 2 Trust & Safety). It is live at **https://formosa-demo-bank.niko-tecx.workers.dev**.
+Built for the NTU × 華南銀行 FinTech Hackathon on 2026-12-04 (Track 1 AI Banking Agents, with Track 2 Trust & Safety). It is live at **https://bank.tecxmate.com**.
+
+- **Demo, both sides on one screen (for the projector):** https://bank.tecxmate.com/demo
+- **Customer app (phones):** https://bank.tecxmate.com
+- **Bank console:** https://bank.tecxmate.com/console
+
+The old address, https://formosa-demo-bank.niko-tecx.workers.dev, still works.
 
 Voice agents already listen and speak well; what banks lack is one that can **take action** without becoming the weakest link. Here every tool call passes an independent **Trust Gateway**: fixed rules, not the LLM. The AI acts as **經辦** (maker) and can never **放行** (approve). The customer approves in a separate channel, with a code bound to the amount and payee, and every decision is audited with a policy version.
 
