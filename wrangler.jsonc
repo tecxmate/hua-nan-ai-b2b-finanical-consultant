@@ -26,6 +26,8 @@
 	"vars": {
 		"AGENT_MODEL": "claude-opus-5-5",
 		"AGENT_EFFORT": "low",
+		// External agent access (MCP) is off for the demo: no per-agent identity, allow-list, quota or kill switch yet.
+		"MCP_ENABLED": "false",
 		// Optional: route through Tecxmate's LiteLLM ai-gateway. Empty = api.anthropic.com.
 		"ANTHROPIC_BASE_URL": "",
 		"TENANT_TURN_LIMIT": "400",

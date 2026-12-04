@@ -14,17 +14,17 @@
     'sme.none':'No business case yet', 'sme.none2':'A case appears here after the free AI business check-up.',
     'sug.sme':'Supplier bill, cash tight',
     'sug.sme.send':'We must pay a Japanese supplier ¥3,000,000 next month, but cash looks tight.',
-    'ap.esign':'E-sign (本人電子簽署)', 'ap.fx':'Approve FX remittance (放行)', 'ap.item':'Application', 'ap.sign':'Sign', 'ap.signed':'Signed', 'ap.fxok':'Approved; scheduled for the due date',
+    'ap.esign':'E-sign', 'ap.fx':'Approve FX remittance', 'ap.item':'Application', 'ap.sign':'Sign', 'ap.signed':'Signed', 'ap.fxok':'Approved; scheduled for the due date',
     'ap.amount.approx':'Amount (approx.)',
     'sug.c008':'NT$5M working capital',
     'sug.c008.send':'We would like a NT$5,000,000 working-capital loan.',
   };
   Object.assign(ZH, { 'view.label':'檢視：', 'view.cust':'客戶端', 'view.bank':'行內', 'view.line.cust':'中小企業看到的畫面', 'view.line.bank':'華南銀行行員看到的畫面（AI 經辦、閘道、覆核）',
-    'roles.link':'權限說明', 'roles.h':'誰能做什麼 · 權限', 'roles.role':'角色', 'roles.look':'查詢', 'roles.prep':'準備', 'roles.approve':'放行', 'roles.sign':'核准', 'roles.codes':'讀取確認碼',
+    'roles.link':'權限', 'roles.h':'權限', 'roles.role':'角色', 'roles.look':'查詢', 'roles.prep':'準備', 'roles.approve':'放行', 'roles.sign':'核准', 'roles.codes':'讀取確認碼',
     'roles.gw':'允許・加強驗證・覆核・阻擋（固定規則，非 AI）', 'roles.own':'自己的交易', 'roles.ownapp':'自己的 App', 'roles.fix':'可修正、退回',
     'opp.h':'商機', 'opp.open':'開啟案件', 'opp.invite':'邀請健檢', 'opp.note':'依現金缺口、逾期應收、外匯需求排序（示範）；不讀取聯徵。' });
   Object.assign(EN, { 'view.label':'View:', 'view.cust':'Customer', 'view.bank':'Bank', 'view.line.cust':'What the SME sees', 'view.line.bank':'What Hua Nan staff see (AI preparer, gateway, review)',
-    'roles.link':'Who can do what', 'roles.h':'Who can do what', 'roles.role':'Role', 'roles.look':'Look up', 'roles.prep':'Prepare', 'roles.approve':'Approve (放行)', 'roles.sign':'Sign off (核准)', 'roles.codes':'Read codes',
+    'roles.link':'Permissions', 'roles.h':'Permissions', 'roles.role':'Role', 'roles.look':'Look up', 'roles.prep':'Prepare', 'roles.approve':'Approve', 'roles.sign':'Sign off', 'roles.codes':'Read codes',
     'roles.gw':'allow · step up · review · block (fixed rules, not AI)', 'roles.own':'own payments', 'roles.ownapp':'own app', 'roles.fix':'can correct or reject',
     'opp.h':'Opportunities', 'opp.open':'Open case', 'opp.invite':'Invite to check-up', 'opp.note':'Ranked by cash gap, overdue receivables and FX need (demo); never reads JCIC.' });
   try { Object.assign(I18N.zh, ZH); Object.assign(I18N.en, EN); applyI18n(); } catch (e) {}

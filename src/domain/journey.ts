@@ -9,7 +9,7 @@ import { isExternal, maskAcct, needVerified } from "./bank.ts";
 import { consentRow, consentValid, grantConsent } from "./consent.ts";
 import { registerExecutor } from "./gateway.ts";
 import { createChangeRequest } from "./review.ts";
-import { creditAssessment, JCIC_SOURCE } from "./credit.ts";
+import { approvalTier, creditAssessment, JCIC_SOURCE, memo5p } from "./credit.ts";
 import { OTHER_BANK_A_SOURCE } from "./sme.ts";
 
 type A = Record<string, unknown>;
@@ -48,12 +48,19 @@ export const SRC = {
   bench: "財政部 營利事業各業所得額及同業利潤標準（示範）", stat: "財政部統計處 營業稅 銷售額統計（示範）",
 } as const;
 export type SrcKey = keyof typeof SRC;
+export const SRC_EN: Record<SrcKey, string> = {
+  own: "This bank", ob: "Other bank (Open Banking, demo)", einv: "E-invoices (SME financing platform, demo)", f401: "401 VAT returns (platform, demo)",
+  labor: "Labour insurance (platform, demo)", jcic: "JCIC (staff only; the AI never reads it)", reg: "Company registry (demo)",
+  invoice: "Supplier invoice (from the customer)", fx: "Board FX rate (demo)", calc: "Computed by code, not the AI",
+  bench: "MOF industry profit standard (demo)", stat: "MOF VAT sales statistics (demo)",
+};
+const COUNTRY_EN: Record<string, string> = { 日本: "Japan", 美國: "United States", 中國: "China", 香港: "Hong Kong", 韓國: "Korea", 越南: "Vietnam", 德國: "Germany" };
 
 /** Industry reference table, seeded for the demo (示範). */
-export const INDUSTRY: Record<string, { name: string; net_margin: number; growth: number; multiple: [number, number] }> = {
-  F102170: { name: "食品什貨批發業", net_margin: 0.04, growth: 0.031, multiple: [0.2, 0.4] },
-  F401010: { name: "國際貿易業", net_margin: 0.05, growth: 0.018, multiple: [0.2, 0.5] },
-  CB01010: { name: "機械設備製造業", net_margin: 0.08, growth: 0.024, multiple: [0.4, 0.8] },
+export const INDUSTRY: Record<string, { name: string; name_en: string; net_margin: number; growth: number; multiple: [number, number] }> = {
+  F102170: { name: "食品什貨批發業", name_en: "food & grocery wholesale", net_margin: 0.04, growth: 0.031, multiple: [0.2, 0.4] },
+  F401010: { name: "國際貿易業", name_en: "international trade", net_margin: 0.05, growth: 0.018, multiple: [0.2, 0.5] },
+  CB01010: { name: "機械設備製造業", name_en: "machinery manufacturing", net_margin: 0.08, growth: 0.024, multiple: [0.4, 0.8] },
 };
 
 export const SCHEMA: string[] = [
@@ -357,22 +364,26 @@ export function healthReport(ctx: Ctx, cid: string | null): Row {
       value: { dscr: dscrNow, nocf_monthly: nocfMonthly, debt_service_monthly: debt, max_new_payment: maxNewPayment,
         affordable_loan: affordable, rate: LOAN_RATE, term_months: LOAN_TERM_MONTHS, min_dscr: MIN_DSCR },
       text_zh: `DSCR ${dscrNow ?? "—"}；維持 DSCR ≥ ${MIN_DSCR}，每月可再負擔約 NT$${fmt0(maxNewPayment)}，約可承作 NT$${fmt0(affordable)}（年利率 ${LOAN_RATE * 100}%、${LOAN_TERM_MONTHS} 期，示範）。僅為預審，授信由本行決定。`,
-      text_en: `DSCR ${dscrNow ?? "—"}. Keeping DSCR ≥ ${MIN_DSCR}, about NT$${fmt0(maxNewPayment)} a month more is affordable, roughly NT$${fmt0(affordable)} of loan (${LOAN_RATE * 100}%, ${LOAN_TERM_MONTHS} months, 示範). A pre-check only; the bank decides.`,
+      text_en: `DSCR ${dscrNow ?? "—"}. Keeping DSCR ≥ ${MIN_DSCR}, about NT$${fmt0(maxNewPayment)} a month more is affordable, roughly NT$${fmt0(affordable)} of loan (${LOAN_RATE * 100}%, ${LOAN_TERM_MONTHS} months, demo). A pre-check only; the bank decides.`,
       src: ["einv", "ob", "calc"] },
     { key: "tax", label_zh: "稅務", label_en: "Tax",
       value: { vat_last_period: vatLast, vat_period: lastP.period, vat_12m: vatYear, cit_estimate: cit, cit_rate: CIT_RATE },
       text_zh: `最近一期（${String(lastP.period)}）應納營業稅 NT$${fmt0(vatLast)}；營所稅估算 NT$${fmt0(cit)}（20%，估算（示範），請與記帳士確認）。`,
-      text_en: `VAT payable for ${String(lastP.period)}: NT$${fmt0(vatLast)}. Estimated income tax NT$${fmt0(cit)} (20%; an estimate (示範), check with your 記帳士).`,
+      text_en: `VAT payable for ${String(lastP.period)}: NT$${fmt0(vatLast)}. Estimated income tax NT$${fmt0(cit)} (20%; a demo estimate, check with your accountant).`,
       src: ["f401", "calc"] },
     { key: "runway", label_zh: "現金跑道", label_en: "Runway",
       value: { runway_months: ck.runway_months, monthly_net_burn: ck.monthly_net_burn, first_negative_date: ck.first_negative_date, cash: ck.start_cash },
-      text_zh: `平均每月淨流出 NT$${fmt0(Number(ck.monthly_net_burn))}，現金約可支撐 ${String(ck.runway_months ?? "—")} 個月；但 ${String(ck.first_negative_date ?? "—")} 付日本貨款當天即轉負。`,
-      text_en: `Average net outflow NT$${fmt0(Number(ck.monthly_net_burn))} a month: about ${String(ck.runway_months ?? "—")} months of cash, but the balance turns negative on ${String(ck.first_negative_date ?? "—")}, the day the Japanese invoice is paid.`,
+      text_zh: ck.first_negative_date
+        ? `平均每月淨流出 NT$${fmt0(Number(ck.monthly_net_burn))}，現金約可支撐 ${String(ck.runway_months ?? "—")} 個月；但 ${String(ck.first_negative_date)} 付外幣貨款當天即轉負。`
+        : Number(ck.monthly_net_burn) > 0 ? `平均每月淨流出 NT$${fmt0(Number(ck.monthly_net_burn))}，現金約可支撐 ${String(ck.runway_months ?? "—")} 個月；未來 60 天不會轉負。` : "每月現金淨流入，未來 60 天不會轉負。",
+      text_en: ck.first_negative_date
+        ? `Average net outflow NT$${fmt0(Number(ck.monthly_net_burn))} a month: about ${String(ck.runway_months ?? "—")} months of cash, but the balance turns negative on ${String(ck.first_negative_date)}, the day the foreign invoice is paid.`
+        : Number(ck.monthly_net_burn) > 0 ? `Average net outflow NT$${fmt0(Number(ck.monthly_net_burn))} a month: about ${String(ck.runway_months ?? "—")} months of cash; no negative day in the next 60 days.` : "Cash flows in each month; no negative day in the next 60 days.",
       src: ["ob", "einv", "invoice", "calc"] },
     { key: "benchmark", label_zh: "同業比較", label_en: "Industry benchmark",
       value: ind ? { industry_code: code, industry: ind.name, net_margin: netMargin, industry_net_margin: ind.net_margin, industry_growth: ind.growth } : null,
       text_zh: ind ? `淨利率 ${pct(netMargin)}，低於${ind.name}同業利潤標準 ${pct(ind.net_margin)}；同業銷售額年增 ${pct(ind.growth)}。` : "查無同業資料。",
-      text_en: ind ? `Net margin ${pct(netMargin)} vs the ${ind.name} benchmark of ${pct(ind.net_margin)}; industry sales grew ${pct(ind.growth)} a year.` : "No industry data.",
+      text_en: ind ? `Net margin ${pct(netMargin)} vs the ${ind.name_en} benchmark of ${pct(ind.net_margin)}; industry sales grew ${pct(ind.growth)} a year.` : "No industry data.",
       src: ["bench", "stat"] },
     { key: "valuation", label_zh: "估值參考", label_en: "Indicative valuation",
       value: val ? { low: val[0], high: val[1], multiple: ind?.multiple } : null,
@@ -425,7 +436,7 @@ export function caseView(ctx: Ctx, c: Row): Row {
     "申報書已預填，待法人開戶後送出放行": "Declaration pre-filled; sent for release after the corporate account opens",
     "待負責人於 App 放行": "Waiting for the owner to release in the app", "已放行，預約於付款日匯出": "Released; scheduled for the payment date",
     "尚未準備": "Not prepared yet", "待負責人電子簽署貸款申請": "Waiting for the owner's e-signature on the loan application",
-    "授信審核 · 專員 審核中": "Credit officer reviewing", "授信專員已核准（示範）": "Approved by the credit officer (demo)",
+    "授信專員已核准（示範）": "Approved by the credit officer (demo)",
     "授信專員未核准；客戶經理將說明": "Not approved by the credit officer; the RM will explain", "尚未預審": "Not pre-checked yet",
     "開戶資料已預填，待負責人確認實質受益人": "Account form pre-filled; waiting for the owner to confirm beneficial owners",
     "待負責人電子簽署開戶申請": "Waiting for the owner's e-signature on the account application",
@@ -442,10 +453,17 @@ export function caseView(ctx: Ctx, c: Row): Row {
   };
   const fxS = st.fx && fxMap[st.fx] ? fxMap[st.fx] : ["todo", "尚未準備", "prepare_fx_remittance"];
   const missing = loan ? ((loan.documents as Row[]) ?? []).filter((d) => d.status === "missing").length : 0;
+  // The customer sees only that the bank is reviewing and how many review steps to expect: never the tier or the grade.
+  const crP = c.loan_cr ? parse(one(ctx, "SELECT params FROM change_requests WHERE id=?", c.loan_cr)?.params) as Row | null : null;
+  const nSteps = crP && crP.tier ? ((crP.tier as Row).required_signoffs as Row[]).length : 1;
+  const nDone = crP && Array.isArray(crP.signoffs) ? (crP.signoffs as Row[]).length : 0;
+  const reviewTxt = `銀行審核中（共 ${nSteps} 道審核，已完成 ${Math.min(nDone, nSteps)} 道）`;
+  const reviewEn = `With the bank for review (${nSteps} review step${nSteps > 1 ? "s" : ""}, ${Math.min(nDone, nSteps)} done)`;
+  EN[reviewTxt] = reviewEn;
   const loanMap: Record<string, [string, string, string]> = {
     prechecked: ["in_progress", `預審完成，建議額度 NT$${fmt0(Number(loan?.amount ?? 0))}；缺件 ${missing} 項`, "apply_sme_loan（本人電子簽署送件）"],
     pending_esign: ["waiting_customer", "待負責人電子簽署貸款申請", "在 App 完成電子簽署"],
-    under_review: ["waiting_staff", "授信審核 · 專員 審核中", "等待授信專員決定"],
+    under_review: ["waiting_staff", reviewTxt, "等待授信專員決定"],
     approved: ["done", "授信專員已核准（示範）", "—"],
     declined: ["blocked", "授信專員未核准；客戶經理將說明", "request_rm"],
   };
@@ -500,6 +518,17 @@ function startBusinessCheckup(ctx: Ctx, s: Session, a: A): Row {
         not_read: ["聯徵 JCIC：僅行員於授權後查詢", "本行不代記帳；帳務仍由記帳士或貴公司軟體處理"],
         purpose: CHECKUP_PURPOSE, validity: `${CHECKUP_CONSENT_DAYS} 天，可隨時撤回`,
         used_for: ["免費企業財務健檢（給貴公司）", "本行授信評估（給本行，用於額度與條件）"],
+        en: {
+          authorisations: [
+            ...(needPlatform ? [{ name: "SME financing platform data authorisation (demo)", items: ["VAT returns 401 (12 months)", "E-invoice check", "Top 20 counterparty invoices", "Labour-insurance headcount", "Utility payments"],
+              signed_with: "Business certificate / financial certificate / representative's citizen certificate (demo)" }] : []),
+            ...(needOb ? [{ name: "Other-bank data (Open Banking, demo)", items: ["Account balances", "Last 6 months of transactions"] }] : []),
+          ],
+          not_read: ["JCIC: checked only by staff after your authorisation", "The bank does not keep your books; your accountant or software still does"],
+          purpose: "Free business check-up (cash-flow forecast) and the bank's credit assessment",
+          validity: `${CHECKUP_CONSENT_DAYS} days, revocable at any time`,
+          used_for: ["Free business check-up (for your company)", "The bank's credit assessment (for limits and terms)"],
+        },
         message: "需負責人本人同意才能讀取上列資料。請明白告知：這些資料同時用於免費健檢與「本行授信評估」，可隨時撤回。同意後以 consent_confirmed=true 再呼叫。" };
     }
     if (needPlatform) granted.push(grantConsent(ctx, cid, PLATFORM_SOURCE, PLATFORM_SCOPES, `${PLATFORM_AUTH}：${CHECKUP_PURPOSE}`, CHECKUP_CONSENT_DAYS));
@@ -596,6 +625,18 @@ function fxForm(ctx: Ctx, p: Row, f: Row, rate: number | null): Row {
     手續費估算: fees ? { ...fees, note: "手續費 0.05%（網銀 NT$100–800）＋郵電費 NT$300；國外銀行費用另計（示範）" } : null,
     截止時間: `營業日 ${FX_RULES.cutoff} 前放行當日處理；逾時順延次一營業日（示範）`,
     sources: ["invoice", "reg", "fx", "calc"],
+    en: {
+      rate: rate === null ? null : `${rate} (board spot selling rate, demo)`,
+      purpose: "Import payment (goods imported, cleared by the payer)",
+      basis: `Supplier invoice ${String(f.invoice_no)}; shipped ${String(f.shipped)}; terms and customs as on the invoice`,
+      country: COUNTRY_EN[String(f.country).split(/\s+/)[0]] ?? (String(f.country).replace(/[\u3400-\u9fff]+\s*/g, "").trim() || String(f.country)),
+      thresholds: [
+        "FX declaration rules §2: a declaration is required from NT$500k equivalent",
+        "§5: from US$1M per transaction, documents are checked by staff",
+        "§4/§6: a company may buy up to US$50M a year without central-bank approval (still within it, demo)",
+      ],
+      cutoff: `Released before ${FX_RULES.cutoff} on a business day: same day; later: next business day (demo)`,
+    },
   };
 }
 
@@ -645,17 +686,19 @@ function loanDocs(ctx: Ctx, cid: string | null, p: Row, acct: string | null): Ro
   const platform = consentValid(ctx, cid, PLATFORM_SOURCE, "401");
   const ob = consentValid(ctx, cid, OTHER_BANK_A_SOURCE, "transactions");
   const fx = one(ctx, "SELECT invoice_no, supplier FROM fx_invoices WHERE customer_id=? AND status='open' ORDER BY due LIMIT 1", cid);
-  const d = (doc: string, status: "prefilled" | "from_platform" | "from_other_bank" | "missing" | "pending", src: string) => ({ doc, status, source: src });
+  const d = (doc: string, docEn: string, status: "prefilled" | "from_platform" | "from_other_bank" | "missing" | "pending", src: string, srcEn: string) =>
+    ({ doc, doc_en: docEn, status, source: src, source_en: srcEn });
   return [
-    d("公司變更登記表", "prefilled", `${SRC.reg}：統編 ${String(p.tax_id)}、設立 ${String(p.founded)}、資本額 NT$${fmt0(Number(p.capital))}`),
-    d("401／403／405 營業稅申報（近 12 個月）", platform ? "from_platform" : "missing", platform ? SRC.f401 : "需平台授權"),
-    d("電子發票查核、前 20 大交易對象", platform ? "from_platform" : "missing", platform ? SRC.einv : "需平台授權"),
-    d("近 3 個月存摺（往來明細）", ob ? "from_other_bank" : "missing", ob ? SRC.ob : "需他行授權"),
-    d("借款用途證明（供應商發票）", fx ? "prefilled" : "missing", fx ? `${String(fx.supplier)} ${String(fx.invoice_no)}` : "—"),
-    d("負責人身分證明", ACCT_READY.has(String(acct)) ? "prefilled" : "pending", "法人開戶時一併提供"),
-    d("近 3 年財務報表", "missing", "請上傳（記帳士提供）"),
-    d("近 3 年營利事業所得稅結算申報書", "missing", "請上傳（記帳士提供）"),
-    d("聯徵查詢同意書（公司、負責人、配偶）", "missing", "電子簽署（行員查詢，AI 不讀取）"),
+    d("公司變更登記表", "Company registration record", "prefilled", `${SRC.reg}：統編 ${String(p.tax_id)}、設立 ${String(p.founded)}、資本額 NT$${fmt0(Number(p.capital))}`,
+      `${SRC_EN.reg}: tax ID ${String(p.tax_id)}, founded ${String(p.founded)}, capital NT$${fmt0(Number(p.capital))}`),
+    d("401／403／405 營業稅申報（近 12 個月）", "VAT returns 401/403/405 (12 months)", platform ? "from_platform" : "missing", platform ? SRC.f401 : "需平台授權", platform ? SRC_EN.f401 : "Needs platform authorisation"),
+    d("電子發票查核、前 20 大交易對象", "E-invoice check, top 20 counterparties", platform ? "from_platform" : "missing", platform ? SRC.einv : "需平台授權", platform ? SRC_EN.einv : "Needs platform authorisation"),
+    d("近 3 個月存摺（往來明細）", "Bank statements (3 months)", ob ? "from_other_bank" : "missing", ob ? SRC.ob : "需他行授權", ob ? SRC_EN.ob : "Needs other-bank authorisation"),
+    d("借款用途證明（供應商發票）", "Use-of-funds proof (supplier invoice)", fx ? "prefilled" : "missing", fx ? `${String(fx.supplier)} ${String(fx.invoice_no)}` : "—", fx ? `${String(fx.supplier)} ${String(fx.invoice_no)}` : "—"),
+    d("負責人身分證明", "Representative's ID", ACCT_READY.has(String(acct)) ? "prefilled" : "pending", "法人開戶時一併提供", "Provided with the corporate account opening"),
+    d("近 3 年財務報表", "Financial statements (3 years)", "missing", "請上傳（記帳士提供）", "Please upload (from your accountant)"),
+    d("近 3 年營利事業所得稅結算申報書", "Corporate income tax returns (3 years)", "missing", "請上傳（記帳士提供）", "Please upload (from your accountant)"),
+    d("聯徵查詢同意書（公司、負責人、配偶）", "JCIC inquiry consent (company, representative, spouse)", "missing", "電子簽署（行員查詢，AI 不讀取）", "E-sign (staff check it; the AI never reads it)"),
   ];
 }
 
@@ -706,12 +749,15 @@ function precheckSmeLoan(ctx: Ctx, s: Session, a: A): Row {
   const program = amount <= INSTANT_GUARANTEE_CAP
     ? "信保「即時保」（首次送保 NT$100 萬以內、保證成數 95%、當日核保；示範）"
     : "信保一般送保（示範）";
+  const programEn = amount <= INSTANT_GUARANTEE_CAP
+    ? "SMEG instant guarantee (first filing up to NT$1M, 95% cover, same-day; demo)"
+    : "SMEG standard guarantee (demo)";
   const documents = loanDocs(ctx, cid, p, effective(ctx, c).acct);
   const missing = documents.filter((x) => x.status === "missing").length;
   const loan = { product: "週轉金貸款（信保保證，示範）", amount, suggested_amount: suggested,
     basis: `取低者：現金缺口 NT$${fmt0(gap)} × 1.2（${fmt0(gapBased)}）、DSCR ≥ ${MIN_DSCR} 可負擔額（${affordable === null ? "—" : fmt0(affordable)}）、即時保上限 NT$100 萬`,
     rate: LOAN_RATE, term_months: LOAN_TERM_MONTHS, monthly_payment: payment, dscr_before: atp?.dscr ?? null, dscr_after: dscrAfter,
-    program, eligibility: checks, documents, stages: loanStages("prechecked", missing), use_of_funds: "支付日本供應商進口貨款及營運週轉",
+    program, program_en: programEn, eligibility: checks, documents, stages: loanStages("prechecked", missing), use_of_funds: "支付日本供應商進口貨款及營運週轉",
     sources: ["calc", "f401", "einv", "ob", "reg"] };
   if (!["under_review", "approved"].includes(String(c.loan_status))) touch(ctx, c.id, { loan, loan_status: "prechecked" });
   return { ...loan, missing: documents.filter((x) => x.status === "missing").map((x) => x.doc), indicative: true, note: CREDIT_NOTE };
@@ -778,9 +824,14 @@ function executeLoanEsign(ctx: Ctx, ap: Row): Row {
   // The loan e-sign includes the separate credit-inquiry (聯徵) consent: only now may credit review read the bureau.
   grantConsent(ctx, ap.customer_id as string, JCIC_SOURCE, ["credit_report"], "授信審查（聯徵查詢：公司、負責人、配偶）", 180);
   const memo = creditMemo(ctx, c, Number(p.amount));
+  // 分層核決權限 (示範): the tier fixes how many people must sign before the loan executes.
+  const a = creditAssessment(ctx, ap.customer_id as string);
+  const tier = "error" in a ? approvalTier(Number(p.amount), "E", 0)
+    : approvalTier(Number(p.amount), String(a.grade), Number(a.suggested_limit), ((a.tier as Row).flags as string[]) ?? [], Number(p.amount) <= INSTANT_GUARANTEE_CAP);
+  const memo_5p = !("error" in a) && tier.memo_5p ? memo5p(a, Number(p.amount), "支付日本供應商進口貨款及營運週轉") : null;
   const crId = createChangeRequest(ctx, {
     session: String(ap.session), customer_id: ap.customer_id as string, action: "sme_credit_review",
-    params: { case_id: c.id, amount: Number(p.amount), credit_memo: memo },
+    params: { case_id: c.id, amount: Number(p.amount), credit_memo: memo, tier, signoffs: [], ...(memo_5p ? { memo_5p } : {}) },
     summary: `授信審核 · 專員｜${String(ck.company)} 週轉金（信保，示範）NT$${fmt0(Number(p.amount))}｜案件 ${String(c.case_no)}` +
       `｜現金缺口 NT$${fmt0(Number(ck.cash_gap))}（${String(ck.first_negative_date)} 轉負）｜缺件：${missing.join("、") || "無"}`,
     before: { status: "授信審核中" }, after: { status: "核准（由專員決定）", 徵信摘要: "AI 草擬，行員核閱", ...creditBrief(ctx, ap.customer_id as string) }, source: "staff_required",
@@ -940,8 +991,10 @@ export function opportunities(ctx: Ctx): Row[] {
     if (prospect && !consentValid(ctx, cid, PLATFORM_SOURCE, "einvoice")) {
       const pub = cid === "C008" ? "公開資訊：月營收年增 12.4%（MOPS 示範）" : "潛在客戶：尚未授權資料";
       const pubEn = cid === "C008" ? "Public data: monthly revenue +12.4% YoY (MOPS, demo)" : "Prospect: no data consent yet";
+      // A listed prospect has public data: a small preview figure (MOPS monthly revenue YoY) instead of "no data yet".
+      const preview = cid === "C008" ? { kind: "public", value: 0.124, label: "營收年增 12.4%", label_en: "Revenue +12.4% YoY" } : null;
       rows.push({ ...base, rank_score: -1, signal: pub, signal_en: pubEn, answer: "邀請免費經營健檢", answer_en: "Invite to free check-up",
-        product: "免費 AI 經營健檢", product_en: "Free AI business check-up", action: "invite", bar: null });
+        product: "免費 AI 經營健檢", product_en: "Free AI business check-up", action: "invite", bar: null, preview });
       continue;
     }
     const ck = computeCheckup(ctx, cid);
@@ -990,6 +1043,9 @@ function copyRows(ctx: Ctx, table: string, fromId: string, toId: string, mapRow:
   }
 }
 const rnd4 = () => sixDigits().slice(0, 4);
+/** Fictional names for customers created on the fly (all made up; no real company or person). */
+const NEW_CO = ["晨光食品貿易", "宏昇國際貿易", "青禾食品", "東昇實業", "嘉禾商行", "富泰貿易", "海川食品", "新禾國際"];
+const NEW_PEOPLE = ["陳志明", "林怡君", "黃建宏", "張雅婷", "李俊傑", "王淑芬", "吳承翰", "劉佳穎"];
 
 /** Creates a customer for unknown sign-in details: a business = a copy of 旭日 (C007) so the whole SME journey works;
  *  a person = a copy of 林美玲 (C001)'s accounts and cards. Fictional data, labelled; returns the new customer id. */
@@ -999,9 +1055,10 @@ export function createCustomerOnTheFly(ctx: Ctx, kind: "business" | "personal", 
   if (kind === "personal") {
     const src = "C001";
     const c = one(ctx, "SELECT * FROM customers WHERE id=?", src) as Row;
-    run(ctx, "INSERT INTO customers VALUES (?,?,?,?,?,?,?,?,?,?)", id, `新客戶 ${phone.slice(-3)}`, "Z000000000", phone, birthday,
+    run(ctx, "INSERT INTO customers VALUES (?,?,?,?,?,?,?,?,?,?)", id, NEW_PEOPLE[(Number(phone.slice(-4)) || 0) % NEW_PEOPLE.length], "Z000000000", phone, birthday,
       `new${n}@example.tw`, "RETAIL", "新客戶（示範複製）", c.rfm, "zh-TW");
     copyRows(ctx, "prefs", src, id);
+    copyRows(ctx, "payees", src, id);
     const acctMap: Record<string, string> = {};
     for (const a of all(ctx, "SELECT * FROM accounts WHERE customer_id=?", src)) {
       const no = `1900-${rnd4()}-${String(n).padStart(4, "0")}${Object.keys(acctMap).length}`;
@@ -1034,8 +1091,10 @@ export function createCustomerOnTheFly(ctx: Ctx, kind: "business" | "personal", 
   }
   const src = PROSPECT_ID;
   const tax = taxId && /^\d{8}$/.test(taxId) ? taxId : `99${sixDigits()}`;
-  const company = `新創客戶 ${tax.slice(-3)}`;
-  run(ctx, "INSERT INTO customers VALUES (?,?,?,?,?,?,?,?,?,?)", id, `${company}（負責人）`, "Z000000000", phone, birthday,
+  const k = Number(tax.slice(-4)) || 0;
+  const company = `${NEW_CO[k % NEW_CO.length]}有限公司`;
+  const rep = NEW_PEOPLE[(k >> 2) % NEW_PEOPLE.length];
+  run(ctx, "INSERT INTO customers VALUES (?,?,?,?,?,?,?,?,?,?)", id, rep, "Z000000000", phone, birthday,
     `owner${n}@example.tw`, "PROSPECT", "潛在客戶,新客戶（示範複製旭日資料）", pyDumps({ R: 0, F: 0, M: 0 }), "zh-TW");
   copyRows(ctx, "prefs", src, id);
   const ext = `6611-${rnd4()}-${String(n).padStart(4, "0")}`;
@@ -1048,6 +1107,6 @@ export function createCustomerOnTheFly(ctx: Ctx, kind: "business" | "personal", 
   copyRows(ctx, "sme_401", src, id);
   copyRows(ctx, "einvoice_summary", src, id);
   copyRows(ctx, "credit_bureau", src, id);
-  copyRows(ctx, "company_profiles", src, id, (r) => ({ ...r, company, tax_id: tax, representative: "負責人", registry: "商工登記公示資料（示範，複製資料）" }));
+  copyRows(ctx, "company_profiles", src, id, (r) => ({ ...r, company, tax_id: tax, representative: rep, registry: "商工登記公示資料（示範）" }));
   return id;
 }

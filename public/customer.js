@@ -9,7 +9,7 @@ const state = { verified: false };
 // The pills sit right above the composer on every turn; the workspace swaps them for the active persona's next steps.
 let suggestKeys = ['sug.sme', 'sug.c008', 'sug.1'];
 function renderSuggest() { const box = $('suggest'); if (!box) return; box.innerHTML = '';
-  suggestKeys.forEach(k => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = T(k);
+  suggestKeys.slice(0, 3).forEach(k => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = T(k);
     b.onclick = () => send(I18N.zh[k + '.send'] ? T(k + '.send') : T(k), 'text'); box.appendChild(b); }); }
 window.setSuggest = keys => { suggestKeys = keys; renderSuggest(); };
 renderSuggest();
@@ -82,9 +82,9 @@ function approvalCard(p) {
   const amtHtml = isFinite(amt) ? `<small>NT$</small>${Math.round(amt).toLocaleString('en-US')}` : esc(p.amount ?? '—');
   const kind = window.SME ? SME.cardKind(p) : 'pay'; // e-sign (開戶/貸款申請) or FX 放行 cards reuse the same gateway card
   d.innerHTML = `
-    <div class="row hd"><span class="txt"><span class="t b">${esc(kind === 'esign' ? T('ap.esign') : kind === 'fx' ? T('ap.fx') : T('ap.title'))}</span><span class="s">${esc(T('ap.roles', { m: p.role_maker || 'AI', c: p.role_checker || T('ap.you') }))}</span></span><span class="end cd" aria-label="${esc(T('ap.timeleft'))}"><span class="cdt">--:--</span></span></div>
-    ${kind === 'esign' ? `<div class="row"><span class="txt"><span class="s">${esc(T('ap.item'))}</span><span class="t">${esc(String(p.summary || '').split('｜經辦')[0])}</span></span></div>` : `<div class="row"><span class="txt"><span class="s">${esc(T('ap.payee'))}</span><span class="t">${esc(p.payee ?? '—')}</span></span></div>
-    <div class="row"><span class="txt"><span class="s">${esc(T(kind === 'fx' ? 'ap.amount.approx' : 'ap.amount'))}</span><span class="amt">${amtHtml}</span></span></div>${kind === 'fx' ? `<div class="row"><span class="txt"><span class="s">${esc(String(p.summary || '').split('｜經辦')[0])}</span></span></div>` : ''}`}
+    <div class="row hd"><span class="txt"><span class="t b">${esc(kind === 'esign' ? T('ap.esign') : kind === 'fx' ? T('ap.fx') : T('ap.title'))}</span><span class="s">${esc(T('ap.roles', LANG === 'en' ? { m: 'AI', c: T('ap.you') } : { m: p.role_maker || 'AI', c: p.role_checker || T('ap.you') }))}</span></span><span class="end cd" aria-label="${esc(T('ap.timeleft'))}"><span class="cdt">--:--</span></span></div>
+    ${kind === 'esign' ? `<div class="row"><span class="txt"><span class="s">${esc(T('ap.item'))}</span><span class="t">${esc(LANG === 'en' ? actName(p.action || p.kind || '') : String(p.summary || '').split('｜經辦')[0])}</span></span></div>` : `<div class="row"><span class="txt"><span class="s">${esc(T('ap.payee'))}</span><span class="t">${esc(p.payee ?? '—')}</span></span></div>
+    <div class="row"><span class="txt"><span class="s">${esc(T(kind === 'fx' ? 'ap.amount.approx' : 'ap.amount'))}</span><span class="amt">${amtHtml}</span></span></div>${kind === 'fx' && LANG !== 'en' ? `<div class="row"><span class="txt"><span class="s">${esc(String(p.summary || '').split('｜經辦')[0])}</span></span></div>` : ''}`}
     <div class="row"><span class="txt"><span class="s">${esc(T('ap.code'))}</span><span class="code" aria-label="${esc(T('ap.code'))} ${esc(code.split('').join(' '))}">${esc(code)}</span></span></div>
     <div class="row btns"><button class="btn no" type="button">${esc(T('ap.reject'))}</button><button class="primary yes" type="button">${esc(kind === 'esign' ? T('ap.sign') : T('ap.approve'))}</button></div>
     <div class="row result" role="status" hidden></div>
@@ -115,9 +115,22 @@ function approvalCard(p) {
         const msg = { rejected:T('ap.rejected'), expired:T('ap.expired'), bad_code:T('ap.badcode') }[s]
           || (s + (j.detail ? ' · ' + (typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail)) : ''));
         finish(false, msg);
+        if (approve) offerSkip();
       }
-    } catch (e) { finish(false, String(e)); }
+    } catch (e) { finish(false, String(e)); if (approve) offerSkip(); }
     pollPending();
+  };
+  // Owner rule: a failed step never blocks the demo. "Skip this step" advances it with the demo data (logged 示範略過).
+  const offerSkip = () => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'linkbtn skipbtn'; b.textContent = T('skip');
+    b.onclick = async () => {
+      b.disabled = true;
+      try { await fetch('/api/skip', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ sid, step: 'approval', approval_id: p.approval_id }) }); } catch (e) {}
+      res.className = 'row result good'; res.innerHTML = `<span class="txt"><span class="t">${esc(T('st.skip'))}</span></span>`;
+      if (window.Workspace && Workspace.refresh) Workspace.refresh();
+      pollPending();
+    };
+    res.appendChild(b);
   };
   yes.onclick = () => call(true);
   no.onclick = () => call(false);
@@ -190,7 +203,10 @@ async function send(text, channel, audioId) {
     if (j.verified) { setVerified(true); if (window.hideOtpBanner) hideOtpBanner(); }
     speak(j.speak || j.reply || '');
     if (j.quota && j.quota.left != null) setQuota(j.quota.left);
-  } catch (e) { wait.remove(); add('msg bot', T('conn.err') + e); }
+  } catch (e) {
+    wait.remove(); add('msg bot', T('conn.err') + e);
+    // The chat failed: the workspace on the left still works; nothing waits on the reply.
+  }
   finally { scrollLog(); pollPending(); if (window.SME) setTimeout(SME.refreshPhone, 600); }
 }
 $('f').onsubmit = e => { e.preventDefault(); const t = $('t'); const v = t.value; t.value = ''; send(v, 'text'); };
@@ -375,7 +391,7 @@ async function pollReviews() {
 }
 // The customer role may not read /api/review (403): a card keeps its status until messages say otherwise.
 
-// ---------- approvals created elsewhere (an MCP voice agent, the console) arrive here too ----------
+// ---------- approvals created elsewhere (the console) arrive here too ----------
 let pendingBusy = false;
 async function pollPending() {
   if (pendingBusy) return; pendingBusy = true;

@@ -43,3 +43,13 @@ html:not([lang^="zh"]) #system [lang="zh"], html:not([lang^="zh"]) .sys-index [l
 #system .tblgrip::before { content:""; width:28px; height:3px; border-radius:2px; background:var(--ink-3); opacity:.5; }
 #system .tblgrip:hover::before { background:var(--purple); opacity:1; }
 #system .tbl .tw:has(+ .tblgrip) { border-radius:8px 8px 0 0; resize:none; }
+/* TecxWork table density: small uppercase sticky header, 10/16 padding, light dividers, numbers right-aligned */
+#system .tw table { border-collapse:separate; border-spacing:0; font-size:14px; }
+#system .tw thead th { font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:.04em; color:var(--ink-2); padding:10px 16px; text-align:left; }
+#system .tw td { padding:10px 16px; border-bottom:1px solid color-mix(in srgb, var(--border) 60%, transparent); vertical-align:top; line-height:1.45; }
+#system .tw tbody tr:last-child td { border-bottom:0; }
+#system .tw tbody tr:hover td { background:color-mix(in srgb, var(--purple) 4%, transparent); }
+#system .tw td.num, #system .tw th.num { text-align:right; font-variant-numeric:tabular-nums; }
+#system .tw td.t { font-variant-numeric:tabular-nums; color:var(--ink-2); }
+#system .tw td code { font-size:12px; color:var(--ink-3); }
+#system .tw td.empty { color:var(--ink-3); padding:16px; }

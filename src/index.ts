@@ -61,6 +61,8 @@ export interface Env {
   AGENT_MODEL?: string;
   AGENT_EFFORT?: string;
   IP_SALT?: string;
+  /** External agent access (MCP). Off unless exactly "true": no per-agent identity yet, so /mcp/* answers 404. */
+  MCP_ENABLED?: string;
   TENANT_TURN_LIMIT?: string;
   IP_DAILY_LIMIT?: string;
   GLOBAL_DAILY_LIMIT?: string;
@@ -234,6 +236,7 @@ export default {
     const path = url.pathname;
     try {
       const isApi = path.startsWith("/api/"), isMcp = path === "/mcp" || path.startsWith("/mcp/");
+      if (isMcp && env.MCP_ENABLED !== "true") return new Response("Not found", { status: 404 });
       if ((isApi || isMcp) && !env.IP_SALT) {
         return json({ detail: "Demo is not configured (IP_SALT missing): nothing can be authenticated, so the API is off." }, 503);
       }
@@ -381,6 +384,16 @@ async function api(req: Request, env: Env, url: URL, who: Auth): Promise<Respons
     const r = await bank.formTool(sid, mf[1], args);
     return r ? json(r) : json({ detail: "unknown tool" }, 404);
   }
+  if (post && path === "/api/skip") {
+    // Owner rule: no step may block the demo. A skipped step is advanced with the seeded demo data and logged 「示範略過」.
+    if (!(await toolAllowed(req, env))) return json({ detail: LIMIT_REACHED }, 429);
+    const b = await readJson(req);
+    const sid = String(b.sid ?? "").slice(0, 64);
+    const step = String(b.step ?? "").slice(0, 32);
+    if (!sid || !/^[a-z_]{1,32}$/.test(step)) return json({ detail: "sid and step are required" }, 400);
+    const ref = Number.isInteger(Number(b.approval_id)) && Number(b.approval_id) > 0 ? Number(b.approval_id) : null;
+    return json(await bank.skipStep(sid, step, ref));
+  }
   if (req.method === "GET" && path === "/api/case") return json(await bank.caseFor(String(url.searchParams.get("sid") ?? "").slice(0, 64)));
   if (post && path === "/api/reset") {
     if (!(await toolAllowed(req, env))) return json({ detail: LIMIT_REACHED }, 429);
@@ -394,7 +407,7 @@ async function api(req: Request, env: Env, url: URL, who: Auth): Promise<Respons
       role: "staff",
       tenant,
       join_url: `${url.origin}/?join=${tenant}${await roleToken(env, "customer", tenant)}`,
-      mcp_url: `${url.origin}/mcp/${tenant}${await roleToken(env, "mcp", tenant)}`,
+      ...(env.MCP_ENABLED === "true" ? { mcp_url: `${url.origin}/mcp/${tenant}${await roleToken(env, "mcp", tenant)}` } : {}),
       turns_left,
       bank: await bank.whoami(),
     });

@@ -133,7 +133,7 @@ test("admit anyone: known details map to the seed; unknown details create a new 
   assert.match(cid, /^N\d{3}$/);
   const ck = ex(db, "u", "start_business_checkup", { consent_confirmed: true }).output.checkup;
   assert.equal(ck.cash_gap, 461_300);
-  assert.equal(ck.company, "新創客戶 678");
+  assert.equal(ck.company, "海川食品有限公司"); // a fictional name from a fixed list, never a placeholder
   assert.ok(rt.consoleSnapshot(db, T0).opportunities.some((o) => o.customer_id === cid));
   // the same details again → the same customer, no duplicate
   ex(db, "u2", "verify_identity", { phone: "096686060", birthday: "2001-06-02" });
@@ -146,7 +146,8 @@ test("admit anyone: known details map to the seed; unknown details create a new 
   assert.ok(acc.length >= 2);
   assert.ok(ex(db, "r", "get_cards").output.cards.length >= 1);
   // only missing fields fail
-  assert.equal(ex(db, "m", "verify_identity", { phone: "12", birthday: "x" }).output.error, "MISSING_FIELDS");
+  assert.equal(ex(db, "m", "verify_identity", { phone: "", birthday: "" }).output.error, "MISSING_FIELDS");
+  assert.equal(ex(db, "m2", "verify_identity", { phone: "0966860601", birthday: "2345-23-45" }).output.step, "OTP_SENT"); // a typo never blocks
 });
 
 test("forecast base", () => {
@@ -1673,7 +1674,14 @@ test("journey: full SME acquisition: plan → account (e-sign + KYC) → loan (e
   assert.match(credit.params.credit_memo, /DSCR 3\.33/);
   // the officer edits the AI draft and the amount; only those two fields may change
   assert.equal(accept(db, credit.id, { case_id: 99 }).error, "EDIT_NOT_ALLOWED");
-  const ok = accept(db, credit.id, { amount: 500000, credit_memo: "行員修訂：核貸 50 萬" });
+  // 分層核決權限 (示範): 50 萬 is within the limit (T1), but 48% overdue receivables raise it to T2 → officer + manager
+  const first = accept(db, credit.id, { amount: 500000, credit_memo: "行員修訂：核貸 50 萬" });
+  assert.equal(first.status, "pending", JSON.stringify(first));
+  assert.equal(first.tier, "T2");
+  assert.deepEqual(first.remaining, ["manager"]);
+  assert.match(step(rt.caseForSession(db, sid, T0), "loan_precheck").detail, /共 2 道審核，已完成 1 道/);
+  assert.equal(accept(db, credit.id).error, "ALREADY_SIGNED"); // the same officer cannot sign twice
+  const ok = rt.decideChangeRequest(db, credit.id, true, "主管 王", null, T0);
   assert.equal(ok.status, "executed", JSON.stringify(ok));
   assert.equal(ok.outcome, "accepted_with_edits");
   assert.equal(ok.result.amount, 500000);
@@ -1792,7 +1800,7 @@ test("credit: transparent scorecard → grade, limit, rate band, alerts, product
   assert.equal(a.score, 66); // 56 / 85
   assert.equal(a.grade, "C");
   assert.equal(a.rate_band, "2.9–3.6%");
-  assert.equal(a.suggested_limit, 550_000); // 690k × 0.8, floored
+  assert.equal(a.suggested_limit, 620_000); // 690k × 0.9 (grade C), floored
   assert.ok(a.factors.every((f) => f.reason_zh && f.src.length));
   assert.ok(a.alerts.some((x) => /轉負/.test(x.zh)) && a.alerts.some((x) => /逾期應收/.test(x.zh)));
   assert.deepEqual(a.products.filter((p) => p.fit).map((p) => p.product), ["信保「即時保」週轉金", "一般週轉金貸款", "應收帳款承購"]);
@@ -1943,3 +1951,51 @@ test("duplicate charge vs 預授權: the hold is refused for dispute, the duplic
 
 console.log(`\n${passed} passed, ${failures.length} failed`);
 if (failures.length) process.exit(1);
+
+test("分層核決權限 (示範): T1 / T2 / T3 by amount, grade and the suggested limit; a risk flag raises one tier", () => {
+  const T = (amt, g, lim, flags = [], gEl = true) => rt.approvalTier(amt, g, lim, flags, gEl);
+  const roles = (x) => x.required_signoffs.map((r) => r.role);
+  assert.equal(T(600_000, "C", 620_000).tier, "T1");
+  assert.deepEqual(roles(T(600_000, "C", 620_000)), ["officer"]);
+  assert.equal(T(600_000, "C", 620_000, ["overdue"]).tier, "T2");             // bump
+  assert.equal(T(600_000, "C", 620_000, ["overdue"]).bumped, true);
+  assert.equal(T(650_000, "C", 620_000).tier, "T2");                         // 4.8% over the limit
+  assert.equal(T(1_200_000, "B", 2_000_000).tier, "T2");                     // above NT$1M
+  assert.equal(T(800_000, "B", 900_000, [], false).tier, "T2");              // not guarantee-eligible
+  assert.equal(T(5_000_000, "C", 550_000).tier, "T3");                       // far above the limit
+  assert.equal(T(6_000_000, "A", 8_000_000).tier, "T3");                     // above NT$5M
+  assert.equal(T(300_000, "D", 500_000).tier, "T3");                         // grade D
+  assert.equal(T(6_000_000, "A", 8_000_000, ["mismatch"]).tier, "T3");       // T3 stays T3
+  assert.deepEqual(roles(T(6_000_000, "A", 8_000_000)), ["officer", "manager", "committee"]);
+  assert.equal(T(6_000_000, "A", 8_000_000).memo_5p, true);
+  assert.equal(T(600_000, "C", 620_000).memo_5p, false);
+  assert.equal(rt.signoffRole("主管 王"), "manager");
+  assert.equal(rt.signoffRole("授審會"), "committee");
+  assert.equal(rt.signoffRole("行員 A"), "officer");
+});
+
+test("分層核決權限: a T3 loan needs officer, manager and committee; a manager cannot stand in for the committee; the customer never sees the tier", () => {
+  const db = fresh();
+  const sid = verify(db, "t3", "0922555777", "1983-09-17");
+  ex(db, sid, "start_business_checkup", { consent_confirmed: true });
+  ex(db, sid, "create_service_plan", {});
+  ex(db, sid, "precheck_sme_loan", { amount: 5_000_000 });
+  const ap = ex(db, sid, "apply_sme_loan", { amount: 5_000_000 });
+  const card = ap.approval ?? rt.pendingApprovals(db).find((x) => x.action === "apply_sme_loan");
+  assert.ok(card, JSON.stringify(ap.output));
+  sign(db, card);
+  const crq = rt.listChangeRequests(db, "pending").find((c) => c.action === "sme_credit_review");
+  assert.equal(crq.params.tier.tier, "T3");
+  assert.equal(crq.params.memo_5p.items.length, 5);
+  assert.deepEqual(crq.params.memo_5p.items.map((x) => x.p), ["People", "Purpose", "Payment", "Protection", "Perspective"]);
+  assert.equal(accept(db, crq.id).status, "pending");                                        // officer
+  assert.equal(rt.decideChangeRequest(db, crq.id, true, "主管", null, T0).status, "pending");   // manager
+  const again = rt.decideChangeRequest(db, crq.id, true, "主管 B", null, T0);                  // a manager cannot sign for the committee
+  assert.equal(again.error, "ALREADY_SIGNED");
+  const view = JSON.stringify(rt.caseForSession(db, sid, T0));
+  assert.match(view, /共 3 道審核，已完成 2 道/);
+  assert.doesNotMatch(view, /"tier"|\bT[123]\b|授審會|grade|評等/);
+  const done = rt.decideChangeRequest(db, crq.id, true, "授審會", null, T0);
+  assert.equal(done.status, "executed", JSON.stringify(done));
+});
+

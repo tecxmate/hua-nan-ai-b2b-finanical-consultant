@@ -44,6 +44,8 @@ export const CUSTOMER_ROUTES: [string, RegExp][] = [
   ["GET", /^\/api\/case$/],
   // Structured forms in the customer workspace (the tool allow-list and per-IP limit are in index.ts).
   ["POST", /^\/api\/form\/[a-z_]{1,64}$/],
+  // "Skip this step" (示範略過): advances a failed step with the seeded demo data.
+  ["POST", /^\/api\/skip$/],
 ];
 export const customerMay = (method: string, path: string) => CUSTOMER_ROUTES.some(([m, re]) => m === method && re.test(path));
 

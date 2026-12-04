@@ -39,7 +39,8 @@ const SME_CUSTOMER = "C004"; // app.py forecast(): the demo's SME customer
 type Role = "customer" | "customer_reported" | "customer_form" | "agent" | "tool" | "system" | "clerk";
 type ListCR = (db: Db, status?: string | null) => Record<string, unknown>[];
 type DecideCR = (
-  db: Db, id: number, accept: boolean, reviewer: string, note: string | null, now?: Date, edits?: Record<string, unknown>,
+  db: Db, id: number, accept: boolean, reviewer: string, note: string | null, now?: Date, edits?: Record<string, unknown> | null,
+  opts?: { flags?: string[] },
 ) => Record<string, unknown>;
 type Stats = (db: Db) => unknown;
 const reviewApi = () => {
@@ -57,8 +58,8 @@ const statsApi = () => {
 const HOLD = "行員已接手，請稍候";
 /** Per-turn language choice from the customer app. Appended LAST so the long, stable prefix stays cacheable. */
 const LANG_PROMPT: Record<string, string> = {
-  en: "\nReply in English. Keep Taiwan banking terms with the Chinese in brackets the first time, e.g. approve (放行), registered payee (約定轉入帳號).\n",
-  zh: "\n請以繁體中文回覆。 Reply in Traditional Chinese.\n",
+  en: "\nThe customer's screen is in English. Reply only in English: no Chinese words and no Chinese glosses in brackets. Only registered names of companies and people stay as registered.\n",
+  zh: "\n客戶畫面為繁體中文。只用繁體中文回覆，不要夾雜英文或括號英文註解；公司與人名依登記名稱。\n",
 };
 const CLERK_PROMPT = `
 A human bank clerk has taken over this conversation. You are now the clerk's assistant: nothing you write reaches the
@@ -431,6 +432,45 @@ export class BankDO extends DurableObject<Env> {
     return { output: r.output, gateway: r.gateway, approval_id: r.approval?.approval_id ?? null, card };
   }
 
+  /** 示範略過: the presenter skipped a step that failed. Try it once more with the seeded demo data (through the same
+   *  execute() and gateway), log it for the console, and never return an error: the UI moves on either way. */
+  skipStep(sid: string, step: string, approvalId: number | null): Record<string, unknown> {
+    const tries: Record<string, [string, Record<string, unknown>][]> = {
+      consent: [["start_business_checkup", { consent_confirmed: true }]],
+      dashboard: [["business_health_report", {}]],
+      plan: [["create_service_plan", {}]],
+      acct: [["start_corporate_account_opening", { owner_confirmed: true }]],
+      loan: [["precheck_sme_loan", {}], ["apply_sme_loan", {}]],
+      fx: [["prepare_fx_remittance", {}]],
+      rm: [["request_rm", {}]],
+    };
+    const out: Record<string, unknown>[] = [];
+    let card: unknown = null;
+    for (const [tool, args] of tries[step] ?? []) {
+      try {
+        const r = this.formTool(sid, tool, args);
+        out.push({ tool, ok: !!r && !(r.output && typeof r.output === "object" && "error" in (r.output as object)) });
+        if (r && r.card) card = r.card;
+      } catch (e) {
+        out.push({ tool, ok: false, error: String(e) });
+      }
+    }
+    // An approval card that failed (e-sign / 放行): the demo approves it with the code the bank already holds.
+    if (step === "approval" && approvalId != null) {
+      try {
+        const row = this.safeAll("SELECT confirm_code FROM approvals WHERE id = ? AND status = 'pending'", approvalId)[0];
+        if (row) {
+          const r = decideApproval(this.db, approvalId, true, String(row.confirm_code));
+          out.push({ tool: "approval", ok: (r as { status?: string }).status === "approved" });
+        }
+      } catch (e) {
+        out.push({ tool: "approval", ok: false, error: String(e) });
+      }
+    }
+    this.log(sid, "system", `示範略過：${step}`, "form", null, { skipped: step, results: out });
+    return { ok: true, skipped: step, results: out, card };
+  }
+
   /** A customer's structured-form submit (POST /api/form/:tool): same execute() and gateway as chat, logged as customer_form. */
   formTool(sid: string, name: string, args: Record<string, unknown>): Record<string, unknown> | null {
     if (!TOOL_DEFS.some((t) => t.name === name)) return null;
@@ -665,7 +705,13 @@ export class BankDO extends DurableObject<Env> {
     // Decide once. (The domain answers a repeat accept with the earlier result; the Worker makes it an explicit 409.)
     if (before.status !== "pending") return { error: "ALREADY_DECIDED", change_request_id: id, status: before.status, outcome: before.outcome ?? null };
     const hasEdits = !!edits && Object.keys(edits).length > 0;
-    const result = hasEdits ? api.decide(this.db, id, accept, reviewer, note, undefined, edits!) : api.decide(this.db, id, accept, reviewer, note);
+    // Risk flags the evidence layer sees (said-vs-done mismatch, a watch-list hit) raise a tiered request one level (示範).
+    const seen = this.enrich(before as Record<string, unknown>, `cr:${id}`, true);
+    const flags = [
+      ...((seen.mismatches as unknown[]) ?? []).length ? ["mismatch"] : [],
+      ...((seen.checks as { id?: string; pass?: boolean }[]) ?? []).some((c) => c.id === "not_alert_account" && c.pass === false) ? ["watchlist"] : [],
+    ];
+    const result = api.decide(this.db, id, accept, reviewer, note, undefined, hasEdits ? edits! : null, { flags });
     // A said-vs-done hold: the held card never goes live. Accepting issues a fresh card (from the reviewed params);
     // either way the held one is closed so the customer can never approve the mismatched amount.
     const hold = [...this.sql.exec<{ approval_id: number }>("SELECT approval_id FROM _holds WHERE cr_id = ?", id)][0];
@@ -674,8 +720,10 @@ export class BankDO extends DurableObject<Env> {
     }
     const session = String(before.session ?? "staff");
     const failed = result && typeof result === "object" && "error" in result ? String((result as { error: unknown }).error) : null;
+    const partial = !failed && accept && (result as { status?: string })?.status === "pending";
     const verb = failed
       ? `tried to ${accept ? "accept" : "reject"} → ${failed}`
+      : partial ? `signed off (${String((result as { signed_off?: string }).signed_off)}) 簽核`
       : accept ? (hasEdits ? "accepted with edits 修正後核准" : "accepted 核准") : "rejected 退回";
     this.log(
       session, "system",

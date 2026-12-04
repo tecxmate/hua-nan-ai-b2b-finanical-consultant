@@ -15,12 +15,10 @@ const chkLabel = x => LANG === 'en'
   const url = joinUrl(w);
   if (url) { if ($('joinqr')) { renderQR($('joinqr'), url); $('joinurl').textContent = url.replace(/^https?:\/\//, ''); $('joinurl').href = url; }
     renderQR(($('qrmini') || document.createElement('span')), url); renderQR($('qrbig'), url); $('qrurl').textContent = url.replace(/^https?:\/\//, ''); $('qrurl').href = url; }
-  if (w.mcp_url && $('mcpurl2')) $('mcpurl2').textContent = w.mcp_url;
 })();
 try { $('themesel').value = localStorage.getItem('theme') || ''; } catch (e) {}
 $('themesel').onchange = () => { const v = $('themesel').value; if (v) document.documentElement.dataset.theme = v; else delete document.documentElement.dataset.theme; try { v ? localStorage.setItem('theme', v) : localStorage.removeItem('theme'); } catch (e) {} };
 $('qrcopy').onclick = () => { const u = joinUrl(WHO); if (u) copyText($('qrcopy'), u); };
-if ($('mcpcopy2')) $('mcpcopy2').onclick = () => { const u = $('mcpurl2').textContent; if (u && u !== '—') copyText($('mcpcopy2'), u); };
 // small popovers in the top bar (QR, MCP)
 function togglePop(btn, pop, open) {
   open = open ?? pop.hidden;
@@ -30,7 +28,6 @@ function togglePop(btn, pop, open) {
   if (open) { const f = pop.querySelector('button, a'); f && f.focus(); }
 }
 $('qrbtn').onclick = e => { e.stopPropagation(); togglePop($('qrbtn'), $('qrpop')); };
-if ($('mcpbtn')) $('mcpbtn').onclick = e => { e.stopPropagation(); togglePop($('mcpbtn'), $('mcppop')); };
 document.addEventListener('click', e => { if (!e.target.closest('.popwrap')) document.querySelectorAll('.pop').forEach(p => { p.hidden = true; }); });
 // Work / System views
 document.querySelectorAll('nav.view button[data-v]').forEach(b => b.onclick = () => {
@@ -728,6 +725,7 @@ function stepsFor(lines) {
     else if (l.role === 'customer_form') { const m = l.meta || {}; S('h', 'cust', T('st.heard'), `${esc(actLabel(m.tool || ''))} <span class="mut sm">${esc(T('st.viaform'))}</span>`, { cls: 'heard' }); }
     else if (l.role === 'agent') S('r', 'ai', T('st.reply'), esc(short(l.text)), { cls: 'reply' });
     else if (l.role === 'clerk') S('c', 'staff', T('st.clerk'), esc(short(l.text)), { cls: 'reply' });
+    else if (l.role === 'system' && l.meta && l.meta.skipped) { S('s', 'cust', T('st.skip'), esc(String(l.meta.skipped)), { cls: 'sys' }); }
     else if (l.role === 'system') { if (/change request|accepted|rejected|核准|退回/i.test(String(l.text))) return; S('s', 'staff', T('st.sys'), esc(short(l.text, 60)), { cls: 'sys' }); }
     else if (l.role === 'tool') {
       const m = l.meta || {}; const name = (String(l.text).match(/^([a-z_]+)/) || [])[1] || 'tool';

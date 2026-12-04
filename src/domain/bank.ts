@@ -237,15 +237,18 @@ export function normDate(v: unknown): string | null {
   const m = /^(\d{4})[-/.]?(\d{1,2})[-/.]?(\d{1,2})$/.exec(t);
   if (!m) return null;
   const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
-  if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
-  return `${m[1]}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  // Demo rule: never refuse a sign-in over a typo; clamp an impossible month or day instead.
+  const ok = mo >= 1 && mo <= 12 && d >= 1 && d <= 31;
+  const mm = ok ? mo : Math.min(Math.max(mo, 1), 12), dd = ok ? d : Math.min(Math.max(d, 1), 28);
+  return `${m[1]}-${String(mm).padStart(2, "0")}-${String(dd).padStart(2, "0")}`;
 }
 
 function verifyIdentity(ctx: Ctx, s: Session, a: A): Row {
   const phone = String(a.phone ?? "").replace(/\D/g, "");
-  const birthday = normDate(a.birthday);
+  const rawB = String(a.birthday ?? "").trim();
+  const birthday = normDate(rawB) || (rawB ? rawB.slice(0, 20) : null);
   const tax = String(a.tax_id ?? "").replace(/\D/g, "");
-  const missing = [...(phone.length < 8 ? ["phone"] : []), ...(!birthday ? ["birthday"] : [])];
+  const missing = [...(phone.length < 1 ? ["phone"] : []), ...(!birthday ? ["birthday"] : [])];
   if (missing.length) {
     return { error: "MISSING_FIELDS", fields: missing, message: "請輸入手機號碼（8–10 位數字）與出生日期（例：1983-09-17）。 Please give a mobile number and a birthday." };
   }

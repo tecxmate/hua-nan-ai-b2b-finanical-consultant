@@ -4,7 +4,7 @@
   const ZH = {
     'c.cash':'現金流預測（未來 60 天）', 'c.cash90':'現金流預測（未來 90 天）', 'c.base':'準時收款', 'c.delay':'收款延遲', 'c.neg':'第 {d} 天轉負', 'c.gap':'最大缺口',
     'c.health':'企業財務健檢', 'c.loan':'信保／週轉金 預審', 'c.fx':'外匯匯款（申報書預填）', 'c.plan':'服務計畫・案件', 'c.tx':'交易明細', 'c.stmt':'信用卡帳單',
-    'c.acct':'帳戶總覽', 'c.src':'資料來源', 'c.demo':'示範', 'c.total':'合計', 'c.more':'另有 {n} 筆',
+    'c.acct':'帳戶總覽', 'c.src':'資料來源', 'c.demo':'示範', 'c.jcicline':'聯徵資料僅用於授信審查，不回流行銷', 'c.total':'合計', 'c.more':'另有 {n} 筆',
     'c.amount':'建議額度', 'c.ratet':'利率／期數', 'c.pay':'每月還款', 'c.dscr':'DSCR 貸前 → 貸後', 'c.prog':'方案', 'c.docs':'文件', 'c.stages':'流程',
     'c.indic':'初步評估，非核貸承諾；授信由本行決定。',
     'c.fxamt':'匯出金額', 'c.twd':'約當新臺幣', 'c.rate':'參考匯率', 'c.code':'性質別', 'c.payee':'受款人', 'c.date':'預定匯出日', 'c.fee':'手續費＋郵電費',
@@ -24,17 +24,17 @@
   };
   const EN = {
     'c.cash':'Cash-flow forecast (next 60 days)', 'c.cash90':'Cash-flow forecast (next 90 days)', 'c.base':'Paid on time', 'c.delay':'Collections late', 'c.neg':'Negative on day {d}', 'c.gap':'Largest gap',
-    'c.health':'Business check-up', 'c.loan':'Guaranteed loan pre-check (信保)', 'c.fx':'FX remittance (申報書 pre-filled)', 'c.plan':'Service plan & case', 'c.tx':'Transactions', 'c.stmt':'Card statement',
-    'c.acct':'Accounts', 'c.src':'Sources', 'c.demo':'示範 demo', 'c.total':'Total', 'c.more':'{n} more',
+    'c.health':'Business check-up', 'c.loan':'Guaranteed loan pre-check', 'c.fx':'FX remittance (declaration pre-filled)', 'c.plan':'Service plan & case', 'c.tx':'Transactions', 'c.stmt':'Card statement',
+    'c.acct':'Accounts', 'c.src':'Sources', 'c.demo':'Demo', 'c.jcicline':'JCIC data is used only for credit review, never for marketing', 'c.total':'Total', 'c.more':'{n} more',
     'c.amount':'Suggested amount', 'c.ratet':'Rate / term', 'c.pay':'Monthly payment', 'c.dscr':'DSCR before → after', 'c.prog':'Programme', 'c.docs':'Documents', 'c.stages':'Steps',
     'c.indic':'Indicative only, not an offer; the bank makes the credit decision.',
-    'c.fxamt':'Amount', 'c.twd':'In TWD (approx.)', 'c.rate':'Reference rate', 'c.code':'Purpose code (性質別)', 'c.payee':'Beneficiary', 'c.date':'Value date', 'c.fee':'Fees + cable',
+    'c.fxamt':'Amount', 'c.twd':'In TWD (approx.)', 'c.rate':'Reference rate', 'c.code':'Purpose code', 'c.payee':'Beneficiary', 'c.date':'Value date', 'c.fee':'Fees + cable',
     'c.cutoff':'Cut-off', 'c.rules':'Declaration rules', 'c.feenote':'Foreign bank charges extra',
     'c.due':'Total due', 'c.min':'Minimum due', 'c.duedate':'Due date', 'c.unbilled':'Unbilled', 'c.months':'{n} months', 'c.disputed':'disputed',
     'c.next':'Next: {s}', 'c.alldone':'All done; your relationship manager will call', 'c.caseno':'Case {n}',
     'c.valcaveat':'For financing discussions only; not a valuation or investment advice', 'st.card':'Showed', 'st.form':'Customer form submitted',
     'c.credsme':'What shapes your financing terms', 'c.credsmefoot':'The bank decides approval and pricing; JCIC is checked by staff after your authorisation.', 'c.credbank':'Credit view (staff)',
-    'c.grade':'Grade', 'c.limit':'Suggested limit', 'c.req':'requested', 'c.band':'Rate band (示範)', 'c.factors':'Scorecard factors', 'c.alerts':'Watch after lending', 'c.products':'Product match',
+    'c.grade':'Grade', 'c.limit':'Suggested limit', 'c.req':'requested', 'c.band':'Rate band (demo)', 'c.factors':'Scorecard factors', 'c.alerts':'Watch after lending', 'c.products':'Product match',
     'c.officer':'AI computes, the officer decides; the AI never approves.', 'c.ext':'external',
     'c.ext.h':'Public information', 'c.close':'Last close', 'c.mcap':'Market cap', 'c.turn':'Avg daily turnover', 'c.yoy':'Monthly revenue YoY', 'c.q4':'Last 4 quarters (MOPS)', 'c.rev':'Revenue', 'c.gm':'Gross margin', 'c.dr':'Debt ratio',
     'c.reg':'Company registry', 'c.cap':'Capital', 'c.rep':'Representative', 'c.est':'Established', 'c.sig':'News signals (to check)', 'c.noadv':'not investment advice',
@@ -47,7 +47,7 @@
     zh: { own:'本行交易', ob:'他行（開放銀行）', einv:'電子發票（融資服務平台）', f401:'401 營業稅申報（融資服務平台）', labor:'勞保（融資服務平台）', jcic:'聯徵（行員查詢）',
       reg:'商工登記', invoice:'供應商發票', fx:'本行牌告匯率', calc:'本行計算（程式，非 AI）', bench:'財政部 同業利潤標準', stat:'財政部統計處 銷售額統計' },
     en: { own:'This bank', ob:'Other bank (Open Banking)', einv:'E-invoices (SME financing platform)', f401:'401 VAT returns (platform)', labor:'Labour insurance (platform)', jcic:'JCIC (staff only)',
-      reg:'Company registry (商工登記)', invoice:'Supplier invoice', fx:'Board FX rate', calc:'Computed by code, not the AI', bench:'MOF industry profit standard', stat:'MOF sales statistics' },
+      reg:'Company registry', invoice:'Supplier invoice', fx:'Board FX rate', calc:'Computed by code, not the AI', bench:'MOF industry profit standard', stat:'MOF sales statistics' },
   };
   try { Object.assign(I18N.zh, ZH); Object.assign(I18N.en, EN); } catch (e) {}
   const en = () => typeof LANG !== 'undefined' && LANG === 'en';
@@ -63,10 +63,14 @@
     if (en()) return s + 'NT$' + (a >= 1e6 ? (a / 1e6).toFixed(a >= 1e7 ? 1 : 2).replace(/\.?0+$/, '') + 'M' : a >= 1e4 ? Math.round(a / 1e3) + 'k' : Math.round(a).toLocaleString('en-US'));
     return s + (a >= 1e4 ? (Math.round(a / 1e3) / 10).toLocaleString('en-US') + ' 萬' : 'NT$' + Math.round(a).toLocaleString('en-US'));
   };
+  /** The field in the current language: obj[k + '_en'] in English when present, else obj[k]. */
+  const L = (o, k) => (o ? (en() && o[k + '_en'] != null && o[k + '_en'] !== '' ? o[k + '_en'] : o[k]) : '');
+  const colon = () => (en() ? ': ' : '：');
+  const paren = s => (en() ? ` (${s})` : `（${s}）`);
   const pct = v => (num(v) == null ? '—' : (num(v) * 100).toFixed(1) + '%');
   const src = keys => arr(keys).map(k => (SRC[en() ? 'en' : 'zh'][k] || k)).filter((x, i, a) => a.indexOf(x) === i).join(' · ');
-  const head = (title, sub, demo) => `<div class="row hd"><span class="txt"><span class="t b">${esc(title)}</span>${sub ? `<span class="s">${esc(sub)}</span>` : ''}</span>${demo ? `<span class="end tc-demo">${esc(t('c.demo'))}</span>` : ''}</div>`;
-  const foot = (keys, extra) => `<p class="cfoot tc-src">${keys && arr(keys).length ? esc(t('c.src')) + '：' + esc(src(keys)) : ''}${extra ? (keys && arr(keys).length ? ' · ' : '') + esc(extra) : ''}</p>`;
+  const head = (title, sub, demo) => `<div class="row hd"><span class="txt"><span class="t b">${esc(title)}</span>${sub ? `<span class="s">${esc(sub)}</span>` : ''}</span></div>`;
+  const foot = (keys, extra) => `<p class="cfoot tc-src">${keys && arr(keys).length ? esc(t('c.src')) + colon() + esc(src(keys)) : ''}${extra ? (keys && arr(keys).length ? ' · ' : '') + esc(extra) : ''}</p>`;
   const kv = (k, v, cls) => `<tr><th scope="row">${esc(k)}</th><td class="${cls || ''}">${v}</td></tr>`;
   const ST = { done:'✓', todo:'·', in_progress:'…', waiting_customer:'…', waiting_staff:'…', blocked:'✗' };
   const STC = { done:'ok', blocked:'bad', waiting_customer:'warn', waiting_staff:'warn' };
@@ -116,22 +120,23 @@
   // ---------- loan_precheck: a table plus the document checklist and the steps ----------
   function loan(d) {
     const docIcon = s => (s === 'missing' ? ['✗', 'bad'] : s === 'pending' ? ['…', 'warn'] : ['✓', 'ok']);
-    const docs = arr(d.documents).map(x => { const [i, c] = docIcon(x.status); return `<li class="tc-chk ${c}"><b>${i}</b><span>${esc(x.doc)}<small>${esc(x.source || '')}</small></span></li>`; }).join('');
+    const docs = arr(d.documents).map(x => { const [i, c] = docIcon(x.status); return `<li class="tc-chk ${c}"><b>${i}</b><span>${esc(L(x, 'doc'))}<small>${esc(L(x, 'source') || '')}</small></span></li>`; }).join('');
     const stages = arr(d.stages).map(s => `<li class="tc-stg ${STC[s.status] || ''}" title="${esc(s.who || '')}"><b>${ST[s.status] || '·'}</b>${esc(en() ? s.title_en : s.title_zh)}</li>`).join('');
-    const table = `<table class="tc-kv">${kv(t('c.amount'), esc(ntd(d.amount)), 'num strong')}${kv(t('c.ratet'), esc(`${num(d.rate) != null ? (num(d.rate) * 100).toFixed(1) + '%' : '—'} · ${d.term_months ?? '—'} ${en() ? 'months' : '期'}（${t('c.demo')}）`), 'num')}
-      ${kv(t('c.pay'), esc(ntd(d.monthly_payment)), 'num')}${kv(t('c.dscr'), esc(`${d.dscr_before ?? '—'} → ${d.dscr_after ?? '—'}`), 'num')}${kv(t('c.prog'), esc(d.program || ''), '')}</table>`;
+    const table = `<table class="tc-kv">${kv(t('c.amount'), esc(ntd(d.amount)), 'num strong')}${kv(t('c.ratet'), esc(`${num(d.rate) != null ? (num(d.rate) * 100).toFixed(1) + '%' : '—'} · ${d.term_months ?? '—'} ${en() ? 'months' : '期'}${paren(t('c.demo'))}`), 'num')}
+      ${kv(t('c.pay'), esc(ntd(d.monthly_payment)), 'num')}${kv(t('c.dscr'), esc(`${d.dscr_before ?? '—'} → ${d.dscr_after ?? '—'}`), 'num')}${kv(t('c.prog'), esc(L(d, 'program') || ''), '')}</table>`;
     return head(t('c.loan'), t('c.indic'), d.demo) + `<div class="tc-body">${table}<h4 class="tc-h4">${esc(t('c.docs'))}</h4><ul class="tc-chks">${docs}</ul><h4 class="tc-h4">${esc(t('c.stages'))}</h4><ol class="tc-stgs">${stages}</ol></div>` + foot(d.sources);
   }
 
   // ---------- fx_remittance: a table ----------
   function fx(d) {
     const f = d.fees || {};
-    const rules = arr(d.thresholds).map(r => `<li class="tc-chk ${r.hit ? 'warn' : 'ok'}"><b>${r.hit ? '!' : '✓'}</b><span>${esc(r.rule)}</span></li>`).join('');
+    const E = en() && d.en ? d.en : null;
+    const rules = arr(d.thresholds).map((r, i) => `<li class="tc-chk ${r.hit ? 'warn' : 'ok'}"><b>${r.hit ? '!' : '✓'}</b><span>${esc(E && E.thresholds && E.thresholds[i] ? E.thresholds[i] : r.rule)}</span></li>`).join('');
     const table = `<table class="tc-kv">${kv(t('c.fxamt'), esc(`${d.currency || ''} ${int(d.fx_amount)}`), 'num strong')}${kv(t('c.twd'), esc(`${ntd(d.twd)}${d.usd != null ? ` ≈ US$${int(d.usd)}` : ''}`), 'num')}
-      ${kv(t('c.rate'), esc(String(d.rate || '—')), 'num')}${kv(t('c.code'), `<b>${esc(d.purpose_code || '—')}</b> ${esc(d.purpose || '')}${d.basis ? `<small class="mut tc-basis">${esc(d.basis)}</small>` : ''}`, '')}
-      ${kv(t('c.payee'), esc(`${d.payee || '—'}（${d.country || ''}）${d.swift ? ' · ' + d.swift : ''}`), '')}${kv(t('c.date'), esc(d.value_date || '—'), 'num')}
-      ${kv(t('c.fee'), esc(`${ntd(f.handling)} + ${ntd(f.cable)} = ${ntd(f.total)}`), 'num')}${kv(t('c.cutoff'), esc(d.cutoff || ''), '')}</table>`;
-    return head(t('c.fx'), d.status === 'PREPARED' ? (en() ? 'Pre-filled; sent for approval (放行) once the corporate account is opened' : '已預填；法人開戶後送出放行') : '', d.demo) + `<div class="tc-body">${table}<h4 class="tc-h4">${esc(t('c.rules'))}</h4><ul class="tc-chks">${rules}</ul></div>` + foot(d.sources, t('c.feenote'));
+      ${kv(t('c.rate'), esc(String((E ? E.rate : d.rate) || '—')), 'num')}${kv(t('c.code'), `<b>${esc(d.purpose_code || '—')}</b> ${esc((E ? E.purpose : d.purpose) || '')}${d.basis ? `<small class="mut tc-basis">${esc(E ? E.basis : d.basis)}</small>` : ''}`, '')}
+      ${kv(t('c.payee'), esc(`${d.payee || '—'}${paren((E ? E.country : d.country) || '')}${d.swift ? ' · ' + d.swift : ''}`), '')}${kv(t('c.date'), esc(d.value_date || '—'), 'num')}
+      ${kv(t('c.fee'), esc(`${ntd(f.handling)} + ${ntd(f.cable)} = ${ntd(f.total)}`), 'num')}${kv(t('c.cutoff'), esc((E ? E.cutoff : d.cutoff) || ''), '')}</table>`;
+    return head(t('c.fx'), d.status === 'PREPARED' ? (en() ? 'Pre-filled; sent for release once the corporate account is opened' : '已預填；法人開戶後送出放行') : '', d.demo) + `<div class="tc-body">${table}<h4 class="tc-h4">${esc(t('c.rules'))}</h4><ul class="tc-chks">${rules}</ul></div>` + foot(d.sources, t('c.feenote'));
   }
 
   // ---------- service_plan: the goal checklist, also the case tracker ----------
@@ -166,7 +171,7 @@
 
   // ---------- account_summary ----------
   function accts(d) {
-    const rows = arr(d.accounts).map(a => `<tr><td>${esc(a.type || '')}<small class="mut">${esc(a.account || '')}${a.bank ? ' · ' + esc(a.bank) : ''}</small></td><td class="num">${esc(a.currency === 'TWD' ? ntd(a.balance) : `${a.currency} ${int(a.balance)}`)}</td></tr>`).join('');
+    const rows = arr(d.accounts).map(a => `<tr><td>${esc(oneLang(a.type || ''))}<small class="mut">${esc(a.account || '')}${a.bank ? ' · ' + esc(a.bank) : ''}</small></td><td class="num">${esc(a.currency === 'TWD' ? ntd(a.balance) : `${a.currency} ${int(a.balance)}`)}</td></tr>`).join('');
     return head(t('c.acct'), '', false) + `<div class="tc-body"><table class="tc-tbl tc-acct"><tbody>${rows}<tr class="tc-tot"><td>${esc(t('c.total'))} TWD</td><td class="num">${esc(ntd(d.total_twd))}</td></tr></tbody></table></div>` + foot(d.sources);
   }
 
@@ -179,18 +184,18 @@
       const [c, i] = LV[f.level] || ['', '·'];
       const imp = en() ? f.improve_en : f.improve_zh;
       return `<li class="tc-chk ${c}"><b>${i}</b><span>${esc(en() ? f.label_en : f.label_zh)}${f.external ? ` <small class="mut">${esc(t('c.ext'))}</small>` : ''}
-        <small>${esc(f.display || '')}${bank && f.reason_zh ? ' · ' + esc(f.reason_zh) : ''}</small>${imp ? `<small class="tc-imp">→ ${esc(imp)}</small>` : ''}</span>${bank ? `<em class="tc-pts">${f.pending ? '—' : `${esc(f.points)}/${esc(f.max)}`}</em>` : ''}</li>`;
+        <small>${esc(L(f, 'display') || '')}${bank && f.reason_zh ? ' · ' + esc(en() ? (f.reason_en || '') : f.reason_zh) : ''}</small>${imp ? `<small class="tc-imp">→ ${esc(imp)}</small>` : ''}</span>${bank ? `<em class="tc-pts">${f.pending ? '—' : `${esc(f.points)}/${esc(f.max)}`}</em>` : ''}</li>`;
     }).join('');
     if (!bank) return head(t('c.credsme'), d.company || '', d.demo) + `<div class="tc-body"><ul class="tc-chks">${factors}</ul></div>` + foot(null, t('c.credsmefoot'));
-    const alerts = arr(d.alerts).map(a => `<li class="tc-chk ${a.level === 'high' ? 'bad' : 'warn'}"><b>!</b><span>${esc(a.zh)}</span></li>`).join('');
-    const prods = arr(d.products).map(p => `<li class="tc-chk ${p.fit ? 'ok' : ''}"><b>${p.fit ? '✓' : '·'}</b><span>${esc(p.product)}<small>${esc(p.reason || '')}</small></span></li>`).join('');
+    const alerts = arr(d.alerts).map(a => `<li class="tc-chk ${a.level === 'high' ? 'bad' : 'warn'}"><b>!</b><span>${esc(en() ? (a.en || a.zh) : a.zh)}</span></li>`).join('');
+    const prods = arr(d.products).map(p => `<li class="tc-chk ${p.fit ? 'ok' : ''}"><b>${p.fit ? '✓' : '·'}</b><span>${esc(L(p, 'product'))}<small>${esc(L(p, 'reason') || '')}</small></span></li>`).join('');
     const table = `<table class="tc-kv">${kv(t('c.grade'), `<b class="tc-grade">${esc(d.grade)}</b> <span class="mut">${esc(d.score)} / 100</span>`, '')}
       ${kv(t('c.limit'), esc(ntd(d.suggested_limit)) + (d.requested ? ` <small class="mut">${esc(t('c.req'))} ${esc(ntd(d.requested))}</small>` : ''), 'num')}
-      ${kv(t('c.band'), esc(d.rate_band || '—'), 'num')}</table>`;
-    return head(t('c.credbank'), d.company || '', true) + `<div class="tc-body">${table}<p class="mut sm">${esc(d.limit_basis || '')}</p>
+      ${kv(t('c.band'), esc(L(d, 'rate_band') || '—'), 'num')}</table>`;
+    return head(t('c.credbank'), d.company || '', false) + `<div class="tc-body">${table}<p class="mut sm">${esc(L(d, 'limit_basis') || '')}</p>
       <h4 class="tc-h4">${esc(t('c.factors'))}</h4><ul class="tc-chks">${factors}</ul>
       <h4 class="tc-h4">${esc(t('c.alerts'))}</h4><ul class="tc-chks">${alerts}</ul>
-      <h4 class="tc-h4">${esc(t('c.products'))}</h4><ul class="tc-chks">${prods}</ul><p class="tc-jcic">${esc(d.jcic_line || '聯徵資料僅用於授信審查，不回流行銷')}</p></div>` + foot(null, t('c.officer'));
+      <h4 class="tc-h4">${esc(t('c.products'))}</h4><ul class="tc-chks">${prods}</ul><p class="tc-jcic">${esc(t('c.jcicline'))}</p></div>` + foot(null, t('c.officer'));
   }
 
   // ---------- external_profile: sparkline, 4 quarters, registry, news signals ----------
@@ -209,23 +214,28 @@
       <tr><td>EPS</td>${q.map(x => `<td class="num">${esc(x.eps)}</td>`).join('')}</tr>
       <tr><td>${esc(t('c.dr'))}</td>${q.map(x => `<td class="num">${esc(pct(x.debt_ratio))}</td>`).join('')}</tr></tbody></table>`;
     const tone = { positive: ['ok', '+'], neutral: ['', '·'], watch: ['warn', '?'] };
-    const news = arr(sig.items).map(n => { const [c, i] = tone[n.tone] || ['', '·']; return `<li class="tc-chk ${c}"><b>${i}</b><span>${esc(n.text)}<small>${esc(n.date || '')}</small></span></li>`; }).join('');
+    const news = arr(sig.items).map(n => { const [c, i] = tone[n.tone] || ['', '·']; return `<li class="tc-chk ${c}"><b>${i}</b><span>${esc(L(n, 'text'))}<small>${esc(n.date || '')}</small></span></li>`; }).join('');
     const regRows = `<table class="tc-kv">${kv(t('c.cap'), esc(ntd(reg.capital)), 'num')}${kv(t('c.rep'), esc(reg.representative || '—'), '')}${kv(t('c.est'), esc(reg.founded || '—'), 'num')}
-      ${arr(reg.changes).map(c => kv(c.date, esc(c.item), '')).join('')}</table>`;
-    const top = `<table class="tc-kv">${kv(t('c.close'), esc(`${st.last_close ?? '—'}（6M ${num(st.change_6m) != null ? (num(st.change_6m) >= 0 ? '+' : '') + pct(st.change_6m) : '—'}）`), 'num strong')}
+      ${arr(reg.changes).map(c => kv(c.date, esc(L(c, 'item')), '')).join('')}</table>`;
+    const top = `<table class="tc-kv">${kv(t('c.close'), esc(`${st.last_close ?? '—'}${paren(`6M ${num(st.change_6m) != null ? (num(st.change_6m) >= 0 ? '+' : '') + pct(st.change_6m) : '—'}`)}`), 'num strong')}
       ${kv(t('c.mcap'), esc(money(st.market_cap)), 'num')}${kv(t('c.turn'), esc(money(st.avg_daily_turnover)), 'num')}${kv(t('c.yoy'), esc(pct(fin.monthly_revenue_yoy)) + ` <small class="mut">${esc(fin.monthly_revenue_month || '')}</small>`, 'num')}</table>`;
-    const srcs = [st.src, fin.src, reg.src, sig.src].filter(Boolean);
-    return head(t('c.ext.h'), `${d.company || ''} · ${d.ticker || ''} ${d.market || ''}`, d.demo)
+    const srcs = [L(st, 'src'), L(fin, 'src'), L(reg, 'src'), L(sig, 'src')].filter(Boolean);
+    return head(t('c.ext.h'), `${d.company || ''} · ${d.ticker || ''} ${L(d, 'market') || ''}`, d.demo)
       + `<div class="tc-body">${spark(st.prices)}${top}<h4 class="tc-h4">${esc(t('c.q4'))}</h4><div class="tc-scroll">${qt}</div>
-        <h4 class="tc-h4">${esc(t('c.reg'))}</h4>${regRows}<h4 class="tc-h4">${esc(t('c.sig'))}</h4><p class="mut sm">${esc(pickLang(sig.note || ''))}</p><ul class="tc-chks">${news}</ul></div>`
-      + `<p class="cfoot tc-src">${esc(t('c.src'))}：${esc(srcs.join(' · '))} · ${esc(t('c.noadv'))}</p>`;
+        <h4 class="tc-h4">${esc(t('c.reg'))}</h4>${regRows}<h4 class="tc-h4">${esc(t('c.sig'))}</h4><p class="mut sm">${esc(L(sig, 'note') || '')}</p><ul class="tc-chks">${news}</ul></div>`
+      + `<p class="cfoot tc-src">${esc(t('c.src'))}${colon()}${esc(srcs.join(' · '))} · ${esc(t('c.noadv'))}</p>`;
   }
 
   const R = { cashflow_chart: cashflow, health_report: health, loan_precheck: loan, fx_remittance: fx, service_plan: plan, transactions_table: tx, account_summary: accts, credit_view: credit, external_profile: extp, dispute_case: dispute };
   /** HTML for a card (no wrapper), or '' for an unknown template. */
   function html(card) {
     const f = card && R[card.template];
-    try { return f ? f(card.data || {}) : ''; } catch (e) { console.warn('card', card && card.template, e); return ''; }
+    try {
+      if (!f) return '';
+      const d = card.data || {};
+      const day = typeof TZ_DAY !== 'undefined' && TZ_DAY ? TZ_DAY : '';
+      return f(d) + (d.demo ? `<p class="tc-sim">${esc(en() ? `Simulated · as of ${day}` : `模擬資料 · 截至 ${day}`)}</p>` : '');
+    } catch (e) { console.warn('card', card && card.template, e); return ''; }
   }
   /** A wrapped card element. */
   function el(card) {
