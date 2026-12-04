@@ -34,9 +34,15 @@ const NO_AWS_CREDS = "⚠️ No AWS credentials for Bedrock. Set AWS_ACCESS_KEY_
 const BEDROCK_MIN_INTERVAL_MS = 1100;
 /** Bedrock model ids carry a geo prefix and "anthropic."; the Anthropic API ids do not. */
 export const bedrockModel = (m: string): string => (m.includes("anthropic.") ? m : `us.anthropic.${m}`);
-const API_ERR = "⚠️ 模型服務暫時無法使用，請稍後再試。 The assistant is unavailable right now; please try again.";
-const NET_ERR = "⚠️ Network error reaching the model. Check the Wi-Fi and try again.";
-const REFUSAL = "抱歉，這個問題我無法處理，已為您轉接專人。 Sorry, I can't help with that; a human agent will follow up.";
+/** One language, no emoji, and a way forward: the client adds a [Continue in workspace] link (fallback: "workspace"). */
+const API_ERR: Record<string, string> = { zh: "剛才無法回覆，您可以在工作區繼續。", en: "I couldn't answer just now. You can continue in your workspace." };
+const NET_ERR = API_ERR;
+const REFUSAL_T: Record<string, string> = { zh: "抱歉，這個問題我無法處理，已為您轉接專人。", en: "Sorry, I can't help with that; a human agent will follow up." };
+const REFUSAL = REFUSAL_T.zh;
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Overload, rate limit, 5xx, timeout or a dropped connection: worth one quiet retry. */
+const transient = (e: unknown) => e instanceof Anthropic.APIConnectionError
+  || (e instanceof Anthropic.APIError && (e.status === undefined || e.status === 408 || e.status === 409 || e.status === 429 || e.status >= 500));
 const TOO_MANY = "Sorry, that took too many steps. A human agent will follow up.";
 const SME_CUSTOMER = "C004"; // app.py forecast(): the demo's SME customer
 
@@ -125,6 +131,7 @@ export type ChatOut = {
   verified?: boolean;
   /** true when the model never answered (credentials, network, API error): the caller refunds the turn. */
   model_failed?: boolean;
+  fallback?: string;
   /** "clerk" while a clerk has taken over: reply is the hold message, the AI's draft went to _suggestions. */
   mode?: string;
   suggestion_id?: number;
@@ -267,7 +274,7 @@ export class BankDO extends DurableObject<Env> {
         this.sql.exec("UPDATE _sessions SET note = NULL WHERE sid = ?", sid); // the note is in the saved history now
       }
       this.log(sid, "system", reply, channel, null, { model_failed: true });
-      return { reply, speak: reply, calls, model_failed: true };
+      return { reply, speak: reply, calls, model_failed: true, fallback: "workspace" };
     };
     const bedrock = this.env.AGENT_PROVIDER === "bedrock";
     if (bedrock ? !(this.env.AWS_ACCESS_KEY_ID && this.env.AWS_SECRET_ACCESS_KEY) : !this.env.ANTHROPIC_API_KEY) return fail(bedrock ? NO_AWS_CREDS : NO_CREDS);
@@ -325,7 +332,7 @@ export class BankDO extends DurableObject<Env> {
     try {
       for (let round = 0; round < MAX_ROUNDS; round++) {
         if (bedrock) await this.bedrockPace();
-        const resp = await client.beta.messages.create({
+        const params = {
           model: bedrock ? bedrockModel(model) : model,
           max_tokens: 16000,
           system,
@@ -334,10 +341,21 @@ export class BankDO extends DurableObject<Env> {
           output_config: { effort: (this.env.AGENT_EFFORT || "low") as "low" },
           // Server-side refusal fallbacks are not offered on Bedrock; a refusal there ends the turn with REFUSAL below.
           ...(bedrock ? {} : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" }),
-        } as Anthropic.Beta.MessageCreateParamsNonStreaming);
+        } as Anthropic.Beta.MessageCreateParamsNonStreaming;
+        // A transient model error (overload, timeout, 5xx) is retried once after a short pause before the turn gives up.
+        let resp: Anthropic.Beta.BetaMessage;
+        try {
+          resp = await client.beta.messages.create(params);
+        } catch (e) {
+          if (!transient(e)) throw e;
+          console.log("model_retry", e instanceof Anthropic.APIError ? e.status : "conn");
+          await pause(1500);
+          if (bedrock) await this.bedrockPace();
+          resp = await client.beta.messages.create(params);
+        }
         // Pass content back unchanged (thinking blocks included).
         messages.push({ role: "assistant", content: resp.content });
-        if (resp.stop_reason === "refusal") return done(REFUSAL, REFUSAL);
+        if (resp.stop_reason === "refusal") { const r = REFUSAL_T[lang === "en" ? "en" : "zh"]; return done(r, r); }
         if (resp.stop_reason !== "tool_use") {
           const reply = resp.content.map((b) => (b.type === "text" ? b.text : "")).join("").trim();
           return done(reply, toSpeech(reply));
@@ -384,11 +402,11 @@ export class BankDO extends DurableObject<Env> {
       return done(TOO_MANY, TOO_MANY);
     } catch (e) {
       if (e instanceof Anthropic.AuthenticationError) return fail(NO_CREDS);
-      if (e instanceof Anthropic.APIConnectionError) return fail(NET_ERR);
+      if (e instanceof Anthropic.APIConnectionError) return fail(NET_ERR[lang === "en" ? "en" : "zh"]);
       if (e instanceof Anthropic.APIError) {
         // L4: details stay in the server log; the customer gets a generic line.
         console.log("model_api_error", e.status, e.message);
-        return fail(API_ERR);
+        return fail(API_ERR[lang === "en" ? "en" : "zh"]);
       }
       throw e;
     }

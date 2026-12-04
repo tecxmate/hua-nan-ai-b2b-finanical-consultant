@@ -196,7 +196,14 @@ function setVerified(v) {
 }
 
 // ---------- chat ----------
-async function send(text, channel, audioId) {
+// One turn at a time: a new message (typed, a pill, the 模擬 autoplay) waits for the reply in flight, never overlaps it.
+let turnQueue = Promise.resolve();
+function send(text, channel, audioId) {
+  const run = turnQueue.then(() => sendNow(text, channel, audioId));
+  turnQueue = run.catch(() => {});
+  return run;
+}
+async function sendNow(text, channel, audioId) {
   if (!String(text || '').trim()) return;
   stopSpeaking(); hideSuggest();
   const me = add('msg me', '');
@@ -213,6 +220,7 @@ async function send(text, channel, audioId) {
     if (r.status === 429) { setQuota(j && j.quota && isFinite(Number(j.quota.left)) ? j.quota.left : 0); limitCard(); return; }
     arr(j.calls).forEach(toolLine);
     add('msg bot', String(j.reply || '(no reply)').replace(/\*\*(.+?)\*\*/g, '$1').replace(/^#+\s*/gm, ''));
+    if (j.fallback === 'workspace' && window.Workspace) { const b = document.createElement('button'); b.type = 'button'; b.className = 'ws-link'; b.textContent = T('ws.continue'); b.onclick = () => Workspace.show(null); log.appendChild(b); }
     if (j.demo_sms && window.otpBanner) { const m = String(j.demo_sms).match(/(\d{6})/); if (m) otpBanner(m[1]); }
     // Dashboard and plan cards go to the workspace (left); the rest show inline under the reply.
     const all = arr(j.cards);
@@ -530,6 +538,8 @@ window.addEventListener('langchange', () => {
     for (const line of story()) {
       if (!running) break;
       let j = await typeAndSend(line);
+      // a model hiccup: wait, then send the same line once more, then carry on with the story either way
+      if (running && j && j.fallback) { await pause(1500); j = await send(line, 'text'); }
       // Not signed in yet: read the simulated SMS code and send it, then carry on.
       const code = j && j.demo_sms && String(j.demo_sms).match(/(\d{6})/);
       if (running && code && !j.verified) j = await typeAndSend((LANG === 'en' ? 'Code ' : '驗證碼 ') + code[1]);

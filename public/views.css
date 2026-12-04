@@ -409,3 +409,7 @@ body.simple .chatpane { display:flex !important; width:100%; box-sizing:border-b
 .sim-pill[aria-expanded="true"] { border-color:var(--purple); color:var(--purple-dark); }
 .sim-pop { position:fixed; top:60px; left:0; z-index:50; width:240px; padding:10px 12px; border-radius:10px; background:var(--card); border:1px solid var(--border); box-shadow:var(--shadow-md); font-size:13px; line-height:19px; color:var(--ink); white-space:normal; }
 .page-chat .tc-sim, .page-chat .tc-demo, .page-chat .ws-ai, .page-chat .ws-shortcut, .page-chat .proto-foot, .page-console .proto-foot { display:none !important; }
+
+.tm-restart { margin-left:8px; border:0; background:none; font:inherit; font-size:13px; color:var(--ink-2); text-decoration:underline; text-underline-offset:3px; cursor:pointer; padding:4px 2px; white-space:nowrap; }
+.tm-restart:hover { color:var(--ink); }
+@media (max-width: 480px) { .tm-restart { font-size:11px; margin-left:4px; } }
