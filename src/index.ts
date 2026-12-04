@@ -334,7 +334,7 @@ async function api(req: Request, env: Env, url: URL, who: Auth): Promise<Respons
     // RPC stubs type `unknown` fields as never; the DO returns plain structured-clone data.
     // Optional per-turn reply language; anything else means "the customer's language" as before.
     const lang = b.lang === "en" || b.lang === "zh" ? b.lang : null;
-    const out = (await bank.chat(sid, text, channel, audioId, lang)) as unknown as ChatOut;
+    const out = (await bank.chat(sid, text, channel, audioId, lang, b.simple === true)) as unknown as ChatOut;
     let left = q.left;
     if (out.model_failed) {
       await limiter(env).refundTurn(tenant, ip);

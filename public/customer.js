@@ -1,5 +1,14 @@
 /* / : the customer app (mobile-first). Needs common.js. */
 const sid = Math.random().toString(36).slice(2);
+// Simple mode (/?simple): chat only, short answers, no first-use notice. For recording the competition video.
+const SIMPLE = new URLSearchParams(location.search).has('simple');
+if (SIMPLE) document.body.classList.add('simple', 'tab-chat');
+if (SIMPLE) addEventListener('DOMContentLoaded', () => {
+  const zh = () => typeof LANG === 'undefined' || LANG !== 'en';
+  const set = () => { const t = document.querySelector('.chatpane .title'); if (t) t.textContent = 'PULSE';
+    const g = document.querySelector('[data-i18n="greet"]'); if (g) g.textContent = zh() ? '您好，我是 PULSE。今天想處理什麼？' : "Hi, I'm PULSE. What can I help with?"; };
+  set(); addEventListener('langchange', () => setTimeout(set, 0));
+});
 const log = $('log');
 const state = { verified: false };
 
@@ -18,6 +27,7 @@ function hideSuggest() {}
 // ---------- first-use AI notice (once per browser) ----------
 const AI_NOTICE_KEY = 'pulse_ai_notice';
 function aiNotice() {
+  if (SIMPLE) return;
   try { if (localStorage.getItem(AI_NOTICE_KEY)) return; } catch (e) {}
   const d = document.createElement('div');
   d.className = 'grp gcard ainotice'; d.setAttribute('role', 'note'); d.setAttribute('aria-labelledby', 'ainotice-t');
@@ -185,7 +195,7 @@ async function send(text, channel, audioId) {
   wait.className = 'typing'; wait.innerHTML = '<span class="dots"><i></i><i></i><i></i></span>' + esc(T('thinking'));
   log.appendChild(wait); scrollLog();
   try {
-    const r = await fetch('/api/chat', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(audioId ? { sid, text, channel: channel || 'voice', audio_id: audioId, lang: LANG } : { sid, text, channel: channel || 'text', lang: LANG }) });
+    const r = await fetch('/api/chat', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(audioId ? { sid, text, channel: channel || 'voice', audio_id: audioId, lang: LANG, simple: SIMPLE } : { sid, text, channel: channel || 'text', lang: LANG, simple: SIMPLE }) });
     let j = {}; try { j = await r.json(); } catch (e) { j = { reply: 'HTTP ' + r.status }; }
     wait.remove();
     if (r.status === 429) { setQuota(j && j.quota && isFinite(Number(j.quota.left)) ? j.quota.left : 0); limitCard(); return; }
