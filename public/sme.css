@@ -186,3 +186,32 @@ body.tab-chat .ws { display:none; }
   .lockup { gap:6px; } .lockup .brand img { height:13px; } .lk-div { height:16px; } .lk-bank { font-size:11px; }
   .tm-right { gap:0; } .tm-right .tm-icon { width:36px; min-width:36px; } .tm-lang { padding:0 6px; gap:4px; }
 }
+
+/* real-style sign-in */
+.si-form { padding:16px; display:grid; gap:14px; }
+.si-seg { display:inline-flex; background:var(--surface-2); border-radius:var(--r-pill); padding:3px; width:max-content; }
+.si-seg button { border:0; background:transparent; font:inherit; font-size:14px; padding:8px 18px; border-radius:var(--r-pill); color:var(--ink-2); cursor:pointer; }
+.si-seg button[aria-selected="true"] { background:var(--card); color:var(--ink); font-weight:600; box-shadow:var(--shadow-sm); }
+.si-fields { display:grid; gap:12px; }
+.si-form .ws-f input { font-size:18px; height:48px; padding:0 14px; box-sizing:border-box; }
+.si-big { height:48px; font-size:16px; padding:0 28px; }
+.si-code { font-size:28px !important; letter-spacing:10px; text-align:center; font-variant-numeric:tabular-nums; height:60px !important; }
+.si-otp { display:grid; gap:12px; }
+.si-sent { margin:0; font-size:13px; color:var(--ink-2); }
+.si-err { margin:0; font-size:14px; color:var(--danger); }
+@media (min-width: 1024px) { .si-fields { grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); } }
+/* the SMS arriving: a phone notification banner */
+.otp-banner { position:fixed; top:10px; left:12px; right:12px; margin:0 auto; transform:translateY(-140%); z-index:100; max-width:380px; box-sizing:border-box; display:flex; gap:12px; align-items:flex-start;
+  text-align:left; padding:12px 14px; border:0; border-radius:18px; background:rgba(245,245,247,.96); color:#1d1d1f; box-shadow:0 10px 30px rgba(0,0,0,.18);
+  -webkit-backdrop-filter:blur(20px); backdrop-filter:blur(20px); font:inherit; cursor:pointer; transition:transform .35s cubic-bezier(.2,.9,.3,1.2); }
+.otp-banner.on { transform:translateY(0); }
+.ob-ic { flex:none; width:38px; height:38px; border-radius:10px; display:grid; place-items:center; background:#34c759; color:#fff; }
+.ob-tx { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.ob-h { display:flex; justify-content:space-between; gap:8px; font-size:13px; } .ob-h span { color:#6e6e73; }
+.ob-m { font-size:14px; line-height:1.35; } .ob-tap { font-size:11px; color:#6e6e73; }
+/* footer + pills fade */
+.proto-foot { margin:24px auto 16px; text-align:center; font-size:11px; color:var(--ink-3); }
+.pills { -webkit-mask-image:linear-gradient(90deg, #000 85%, transparent); mask-image:linear-gradient(90deg, #000 85%, transparent); padding-right:24px; }
+
+.ws-f input { width:100%; min-width:0; box-sizing:border-box; }
+.ws-f { min-width:0; }

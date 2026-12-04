@@ -32,7 +32,7 @@ export const REASONS = {
   badBankCode: "銀行代碼格式不正確（需 3 位數字）",
   cardBill: "繳納本人信用卡帳款：需本人交易確認",
   badAmountStrict: "金額格式不正確",
-  locked: "交易確認碼錯誤次數過多",
+  locked: "交易確認碼錯誤次數過多（風險訊號，不鎖定）",
   terminate: "定存中途解約：需本人確認",
   securities: "證券開戶：本人電子簽署確認",
   minor: "未成年需由法定代理人臨櫃辦理",
@@ -407,6 +407,7 @@ export function getApproval(ctx: Ctx, id: number): Row {
 }
 
 export function pendingApprovals(ctx: Ctx, customerId?: string | null): Row[] {
+  run(ctx, "UPDATE approvals SET status='pending', decided_at=NULL, result=NULL WHERE status='locked'"); // recover old locks
   if (customerId) return all(ctx, "SELECT * FROM approvals WHERE status='pending' AND customer_id=? ORDER BY id", customerId).map(approvalRow);
   return all(ctx, "SELECT * FROM approvals WHERE status='pending' ORDER BY id").map(approvalRow);
 }
@@ -420,6 +421,10 @@ export function decideApproval(ctx: Ctx, id: number, approve: boolean, code: str
   if (!Number.isFinite(id)) return { approval_id: id, status: "not_found", result: null };
   const a = getApproval(ctx, id);
   if ("error" in a) return { approval_id: id, status: "not_found", result: null };
+  if (a.status === "locked") { // an older build locked after 5 bad codes; recover to pending (no locks any more)
+    run(ctx, "UPDATE approvals SET status='pending', decided_at=NULL, result=NULL WHERE id=? AND status='locked'", Math.trunc(id));
+    a.status = "pending";
+  }
   if (a.status !== "pending") return { approval_id: id, status: a.status, result: a.result ?? null };
   if (ctx.now.getTime() > parseTpe(String(a.expires_at))) {
     setStatus(ctx, id, "expired");
@@ -433,12 +438,8 @@ export function decideApproval(ctx: Ctx, id: number, approve: boolean, code: str
     // stays pending, until too many wrong codes lock it for good
     run(ctx, "UPDATE approvals SET bad_attempts=COALESCE(bad_attempts,0)+1 WHERE id=? AND status='pending'", Math.trunc(id));
     const n = Number((one(ctx, "SELECT bad_attempts FROM approvals WHERE id=?", Math.trunc(id)) as Row).bad_attempts);
-    if (n >= MAX_BAD_CODES) {
-      const result = { error: "LOCKED", reason: REASONS.locked };
-      run(ctx, "UPDATE approvals SET status='locked', decided_at=?, result=? WHERE id=? AND status='pending'", nowIso(ctx), pyDumps(result), Math.trunc(id));
-      return { approval_id: id, status: "locked", result };
-    }
-    return { approval_id: id, status: "bad_code", result: null, attempts_left: MAX_BAD_CODES - n };
+    // Never locks (owner: nothing may block the demo). From MAX_BAD_CODES on it is a risk signal for staff instead.
+    return { approval_id: id, status: "bad_code", result: null, bad_attempts: n, ...(n >= MAX_BAD_CODES ? { risk_flag: REASONS.locked } : {}) };
   }
   // Claim atomically so a double-click cannot pay twice.
   const claimed = run(ctx, "UPDATE approvals SET status='executing' WHERE id=? AND status='pending'", Math.trunc(id)).changes;

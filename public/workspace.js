@@ -19,14 +19,19 @@
     'p.c004':'福爾摩沙精密（王大明）', 'p.c004.d':'既有企業戶：現金流建議、供應商付款放行',
     'p.c001':'林美玲', 'p.c001.d':'個人戶：轉帳、信用卡、證券開戶',
     'sms.demo':'簡訊（示範）',
-    'sug.biz':'我的經營健檢重點是什麼？', 'sug.fx':'幫我準備日本貨款匯款', 'sug.loan':'幫我預審週轉金貸款', 'sug.acct':'我要開法人帳戶',
+    'si.personal':'個人', 'si.business':'企業', 'si.taxid':'統一編號', 'si.repphone':'負責人手機號碼', 'si.repbday':'負責人出生日期',
+    'si.get':'取得驗證碼', 'si.sent':'驗證碼已傳送至 {p}', 'si.otp':'請輸入 6 位數簡訊驗證碼', 'si.login':'登入', 'si.resend':'重新取得',
+    'si.fail':'驗證失敗，請確認手機號碼與生日。', 'si.failbiz':'驗證失敗，請確認統一編號、負責人手機號碼與生日。', 'si.badotp':'驗證碼不正確，請重新輸入。',
+    'si.notify':'華南銀行', 'si.sms':'您的驗證碼為 {c}，5分鐘內有效，請勿提供他人。', 'si.now':'現在', 'si.tap':'點一下即可帶入',
+    'si.lead':'登入以取得免費經營健檢與財務建議。',
+    'sug.biz':'健檢重點', 'sug.fx':'準備日本匯款', 'sug.loan':'預審週轉金', 'sug.acct':'開法人帳戶',
     'f.acct':'d · 線上法人開戶', 'f.loan':'c · 信保／週轉金貸款申請', 'f.fx':'b · 外匯匯款（日本供應商）', 'f.prefill':'AI 預填', 'f.load':'由 AI 預填',
     'f.company':'公司名稱', 'f.taxid':'統一編號', 'f.found':'設立日期', 'f.capital':'資本額', 'f.addr':'登記地址', 'f.rep':'負責人', 'f.ubo':'實質受益人（持股 ≥25%）',
     'f.confirm':'我確認負責人與實質受益人資料正確', 'f.esign':'送出並電子簽署', 'f.amount':'申請金額（NT$）', 'f.term':'期數（月）', 'f.purpose':'用途',
     'f.docs':'文件', 'f.upload':'上傳（示範）', 'f.recheck':'依此金額重新預審', 'f.apply':'送出申請（電子簽署）', 'f.benef':'受款人', 'f.fxamt':'匯出金額',
     'f.code':'性質別', 'f.inv':'發票號碼', 'f.vdate':'預定匯出日', 'f.fee':'手續費＋郵電費', 'f.release':'送出放行', 'f.needacct':'需先完成法人開戶（d）才能送出放行。',
     'f.from':'來源：', 'f.cards':'待您確認',
-    'sug.factors':'哪些因素影響我的貸款條件？', 'sug.ext':'彙整我們公司的公開資訊', 'sug.tx':'查最近 30 天交易', 'sug.cash':'未來三個月現金夠嗎？',
+    'sug.factors':'影響貸款條件的因素', 'sug.ext':'彙整公開資訊', 'sug.tx':'最近交易', 'sug.cash':'現金夠用嗎？',
   };
   const EN = {
     'ws.tab':'Workspace', 'ws.chat':'Assistant', 'ws.title':'Workspace',
@@ -45,28 +50,37 @@
     'p.c004':'福爾摩沙精密 (王大明)', 'p.c004.d':'Existing SME customer: cash-flow advice, supplier payment release',
     'p.c001':'林美玲', 'p.c001.d':'Retail: transfers, credit card, securities account',
     'sms.demo':'SMS (示範 demo)',
-    'sug.biz':'What does my check-up say?', 'sug.fx':'Prepare the Japanese supplier payment', 'sug.loan':'Pre-check a working-capital loan', 'sug.acct':'Open a corporate account',
+    'si.personal':'Personal', 'si.business':'Business', 'si.taxid':'Company tax ID (統一編號)', 'si.repphone':"Representative's mobile", 'si.repbday':"Representative's birthday",
+    'si.get':'Get code', 'si.sent':'Code sent to {p}', 'si.otp':'Enter the 6-digit SMS code', 'si.login':'Sign in', 'si.resend':'Send again',
+    'si.fail':"We couldn't verify those details. Please check your mobile number and birthday.", 'si.failbiz':"We couldn't verify those details. Please check the tax ID, mobile number and birthday.", 'si.badotp':'That code is not right. Please try again.',
+    'si.notify':'Hua Nan Bank', 'si.sms':'您的驗證碼為 {c}，5分鐘內有效，請勿提供他人。', 'si.now':'now', 'si.tap':'Tap to fill in',
+    'si.lead':'Sign in for a free business check-up and financial advice.',
+    'sug.biz':'Check-up summary', 'sug.fx':'Prepare FX payment', 'sug.loan':'Pre-check a loan', 'sug.acct':'Open a company account',
     'f.acct':'d · Online corporate account', 'f.loan':'c · Guaranteed working-capital loan', 'f.fx':'b · FX payment (Japanese supplier)', 'f.prefill':'AI pre-filled', 'f.load':'Pre-fill with AI',
     'f.company':'Company', 'f.taxid':'Tax ID (統編)', 'f.found':'Established', 'f.capital':'Capital', 'f.addr':'Registered address', 'f.rep':'Representative (負責人)', 'f.ubo':'Beneficial owners (≥25%)',
     'f.confirm':'I confirm the representative and beneficial owners are correct', 'f.esign':'Submit and e-sign', 'f.amount':'Amount (NT$)', 'f.term':'Term (months)', 'f.purpose':'Purpose',
     'f.docs':'Documents', 'f.upload':'Upload (示範)', 'f.recheck':'Re-check this amount', 'f.apply':'Submit application (e-sign)', 'f.benef':'Beneficiary', 'f.fxamt':'Amount',
     'f.code':'Purpose code (性質別)', 'f.inv':'Invoice no.', 'f.vdate':'Value date', 'f.fee':'Fees + cable', 'f.release':'Submit for approval (放行)', 'f.needacct':'Open the corporate account (d) first, then submit for approval.',
     'f.from':'Source: ', 'f.cards':'Waiting for you',
-    'sug.factors':'What drives my loan terms?', 'sug.ext':'Gather our public company data', 'sug.tx':'Show the last 30 days of transactions', 'sug.cash':'Will cash last three months?',
+    'sug.factors':'What drives my terms', 'sug.ext':'Public company data', 'sug.tx':'Recent transactions', 'sug.cash':'Will cash last?',
   };
   try { Object.assign(I18N.zh, ZH); Object.assign(I18N.en, EN); } catch (e) {}
   const t = (k, v) => T(k, v);
   try { applyI18n(); } catch (e) {} // the hint under the composer and the tabs use these keys
+  // What each seeded customer is (drives the next sections; nothing here is shown in the UI).
   const PERSONAS = [
-    { id: 'C007', key: 'p.c007', phone: '0922555777', bday: '1983-09-17', sme: true, main: true },
-    { id: 'C008', key: 'p.c008', phone: '0911666888', bday: '1975-02-20', sme: true, ext: true },
-    { id: 'C004', key: 'p.c004', phone: '0933222111', bday: '1979-05-08', sme: false, biz: true },
-    { id: 'C001', key: 'p.c001', phone: '0912345678', bday: '1988-03-14', sme: false },
+    { id: 'C007', key: 'p.c007', sme: true }, { id: 'C008', key: 'p.c008', sme: true, ext: true },
+    { id: 'C004', key: 'p.c004', sme: false, biz: true }, { id: 'C001', key: 'p.c001', sme: false },
   ];
+  // Presenter access lives only in the URL (?as=…), documented in README/DEPLOY: it pre-fills the real form, nothing more.
+  const AS = { sunrise: { mode: 'biz', taxid: '90070071', phone: '0922555777', bday: '1983-09-17' }, beichen: { mode: 'biz', taxid: '90080088', phone: '0911666888', bday: '1975-02-20' },
+    formosa: { mode: 'biz', taxid: '90040044', phone: '0933222111', bday: '1979-05-08' }, lin: { mode: 'personal', phone: '0912345678', bday: '1988-03-14' } };
+  const preset = (() => { try { return AS[new URLSearchParams(location.search).get('as') || ''] || null; } catch (e) { return null; } })();
   const ws = document.getElementById('ws');
   if (!ws) return;
-  const S = { verified: false, customer: null, persona: null, consented: false, dash: {}, plan: null, otpSent: false, smsCode: '', busy: false, shortcut: false,
-    forms: {}, fresh: {} };
+  const S = { verified: false, customer: null, persona: null, consented: false, dash: {}, plan: null, otpSent: false, smsCode: '', busy: false,
+    forms: {}, fresh: {}, mode: preset ? preset.mode : 'personal', err: '', sentTo: '',
+    inp: preset ? { phone: preset.phone, bday: preset.bday, taxid: preset.taxid || '' } : { phone: '', bday: '', taxid: '' } };
   // a persistent box for approval cards (e-sign / 放行) raised from the workspace: not rebuilt by render()
   const main = document.createElement('div'); main.id = 'ws-main'; ws.appendChild(main);
   const apprBox = document.createElement('div'); apprBox.id = 'ws-approvals'; apprBox.className = 'ws-appr'; ws.appendChild(apprBox);
@@ -82,22 +96,23 @@
   const codeOf = body => (String(body || '').match(/(\d{6})/) || [])[1] || '';
 
   // ---------- rendering ----------
+  const fldTop = (label, value, attrs = '') => `<label class="ws-f"><span>${esc(label)}</span><input ${attrs} value="${esc(value ?? '')}"></label>`;
   const sec = (n, title, body, state) => `<section class="ws-sec ${state || ''}" id="ws-s${n}"><h2 class="ws-h"><span class="ws-n">${n}</span>${esc(title)}</h2>${body}</section>`;
   function signIn() {
     if (S.verified) {
-      const p = PERSONAS.find(x => x.id === S.customer);
-      return `<div class="grp ws-done"><div class="row"><span class="txt"><span class="t b">✓ ${esc(t('ws.signed'))}${p ? '：' + esc(t(p.key)) : ''}</span>${S.shortcut ? `<span class="s ws-demo">${esc(t('ws.shortcut'))}</span>` : ''}</span><button type="button" class="btn ws-switch">${esc(t('ws.switch'))}</button></div></div>`;
+      return `<div class="grp ws-done"><div class="row"><span class="txt"><span class="t b">${esc(t('ws.signed'))}</span></span><button type="button" class="btn ws-switch">${esc(t('ws.switch'))}</button></div></div>`;
     }
-    const cards = PERSONAS.map(p => `<button type="button" class="ws-persona${p.main ? ' main' : ''}" data-p="${p.id}">
-      <span class="t b">${esc(t(p.key))}</span><span class="s">${esc(t(p.key + '.d'))}</span>
-      <span class="ws-cred"><span>📱 ${esc(p.phone)}</span><span>🎂 ${esc(p.bday)}</span></span><span class="ws-use">${esc(t('ws.use'))} →</span></button>`).join('');
-    const otp = S.otpSent ? `<div class="row ws-otp"><label class="ws-f"><span>${esc(t('ws.otp'))}</span><input id="ws-code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" value=""></label>
-      <button type="button" class="primary" id="ws-confirm">${esc(t('ws.confirm'))}</button></div>${S.smsCode ? `<p class="ws-sms">📱 ${esc(t('sms.demo'))}：驗證碼 <b>${esc(S.smsCode)}</b></p>` : ''}` : '';
-    return `<p class="ws-sub">${esc(t('ws.trysub'))}</p><div class="ws-personas">${cards}</div>
-      <details class="ws-manual"${S.otpSent ? ' open' : ''}><summary>${esc(t('ws.or'))}</summary>
-      <div class="grp ws-form"><div class="row"><label class="ws-f"><span>${esc(t('ws.phone'))}</span><input id="ws-phone" inputmode="tel" placeholder="0922555777"></label>
-      <label class="ws-f"><span>${esc(t('ws.bday'))}</span><input id="ws-bday" placeholder="1983-09-17"></label>
-      <button type="button" class="btn" id="ws-send">${esc(t('ws.send'))}</button></div>${otp}</div></details>`;
+    const biz = S.mode === 'biz';
+    const seg = `<div class="si-seg" role="tablist"><button type="button" role="tab" data-mode="personal" aria-selected="${!biz}">${esc(t('si.personal'))}</button><button type="button" role="tab" data-mode="biz" aria-selected="${biz}">${esc(t('si.business'))}</button></div>`;
+    const fields = `${biz ? fldTop(t('si.taxid'), S.inp.taxid, 'id="si-taxid" inputmode="numeric" maxlength="8" autocomplete="off"') : ''}
+      ${fldTop(biz ? t('si.repphone') : t('ws.phone'), S.inp.phone, 'id="si-phone" inputmode="tel" maxlength="10" autocomplete="tel"')}
+      ${fldTop(biz ? t('si.repbday') : t('ws.bday'), S.inp.bday, 'id="si-bday" type="date" autocomplete="bday"')}`;
+    const otp = S.otpSent ? `<div class="si-otp"><p class="si-sent">${esc(t('si.sent', { p: S.sentTo }))}</p>
+      <label class="ws-f"><span>${esc(t('si.otp'))}</span><input id="si-code" class="si-code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" value=""></label>
+      <div class="ws-acts"><button type="button" class="primary si-big" id="si-login">${esc(t('si.login'))}</button><button type="button" class="btn" id="si-resend">${esc(t('si.resend'))}</button></div></div>` : '';
+    return `<p class="ws-sub">${esc(t('si.lead'))}</p><div class="grp ws-form si-form">${seg}<div class="si-fields">${fields}</div>
+      ${S.otpSent ? '' : `<button type="button" class="primary si-big" id="si-get">${esc(t('si.get'))}</button>`}
+      ${S.err ? `<p class="si-err" role="alert">${esc(S.err)}</p>` : ''}${otp}</div>`;
   }
   let consentInfo = null;
   function consent() {
@@ -180,10 +195,13 @@
     S.fresh = {};
   }
   function wire() {
-    ws.querySelectorAll('.ws-persona').forEach(b => b.onclick = () => persona(b.dataset.p));
     const q = id => ws.querySelector('#' + id);
-    if (q('ws-send')) q('ws-send').onclick = () => sendCode(q('ws-phone').value.trim(), q('ws-bday').value.trim());
-    if (q('ws-confirm')) q('ws-confirm').onclick = () => confirmCode(q('ws-code').value.trim());
+    const keep = () => { if (q('si-phone')) S.inp.phone = q('si-phone').value.trim(); if (q('si-bday')) S.inp.bday = q('si-bday').value.trim(); if (q('si-taxid')) S.inp.taxid = q('si-taxid').value.trim(); };
+    ws.querySelectorAll('.si-seg button').forEach(b => b.onclick = () => { keep(); S.mode = b.dataset.mode; S.err = ''; render(); });
+    if (q('si-get')) q('si-get').onclick = () => { keep(); sendCode(); };
+    if (q('si-resend')) q('si-resend').onclick = () => { S.otpSent = false; sendCode(); };
+    if (q('si-login')) q('si-login').onclick = () => confirmCode(q('si-code').value.trim());
+    if (q('si-code')) { q('si-code').addEventListener('keydown', e => { if (e.key === 'Enter') confirmCode(q('si-code').value.trim()); }); if (S.otpSent) setTimeout(() => q('si-code') && q('si-code').focus({ preventScroll: true }), 50); }
     if (q('ws-agree')) q('ws-agree').onchange = e => { q('ws-consent-btn').disabled = !e.target.checked; };
     if (q('ws-consent-btn')) q('ws-consent-btn').onclick = () => giveConsent();
     if (q('ws-plan-btn')) q('ws-plan-btn').onclick = () => run(async () => { const j = await form('create_service_plan'); if (j.output && j.output.case) S.plan = j.output.case; });
@@ -199,7 +217,7 @@
   let dashFocus = false;
   async function run(fn) {
     if (S.busy) return; S.busy = true; ws.classList.add('busy');
-    try { await fn(); } catch (e) { note(t('ws.err') + (e.message || e)); } finally {
+    try { await fn(); } catch (e) { S.err = humanError(e); } finally {
       S.busy = false; ws.classList.remove('busy'); render(); syncSuggest();
       // after sign-in, the dashboard (headline + cards) is the point: bring its top into view, never the plan below it
       if (dashFocus) { dashFocus = false; const d = document.getElementById('ws-s3'); if (d) requestAnimationFrame(() => { const y = d.getBoundingClientRect().top + window.scrollY - 72; window.scrollTo({ top: Math.max(0, y) }); }); }
@@ -208,20 +226,45 @@
   const note = text => { if (typeof add === 'function') add('sysnote', text); };
 
   // ---------- actions ----------
-  async function sendCode(phone, bday) {
+  /** One plain sentence for any failure; raw tool status never reaches the customer. */
+  function humanError(e) {
+    const m = String((e && e.message) || e || '');
+    if (/額度|limit/i.test(m)) return m; // quota: say so plainly
+    return LANG === 'en' ? 'Something went wrong. Please try again.' : '系統暫時無法完成，請再試一次。';
+  }
+  const maskP = p => String(p || '').replace(/^(\d{4})\d{3}(\d{3})$/, '$1***$2');
+  async function sendCode() {
     await run(async () => {
-      const j = await form('verify_identity', { phone, birthday: bday });
-      if (j.output && j.output.step === 'OTP_SENT') { S.otpSent = true; S.smsCode = codeOf(j.demo_sms); if (j.demo_sms && window.demoSms) demoSms(j.demo_sms); }
-      else note(t('ws.err') + JSON.stringify(j.output && (j.output.error || j.output.attempts_left)));
+      S.err = '';
+      const args = { phone: S.inp.phone.replace(/\D/g, ''), birthday: S.inp.bday };
+      if (S.mode === 'biz') args.tax_id = S.inp.taxid.replace(/\D/g, '');
+      const j = await form('verify_identity', args);
+      if (j.output && j.output.step === 'OTP_SENT') {
+        S.otpSent = true; S.sentTo = maskP(args.phone); S.smsCode = codeOf(j.demo_sms);
+        if (S.smsCode) otpBanner(S.smsCode);
+      } else S.err = t(S.mode === 'biz' ? 'si.failbiz' : 'si.fail');
     });
   }
   async function confirmCode(code) {
     await run(async () => {
+      S.err = '';
       const j = await form('confirm_otp', { code });
-      if (j.output && j.output.verified) await afterLogin();
-      else note(t('ws.err') + 'OTP');
+      if (j.output && j.output.verified) { hideBanner(); await afterLogin(); dashFocus = true; }
+      else S.err = t('si.badotp');
     });
   }
+  // ---------- the OTP arrives like a real SMS: a phone notification banner (illustration of the delivery channel) ----------
+  let bannerEl = null, bannerT = null;
+  function hideBanner() { if (bannerEl) { bannerEl.classList.remove('on'); clearTimeout(bannerT); } }
+  function otpBanner(code) {
+    if (!bannerEl) { bannerEl = document.createElement('button'); bannerEl.type = 'button'; bannerEl.className = 'otp-banner'; document.body.appendChild(bannerEl); }
+    bannerEl.innerHTML = `<span class="ob-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z"/></svg></span>
+      <span class="ob-tx"><span class="ob-h"><b>${esc(t('si.notify'))}</b><span>${esc(t('si.now'))}</span></span><span class="ob-m">${esc(t('si.sms', { c: code }))}</span><span class="ob-tap">${esc(t('si.tap'))}</span></span>`;
+    bannerEl.onclick = () => { const i = document.getElementById('si-code'); if (i) { i.value = code; i.focus({ preventScroll: true }); } hideBanner(); };
+    requestAnimationFrame(() => bannerEl.classList.add('on'));
+    clearTimeout(bannerT); bannerT = setTimeout(hideBanner, 8000);
+  }
+  window.otpBanner = otpBanner;
   async function afterLogin() {
     const st = await whoIs();
     S.verified = true; S.customer = st.customer_id;
@@ -245,29 +288,6 @@
     await form('business_health_report');
     if (p && p.ext) await form('gather_external_profile');
     if (p && p.sme) { const j = await form('create_service_plan'); if (j.output && j.output.case) S.plan = j.output.case; }
-  }
-  /** Persona tap: the demo shortcut (login with the shown SMS code, and the consent for a business persona), visibly labelled. */
-  async function persona(id) {
-    const p = PERSONAS.find(x => x.id === id); if (!p) return;
-    S.persona = p;
-    await run(async () => {
-      const v = await form('verify_identity', { phone: p.phone, birthday: p.bday });
-      if (!(v.output && v.output.step === 'OTP_SENT')) throw new Error('verify');
-      if (v.demo_sms && window.demoSms) demoSms(v.demo_sms);
-      const c = await form('confirm_otp', { code: codeOf(v.demo_sms) });
-      if (!(c.output && c.output.verified)) throw new Error('OTP');
-      S.shortcut = true;
-      S.verified = true; S.customer = p.id;
-      if (typeof setVerified === 'function') setVerified(true);
-      if (p.sme || p.biz) {
-        const ck = await form('start_business_checkup', { consent_confirmed: true });
-        if (ck.output && !ck.output.error) S.consented = true;
-        await loadDash(p);
-      } else { await form('list_accounts'); await form('get_transactions', { days: 30 }); }
-      note(t('ws.shortcut'));
-      tab('ws');
-      dashFocus = true;
-    });
   }
   async function loadLoan(amount) {
     const j = await form('precheck_sme_loan', amount ? { amount } : {});

@@ -163,7 +163,7 @@ async function send(text, channel, audioId) {
     if (r.status === 429) { setQuota(j && j.quota && isFinite(Number(j.quota.left)) ? j.quota.left : 0); limitCard(); return; }
     arr(j.calls).forEach(toolLine);
     add('msg bot', String(j.reply || '(no reply)').replace(/\*\*(.+?)\*\*/g, '$1').replace(/^#+\s*/gm, ''));
-    if (j.demo_sms) demoSms(j.demo_sms);
+    if (j.demo_sms && window.otpBanner) { const m = String(j.demo_sms).match(/(\d{6})/); if (m) otpBanner(m[1]); }
     // Dashboard and plan cards go to the workspace (left); the rest show inline under the reply.
     const rest = window.Workspace ? Workspace.takeCards(arr(j.cards)) : arr(j.cards);
     if (window.Cards) rest.forEach(cd => { const el = Cards.el(cd); log.appendChild(el); if (cd.template === 'service_plan' && window.SME) SME.adopt(el, cd.data); });
@@ -426,11 +426,3 @@ window.addEventListener('langchange', () => {
   if (!listening) input.placeholder = PH();
 });
 
-// ---------- demo bank: the simulated SMS shown on screen (示範), since a phone user cannot see the console ----------
-function demoSms(body) {
-  const d = document.createElement('div');
-  d.className = 'sysnote smsnote';
-  d.textContent = '📱 ' + T('sms.demo') + '：' + String(body).replace(/^\[[^\]]*\]\s*/, '');
-  log.appendChild(d); scrollLog();
-}
-window.demoSms = demoSms;

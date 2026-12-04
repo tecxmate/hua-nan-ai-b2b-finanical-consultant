@@ -206,27 +206,36 @@ export function needVerified(s: Session): Row | null {
 
 type A = Record<string, unknown>;
 
+/** Repeated failures never lock (owner: nothing may block the demo); from 3 on they are a risk SIGNAL for staff. */
+export const VERIFY_FLAG_AFTER = 3;
+export const VERIFY_RISK_FLAG = "多次驗證失敗";
+function verifyFailed(s: Session, message: string): Row {
+  s.failed_attempts += 1;
+  return { verified: false, error: "VERIFY_FAILED", failed_attempts: s.failed_attempts, message,
+    ...(s.failed_attempts >= VERIFY_FLAG_AFTER ? { risk_flag: VERIFY_RISK_FLAG } : {}) };
+}
+
 function verifyIdentity(ctx: Ctx, s: Session, a: A): Row {
-  if (s.failed_attempts >= 3) return { error: "LOCKED", message: "Too many failed attempts. Hand off to a human agent." };
   const phone = String(a.phone);
   const row = one(ctx, "SELECT id FROM customers WHERE phone=? AND birthday=?", phone.replaceAll("-", ""), String(a.birthday));
-  if (!row) {
-    s.failed_attempts += 1;
-    return { verified: false, attempts_left: 3 - s.failed_attempts };
+  // 企業 sign-in also gives the 統一編號: it must belong to the company the 負責人 represents.
+  const taxOk = a.tax_id == null || String(a.tax_id).trim() === "" ||
+    Boolean(row && one(ctx, "SELECT 1 AS x FROM company_profiles WHERE customer_id=? AND tax_id=?", row.id, String(a.tax_id).trim()));
+  if (!row || !taxOk) {
+    return verifyFailed(s, "驗證失敗，請確認手機號碼與生日（企業戶另請確認統一編號）。 We couldn't verify those details; please check them and try again.");
   }
   s.pending_customer = row.id as string;
   s.pending_otp = sixDigits();
   // The code goes to the simulated phone (console "SMS outbox"), never to the model.
   run(ctx, "INSERT INTO sms (ts, phone, body) VALUES (?,?,?)", nowIso(ctx), maskPhone(phone),
-    `[華南銀行 示範] 驗證碼 ${s.pending_otp}，5 分鐘內有效。請勿提供給他人。`);
+    `[華南銀行] 驗證碼 ${s.pending_otp}，5 分鐘內有效。請勿提供給他人。`);
   return { step: "OTP_SENT", message: `A one-time code was sent by SMS to ${maskPhone(phone)}. Ask the customer to read it back.` };
 }
 
 function confirmOtp(ctx: Ctx, s: Session, a: A): Row {
   if (!s.pending_otp) return { error: "NO_OTP_PENDING" };
   if (String(a.code).trim() !== s.pending_otp) {
-    s.failed_attempts += 1;
-    return { verified: false, attempts_left: 3 - s.failed_attempts };
+    return verifyFailed(s, "驗證碼不正確，請重新輸入。 That code is not right; please try again.");
   }
   s.verified = true;
   s.customer_id = s.pending_customer;
@@ -385,7 +394,7 @@ export type Tool = {
 };
 
 export const TOOLS: Record<string, Tool> = {
-  verify_identity: { fn: verifyIdentity, required: ["phone", "birthday"], optional: [] },
+  verify_identity: { fn: verifyIdentity, required: ["phone", "birthday"], optional: ["tax_id"] },
   confirm_otp: { fn: confirmOtp, required: ["code"], optional: [] },
   get_customer_profile: { fn: getCustomerProfile, required: [], optional: [] },
   list_accounts: { fn: listAccounts, required: [], optional: [] },

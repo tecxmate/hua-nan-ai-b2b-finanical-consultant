@@ -117,16 +117,24 @@ test("seed totals and verify flow; OTP only in sms table", () => {
   assert.equal(db.all("SELECT verified FROM sessions WHERE sid='v'")[0].verified, 1);
 });
 
-test("wrong birthday / wrong OTP count attempts, then LOCKED", () => {
+test("wrong birthday / wrong OTP never lock; from 3 failures a risk flag, and a correct retry still works", () => {
   const db = fresh();
-  assert.deepEqual(ex(db, "w", "verify_identity", { phone: "0933222111", birthday: "2000-01-01" }).output, { verified: false, attempts_left: 2 });
+  const r1 = ex(db, "w", "verify_identity", { phone: "0933222111", birthday: "2000-01-01" }).output;
+  assert.deepEqual([r1.verified, r1.error, r1.failed_attempts, r1.risk_flag], [false, "VERIFY_FAILED", 1, undefined]);
+  assert.match(r1.message, /驗證失敗/);
   assert.deepEqual(ex(db, "w", "confirm_otp", { code: "1" }).output, { error: "NO_OTP_PENDING" });
   ex(db, "w", "verify_identity", { phone: "0933222111", birthday: "1979-05-08" });
   const wrong = lastSmsCode(db) === "000000" ? "111111" : "000000";
-  assert.deepEqual(ex(db, "w", "confirm_otp", { code: wrong }).output, { verified: false, attempts_left: 1 });
-  ex(db, "w", "verify_identity", { phone: "0933222111", birthday: "1900-01-01" });
-  assert.equal(ex(db, "w", "verify_identity", { phone: "0933222111", birthday: "1979-05-08" }).output.error, "LOCKED");
-  assert.equal(rt.sessionState(db, "w").verified, false);
+  assert.equal(ex(db, "w", "confirm_otp", { code: wrong }).output.failed_attempts, 2);
+  const r3 = ex(db, "w", "verify_identity", { phone: "0933222111", birthday: "1900-01-01" }).output;
+  assert.equal(r3.risk_flag, "多次驗證失敗");
+  for (let i = 0; i < 6; i++) ex(db, "w", "verify_identity", { phone: "0933222111", birthday: "1900-01-01" });
+  // no lock: the right details and code still sign in
+  assert.equal(ex(db, "w", "verify_identity", { phone: "0933222111", birthday: "1979-05-08" }).output.step, "OTP_SENT");
+  assert.equal(ex(db, "w", "confirm_otp", { code: lastSmsCode(db) }).output.verified, true);
+  // 企業 sign-in: the 統一編號 must match the company
+  assert.equal(ex(db, "t1", "verify_identity", { phone: "0922555777", birthday: "1983-09-17", tax_id: "12345678" }).output.error, "VERIFY_FAILED");
+  assert.equal(ex(db, "t2", "verify_identity", { phone: "0922555777", birthday: "1983-09-17", tax_id: "90070071" }).output.step, "OTP_SENT");
 });
 
 test("forecast base", () => {
@@ -805,21 +813,19 @@ test("pay_card_bill (M2): step_up card with own-account reason, executes on 交�
   }
 });
 
-test("L1: an approval locks after 5 wrong codes", () => {
+test("L1: wrong codes never lock an approval; from 5 they raise a risk flag, and the right code still works", () => {
   const db = fresh();
   const sid = verifyAs(db, "lk", "C001");
   const r = tf(db, sid, "999", "1001-5566-0001", 1_000);
   const wrong = r.approval.confirm_code === "000000" ? "111111" : "000000";
   for (let i = 1; i <= 4; i++) {
     const d = rt.decideApproval(db, r.approval.approval_id, true, wrong, T0);
-    assert.deepEqual([d.status, d.attempts_left], ["bad_code", 5 - i]);
+    assert.deepEqual([d.status, d.bad_attempts, d.risk_flag], ["bad_code", i, undefined]);
   }
-  const last = rt.decideApproval(db, r.approval.approval_id, true, wrong, T0);
-  assert.deepEqual([last.status, last.result.reason], ["locked", "交易確認碼錯誤次數過多"]);
-  assert.equal(rt.decideApproval(db, r.approval.approval_id, true, r.approval.confirm_code, T0).status, "locked");
-  assert.equal(bal(db, SAV1), 1_284_530);
-  assert.equal(rt.pendingApprovals(db).length, 0);
-  assert.equal(rt.consoleSnapshot(db, T0).approvals[0].status_zh, "已鎖定");
+  const fifth = rt.decideApproval(db, r.approval.approval_id, true, wrong, T0);
+  assert.deepEqual([fifth.status, fifth.risk_flag], ["bad_code", "交易確認碼錯誤次數過多（風險訊號，不鎖定）"]);
+  assert.equal(rt.pendingApprovals(db).length, 1);
+  assert.equal(rt.decideApproval(db, r.approval.approval_id, true, r.approval.confirm_code, T0).status, "approved");
 });
 
 // ---------------------------------------------------------------- time deposits

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Banking Agent · tecxmate</title>
+<title>HuaNan AI Financial Consultant · tecxmate</title>
 <meta name="description" content="The customer app of a fictional bank: a voice banking agent that acts through an independent Trust Gateway.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
@@ -41,7 +41,7 @@
   <section class="ws" id="ws" aria-label="Workspace"></section>
   <main class="gmain chatpane">
     <h1 class="title" data-i18n="chat.title">華南 AI 財務顧問</h1>
-    <p class="sub"><span data-i18n="bank">華南銀行（示範）</span> · <span id="vbadge" class="vstate">未驗證</span></p>
+    <p class="sub"><span data-i18n="bank">華南銀行</span> · <span id="vbadge" class="vstate">未驗證</span></p>
 
     <div id="log" class="chatlog" aria-live="polite">
       <div class="msg bot" data-i18n="greet">您好，我是華南 AI 財務顧問，可以用說的。我提供經營與財務建議，並在適合時協助您使用本行服務；決定與放行都在您。請問今天可以怎麼幫您？</div>
@@ -59,7 +59,6 @@
           <button type="submit" class="primary send" data-i18n="send">送出</button>
         </div>
       </form>
-      <p class="ws-hint" data-i18n="ws.hint">示範銀行：請使用示範身分的手機與生日</p>
     </div>
   </main>
 
@@ -73,6 +72,8 @@
     <p class="gfoot" id="joinurl"></p>
   </aside>
 </div>
+
+<p class="proto-foot" data-i18n="proto.foot">NTU × 華南銀行 FinTech Hackathon 原型 · 資料皆為模擬</p>
 
 <dialog class="sheet" id="settings" aria-labelledby="set-h">
   <h2 id="set-h" data-i18n="set.h">設定</h2>

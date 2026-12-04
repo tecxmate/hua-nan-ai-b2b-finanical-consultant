@@ -76,7 +76,8 @@ const S = (props: Record<string, unknown>, req: string[] = []) => ({ type: "obje
 export const BANK_TOOL_DEFS: ToolDef[] = [
   { name: "verify_identity", description: "Step 1 of identity check. Sends an SMS one-time code if phone and birthday match a customer.",
     input_schema: S({ phone: { type: "string", description: "Mobile number, e.g. 0912345678" },
-      birthday: { type: "string", description: "YYYY-MM-DD" } }, ["phone", "birthday"]) },
+      birthday: { type: "string", description: "YYYY-MM-DD" },
+      tax_id: { type: "string", description: "統一編號, for a business owner signing in as the company (optional)" } }, ["phone", "birthday"]) },
   { name: "confirm_otp", description: "Step 2 of identity check: the 6-digit SMS code the customer reads back.",
     input_schema: S({ code: { type: "string" } }, ["code"]) },
   { name: "get_customer_profile", description: "Masked profile of the verified customer.", input_schema: S({}) },

@@ -122,7 +122,7 @@ const I18N = {
     'nav.chat':'對話', 'sound.label':'朗讀回覆', 'sound.na':'語音暫時無法使用', 'nav.settings':'設定', 'nav.console':'行員後台', 'nav.work':'工作', 'nav.system':'系統', 'nav.join':'手機加入', 'nav.mcp':'MCP', 'nav.customer':'客戶 App',
     'lang.name':'繁體中文', 'lang.code':'中', 'lang.menu':'語言', 'theme':'切換深色／淺色', 'menu':'選單', 'ctx.console':'行員後台',
     // phone
-    'chat.title':'華南 AI 財務顧問', 'bank':'華南銀行（示範）', 'brand.bank':'華南銀行', 'v.no':'未驗證', 'v.yes':'已驗證',
+    'chat.title':'華南 AI 財務顧問', 'bank':'華南銀行', 'brand.bank':'華南銀行', 'proto.foot':'NTU × 華南銀行 FinTech Hackathon 原型 · 資料皆為模擬', 'v.no':'未驗證', 'v.yes':'已驗證',
     'greet':'您好，我是華南 AI 財務顧問，可以用說的。我提供經營與財務建議，並在適合時協助您使用本行服務；決定與放行都在您。請問今天可以怎麼幫您？',
     'sug.1':'付 2 萬給台灣鋼材', 'sug.2':'我的信用卡被盜刷了', 'sug.3':'我想開證券戶', 'sug.label':'試試看',
     'ph':'輸入，或按麥克風說話', 'ph.listen':'聆聽中・錄音中…', 'send':'送出', 'mic':'按一下開始說話', 'msg':'訊息',
@@ -163,7 +163,7 @@ const I18N = {
   en: {
     'nav.chat':'Chat', 'sound.label':'Read replies aloud', 'sound.na':'Voice unavailable', 'nav.settings':'Settings', 'nav.console':'Console', 'nav.work':'Work', 'nav.system':'System', 'nav.join':'Join', 'nav.mcp':'MCP', 'nav.customer':'Customer app',
     'lang.name':'English', 'lang.code':'EN', 'lang.menu':'Language', 'theme':'Toggle theme', 'menu':'Menu', 'ctx.console':'Bank console',
-    'chat.title':'Hua Nan AI Financial Consultant', 'bank':'Hua Nan Bank (demo)', 'brand.bank':'Hua Nan Bank', 'v.no':'Not verified', 'v.yes':'Verified',
+    'chat.title':'Hua Nan AI Financial Consultant', 'bank':'Hua Nan Bank', 'brand.bank':'Hua Nan Bank', 'proto.foot':'NTU × Hua Nan Bank FinTech Hackathon prototype · simulated data', 'v.no':'Not verified', 'v.yes':'Verified',
     'greet':"Hi, I'm the Hua Nan AI Financial Consultant. You can talk to me. I advise on your business and finances and help you use the bank's services where they fit; you decide and approve. How can I help today?",
     'sug.1':'Pay NT$20,000 to 台灣鋼材', 'sug.2':'My credit card was charged twice', 'sug.3':'I want to open a securities account', 'sug.label':'Try',
     'ph':'Type or tap the mic', 'ph.listen':'Listening and recording…', 'send':'Send', 'mic':'Tap to talk', 'msg':'Message',

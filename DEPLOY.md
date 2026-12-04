@@ -146,3 +146,16 @@ few demo calls. The worst case per day is about 1000 × 600 characters ≈ US$18
 
 **Local dev.** The AI binding always runs on Cloudflare. Plain `wrangler dev --local` cannot reach it, so `/api/tts` answers 503 there.
 To hear it locally, set `"remote": true` on the `ai` binding. That uses your account's Workers AI and is billed.
+
+## Presenter access (kept out of the UI)
+
+The sign-in looks like a real flow. For the demo, a URL parameter pre-fills the real form; the presenter still taps 取得驗證碼, then taps the SMS banner to fill in the code.
+
+| URL | Customer | Sign-in |
+|---|---|---|
+| `/?as=sunrise` | 旭日食品貿易 (SME prospect, main story) | 企業: 統編 90070071 · 0922555777 · 1983-09-17 |
+| `/?as=beichen` | 北辰精密科技 (興櫃 demo, external data) | 企業: 統編 90080088 · 0911666888 · 1975-02-20 |
+| `/?as=formosa` | 福爾摩沙精密 / 王大明 (existing SME) | 企業: 統編 90040044 · 0933222111 · 1979-05-08 |
+| `/?as=lin` | 林美玲 (retail) | 個人: 0912345678 · 1988-03-14 |
+
+Nothing locks the presenter out. Failed sign-ins and wrong approval codes are flagged for staff (「多次驗證失敗」, 確認碼錯誤次數過多) and never block. The demo quotas live in `wrangler.jsonc` `vars`, so they can be changed without a code push: TENANT_TURN_LIMIT 400, IP_DAILY_LIMIT 2000, GLOBAL_DAILY_LIMIT 5000, TOOL_IP_DAILY_LIMIT 3000, TTS_IP_DAILY_LIMIT 500.

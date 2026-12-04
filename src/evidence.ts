@@ -374,6 +374,8 @@ export function riskFlags(input: {
   }
   const words = new Set<string>();
   for (const l of lines) if (isCustomerLine(l)) for (const w of DISTRESS_WORDS) if (l.text.includes(w)) words.add(w);
+  const fails = lines.filter((l) => l.role === "tool" && /^(verify_identity|confirm_otp) → .*VERIFY_FAILED/.test(l.text)).length;
+  if (fails >= 3) flags.push({ code: "repeated_verify_failures", zh: "多次驗證失敗", en: "Repeated sign-in failures", detail: String(fails) });
   if (words.size) flags.push({ code: "distress_words", zh: "客戶用語含警訊", en: "Distress or scam words", detail: [...words].join("、") });
   if (input.pending) {
     const claim = lines.find((l) => l.role === "agent" && (!input.since || l.ts >= input.since) && DONE_CLAIM.test(l.text) && !NOT_DONE.test(l.text));

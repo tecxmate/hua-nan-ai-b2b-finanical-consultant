@@ -3,21 +3,21 @@
 (() => {
   const ZH = {
     'sme.none':'尚無企業案件', 'sme.none2':'客戶完成免費企業財務健檢後，案件會出現在這裡。',
-    'sug.sme':'下個月要付日本供應商 ¥3,000,000 貨款，但現金好像不夠',
-    'sug.sme.send':'下個月要付日本供應商 ¥3,000,000 貨款，但現金好像不夠。我們還不是貴行客戶。我是旭日食品貿易的負責人陳雅婷，手機 0922555777，生日 1983-09-17。',
+    'sug.sme':'日本貨款，現金不夠',
+    'sug.sme.send':'下個月要付日本供應商 ¥3,000,000 貨款，但現金好像不夠。',
     'ap.esign':'待本人電子簽署', 'ap.fx':'待放行 · 外匯匯款', 'ap.item':'申請項目', 'ap.sign':'簽署', 'ap.signed':'已完成電子簽署', 'ap.fxok':'已放行，預約於付款日匯出',
     'ap.amount.approx':'金額（約）',
-    'sug.c008':'北辰精密 想申請 NT$5,000,000 週轉金',
-    'sug.c008.send':'我是北辰精密科技的負責人周文彥，想申請 NT$5,000,000 週轉金。手機 0911666888，生日 1975-02-20。',
+    'sug.c008':'申請週轉金 500 萬',
+    'sug.c008.send':'我們想申請 NT$5,000,000 週轉金。',
   };
   const EN = {
     'sme.none':'No business case yet', 'sme.none2':'A case appears here after the free AI business check-up.',
-    'sug.sme':'We must pay a Japanese supplier ¥3,000,000 next month, but cash is tight',
-    'sug.sme.send':'We must pay a Japanese supplier ¥3,000,000 next month, but cash looks tight. We are not yet a customer. I am 陳雅婷, owner of 旭日食品貿易; mobile 0922555777, birthday 1983-09-17.',
+    'sug.sme':'Supplier bill, cash tight',
+    'sug.sme.send':'We must pay a Japanese supplier ¥3,000,000 next month, but cash looks tight.',
     'ap.esign':'E-sign (本人電子簽署)', 'ap.fx':'Approve FX remittance (放行)', 'ap.item':'Application', 'ap.sign':'Sign', 'ap.signed':'Signed', 'ap.fxok':'Approved; scheduled for the due date',
     'ap.amount.approx':'Amount (approx.)',
-    'sug.c008':'北辰精密 wants a NT$5,000,000 working-capital loan',
-    'sug.c008.send':'I am 周文彥, chairman of 北辰精密科技, and we want a NT$5,000,000 working-capital loan. Mobile 0911666888, birthday 1975-02-20.',
+    'sug.c008':'NT$5M working capital',
+    'sug.c008.send':'We would like a NT$5,000,000 working-capital loan.',
   };
   try { Object.assign(I18N.zh, ZH); Object.assign(I18N.en, EN); } catch (e) {}
   const t = (k, v) => (typeof T === 'function' ? T(k, v) : (ZH[k] || k).replace(/\{(\w+)\}/g, (m, x) => (v || {})[x] ?? ''));

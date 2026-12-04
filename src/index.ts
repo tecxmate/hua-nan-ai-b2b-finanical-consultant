@@ -91,11 +91,11 @@ const int = (v: string | undefined, d: number) => {
   return Number.isFinite(n) && n >= 0 ? n : d;
 };
 const limitsOf = (env: Env): Limits => ({
-  tenant: int(env.TENANT_TURN_LIMIT, 40),
-  ipDaily: int(env.IP_DAILY_LIMIT, 200),
-  globalDaily: int(env.GLOBAL_DAILY_LIMIT, 2000),
+  tenant: int(env.TENANT_TURN_LIMIT, 400),
+  ipDaily: int(env.IP_DAILY_LIMIT, 2000),
+  globalDaily: int(env.GLOBAL_DAILY_LIMIT, 5000),
 });
-const toolLimit = (env: Env) => int(env.TOOL_IP_DAILY_LIMIT, 600);
+const toolLimit = (env: Env) => int(env.TOOL_IP_DAILY_LIMIT, 3000);
 
 function newTenant(): string {
   return [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -342,7 +342,7 @@ async function api(req: Request, env: Env, url: URL, who: Auth): Promise<Respons
     if (!env.AI || !model) return json({ error: "tts_unavailable" }, 503); // checked before counting: costs nothing
     if (!(await toolAllowed(req, env))) return json({ detail: LIMIT_REACHED }, 429);
     const ip = await hashIp(clientIp(req), env.IP_SALT ?? "");
-    if (!(await limiter(env).ttsCall(ip, int(env.TTS_IP_DAILY_LIMIT, 100), int(env.TTS_DAILY_LIMIT, 1000)))) {
+    if (!(await limiter(env).ttsCall(ip, int(env.TTS_IP_DAILY_LIMIT, 500), int(env.TTS_DAILY_LIMIT, 1000)))) {
       return json({ detail: LIMIT_REACHED }, 429);
     }
     try {

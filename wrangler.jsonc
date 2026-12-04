@@ -28,14 +28,14 @@
 		"AGENT_EFFORT": "low",
 		// Optional: route through Tecxmate's LiteLLM ai-gateway. Empty = api.anthropic.com.
 		"ANTHROPIC_BASE_URL": "",
-		"TENANT_TURN_LIMIT": "40",
-		"IP_DAILY_LIMIT": "200",
-		"GLOBAL_DAILY_LIMIT": "2000",
-		"TOOL_IP_DAILY_LIMIT": "600",
+		"TENANT_TURN_LIMIT": "400",
+		"IP_DAILY_LIMIT": "2000",
+		"GLOBAL_DAILY_LIMIT": "5000",
+		"TOOL_IP_DAILY_LIMIT": "3000",
 		"TTS_MODEL_EN": "@cf/deepgram/aura-2-en",
 		// No Chinese TTS on Workers AI since melotts was deprecated (2026-11-20): empty = zh answers 503, UI stays silent.
 		"TTS_MODEL_ZH": "",
-		"TTS_IP_DAILY_LIMIT": "100",
+		"TTS_IP_DAILY_LIMIT": "500",
 		"TTS_DAILY_LIMIT": "1000"
 		// Optional LLM cross-check of change requests (advisory only), e.g. "claude-haiku-5-5". Unset = off.
 		// "CHECKER_MODEL": ""
