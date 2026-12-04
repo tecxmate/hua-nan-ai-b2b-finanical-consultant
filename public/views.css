@@ -344,3 +344,6 @@ body.simple .chatpane { display:flex !important; width:100%; box-sizing:border-b
 .page-chat .tc-hrt, .page-chat .tc-hrs, .page-chat .tc-src, .page-chat .tcard .cfoot,
 .page-chat .tc-cashflow_chart .tc-kv, .page-chat .tc-health_report .cfoot { display:none !important; }
 .page-chat .tc-hr { padding-top:8px; padding-bottom:8px; }
+
+/* Consent step: what it is for, the two data sources by name, duration, agree. Item lists and "not read" stay in the console. */
+.page-chat .ws-consent .ws-items span, .page-chat .ws-consent .ws-items small, .page-chat .ws-consent .row.col:nth-of-type(3) { display:none !important; }
