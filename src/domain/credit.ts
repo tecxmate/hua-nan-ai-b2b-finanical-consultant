@@ -37,6 +37,8 @@ export const INDUSTRY_RISK: Record<string, { level: "low" | "medium" | "high"; p
   F102170: { level: "medium", points: 6, note: "食品批發：毛利薄、受原料價格影響（示範）", note_en: "Food wholesale: thin margins, exposed to input prices (demo)" },
   F401010: { level: "medium", points: 6, note: "國際貿易：匯率與交期風險（示範）", note_en: "International trade: FX and lead-time risk (demo)" },
   CB01010: { level: "low", points: 8, note: "機械設備製造：訂單能見度較佳（示範）", note_en: "Machinery manufacturing: good order visibility (demo)" },
+  I301010: { level: "medium", points: 7, note: "資訊軟體服務：成長快、可擔保資產少，看合約與客戶集中度（示範）", note_en: "Software and IT services: fast growth, few pledgeable assets; watch contracts and customer concentration (demo)" },
+  JZ99990: { level: "medium", points: 6, note: "其他服務業：差異大，依實際營運與現金流判斷（示範）", note_en: "Other services: varies widely; judged on actual operations and cash flow (demo)" },
 };
 export const RATE_BAND: Record<string, string> = { A: "2.0–2.4%", B: "2.4–2.9%", C: "2.9–3.6%", D: "3.6–4.8%", E: "不建議無擔保授信" };
 export const RATE_BAND_EN: Record<string, string> = { ...RATE_BAND, E: "No unsecured lending advised" };

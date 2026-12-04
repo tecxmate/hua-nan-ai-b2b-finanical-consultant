@@ -48,7 +48,7 @@ const phone = () => `09${String(10_000_000 + rand(89_999_999)).slice(0, 8)}`;
 
 type Ind = { code: string; items: string[]; names: string[]; cur: "JPY" | "USD"; supplier: string; country: string; goods: string; bank: string; swift: string };
 /** Fictional names only. Counterparties are generic (客戶甲…) except food, which keeps 旭日's fictional buyers. */
-const IND: Record<BizAnswers["ind"], Ind> = {
+export const IND: Record<BizAnswers["ind"], Ind> = {
   mfg: { code: "CB01010", items: ["CB01010 機械設備製造業"], names: ["精鋒機械", "鉅成精密", "永昕工業", "晟豐機械"], cur: "JPY",
     supplier: "Demo Machine Tools 株式会社", country: "日本 JP", goods: "CNC 刀具與零件", bank: "Demo Bank of Nagoya（示範）", swift: "DEMOJPNG" },
   trade: { code: "F401010", items: ["F401010 國際貿易業"], names: ["環宇國際貿易", "大洋國際", "嘉禾貿易", "遠揚實業"], cur: "USD",

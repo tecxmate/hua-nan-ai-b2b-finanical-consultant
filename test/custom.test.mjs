@@ -3,7 +3,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { memoryDb } from './sqlite-adapter.mjs'
 import * as rt from '../src/domain/runtime.ts'
-import { REVENUE, GAP_TARGET, MAX_CUSTOM } from '../src/domain/custom.ts'
+import { REVENUE, GAP_TARGET, MAX_CUSTOM, IND } from '../src/domain/custom.ts'
+import { INDUSTRY_RISK } from '../src/domain/credit.ts'
 
 const T0 = new Date('2026-12-04T03:00:00Z')
 const fresh = () => { const db = memoryDb(); rt.resetAll(db, T0); return db }
@@ -91,4 +92,12 @@ test('bad answers are refused; one demo bank holds at most MAX_CUSTOM test custo
   assert.equal(rt.createCustom(db, 'personal', { age: 'a20' }, T0).error, 'BAD_ANSWERS')
   for (let i = 0; i < MAX_CUSTOM; i++) assert.ok(rt.createCustom(db, 'personal', { age: 'a30', income: 'm40_80', need: 'pay' }, T0).id)
   assert.equal(rt.createCustom(db, 'business', B(), T0).error, 'TOO_MANY')
+})
+
+test('every industry a test company can have is in the credit view\'s INDUSTRY_RISK table (zh and en notes)', () => {
+  for (const [k, ind] of Object.entries(IND)) {
+    const r = INDUSTRY_RISK[ind.code]
+    assert.ok(r, `${k} (${ind.code}) has no INDUSTRY_RISK entry, so its credit view says 查無同業分類`)
+    assert.ok(r.note && r.note_en, `${ind.code} has both notes`)
+  }
 })
