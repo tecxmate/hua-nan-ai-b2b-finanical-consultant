@@ -257,6 +257,7 @@ export function consoleSnapshot(db: Db, now?: Date): Record<string, unknown> {
   snap.sme = sme.snapshot(ctx);
   snap.securities_applications = sec.snapshot(ctx);
   // Bank-side only: the console (staff route) gets the grade, limit and rate band; customer/MCP paths never do.
+  snap.opportunities = jr.opportunities(ctx);
   snap.sme_cases = jr.snapshot(ctx).map((v) => ({ ...v, credit: cr.creditAssessment(ctx, v.customer_id as string) }));
   snap.change_requests = rv.listChangeRequests(ctx);
   return snap;

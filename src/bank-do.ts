@@ -116,7 +116,7 @@ export type ChatOut = {
   suggestion_id?: number;
 };
 
-const SCHEMA = "tw-2026.12.04-6-sme-journey"; // v4: checks/outcome/QA samples + _sessions/_suggestions/_llm_checks
+const SCHEMA = "tw-2026.12.04-7-consultant"; // v7: 華南 AI 財務顧問 seeds, credit/external tables, no locks // v4: checks/outcome/QA samples + _sessions/_suggestions/_llm_checks
 
 export class BankDO extends DurableObject<Env> {
   sql: SqlStorage;

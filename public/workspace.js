@@ -23,7 +23,7 @@
     'si.get':'取得驗證碼', 'si.sent':'驗證碼已傳送至 {p}', 'si.otp':'請輸入 6 位數簡訊驗證碼', 'si.login':'登入', 'si.resend':'重新取得',
     'si.fail':'驗證失敗，請確認手機號碼與生日。', 'si.failbiz':'驗證失敗，請確認統一編號、負責人手機號碼與生日。', 'si.badotp':'驗證碼不正確，請重新輸入。',
     'si.notify':'華南銀行', 'si.sms':'您的驗證碼為 {c}，5分鐘內有效，請勿提供他人。', 'si.now':'現在', 'si.tap':'點一下即可帶入',
-    'si.lead':'登入以取得免費經營健檢與財務建議。',
+    'si.lead':'登入以取得免費經營健檢與財務建議。', 'si.bdayph':'例：1983-09-17', 'si.bdaybad':'請以 YYYY-MM-DD 輸入出生日期。',
     'sug.biz':'健檢重點', 'sug.fx':'準備日本匯款', 'sug.loan':'預審週轉金', 'sug.acct':'開法人帳戶',
     'f.acct':'d · 線上法人開戶', 'f.loan':'c · 信保／週轉金貸款申請', 'f.fx':'b · 外匯匯款（日本供應商）', 'f.prefill':'AI 預填', 'f.load':'由 AI 預填',
     'f.company':'公司名稱', 'f.taxid':'統一編號', 'f.found':'設立日期', 'f.capital':'資本額', 'f.addr':'登記地址', 'f.rep':'負責人', 'f.ubo':'實質受益人（持股 ≥25%）',
@@ -54,7 +54,7 @@
     'si.get':'Get code', 'si.sent':'Code sent to {p}', 'si.otp':'Enter the 6-digit SMS code', 'si.login':'Sign in', 'si.resend':'Send again',
     'si.fail':"We couldn't verify those details. Please check your mobile number and birthday.", 'si.failbiz':"We couldn't verify those details. Please check the tax ID, mobile number and birthday.", 'si.badotp':'That code is not right. Please try again.',
     'si.notify':'Hua Nan Bank', 'si.sms':'您的驗證碼為 {c}，5分鐘內有效，請勿提供他人。', 'si.now':'now', 'si.tap':'Tap to fill in',
-    'si.lead':'Sign in for a free business check-up and financial advice.',
+    'si.lead':'Sign in for a free business check-up and financial advice.', 'si.bdayph':'YYYY-MM-DD', 'si.bdaybad':'Please enter the birthday as YYYY-MM-DD.',
     'sug.biz':'Check-up summary', 'sug.fx':'Prepare FX payment', 'sug.loan':'Pre-check a loan', 'sug.acct':'Open a company account',
     'f.acct':'d · Online corporate account', 'f.loan':'c · Guaranteed working-capital loan', 'f.fx':'b · FX payment (Japanese supplier)', 'f.prefill':'AI pre-filled', 'f.load':'Pre-fill with AI',
     'f.company':'Company', 'f.taxid':'Tax ID (統編)', 'f.found':'Established', 'f.capital':'Capital', 'f.addr':'Registered address', 'f.rep':'Representative (負責人)', 'f.ubo':'Beneficial owners (≥25%)',
@@ -106,7 +106,7 @@
     const seg = `<div class="si-seg" role="tablist"><button type="button" role="tab" data-mode="personal" aria-selected="${!biz}">${esc(t('si.personal'))}</button><button type="button" role="tab" data-mode="biz" aria-selected="${biz}">${esc(t('si.business'))}</button></div>`;
     const fields = `${biz ? fldTop(t('si.taxid'), S.inp.taxid, 'id="si-taxid" inputmode="numeric" maxlength="8" autocomplete="off"') : ''}
       ${fldTop(biz ? t('si.repphone') : t('ws.phone'), S.inp.phone, 'id="si-phone" inputmode="tel" maxlength="10" autocomplete="tel"')}
-      ${fldTop(biz ? t('si.repbday') : t('ws.bday'), S.inp.bday, 'id="si-bday" type="date" autocomplete="bday"')}`;
+      ${fldTop(biz ? t('si.repbday') : t('ws.bday'), S.inp.bday, `id="si-bday" inputmode="numeric" maxlength="10" autocomplete="bday" placeholder="${esc(t('si.bdayph'))}"`)}`;
     const otp = S.otpSent ? `<div class="si-otp"><p class="si-sent">${esc(t('si.sent', { p: S.sentTo }))}</p>
       <label class="ws-f"><span>${esc(t('si.otp'))}</span><input id="si-code" class="si-code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" value=""></label>
       <div class="ws-acts"><button type="button" class="primary si-big" id="si-login">${esc(t('si.login'))}</button><button type="button" class="btn" id="si-resend">${esc(t('si.resend'))}</button></div></div>` : '';
@@ -198,7 +198,9 @@
     const q = id => ws.querySelector('#' + id);
     const keep = () => { if (q('si-phone')) S.inp.phone = q('si-phone').value.trim(); if (q('si-bday')) S.inp.bday = q('si-bday').value.trim(); if (q('si-taxid')) S.inp.taxid = q('si-taxid').value.trim(); };
     ws.querySelectorAll('.si-seg button').forEach(b => b.onclick = () => { keep(); S.mode = b.dataset.mode; S.err = ''; render(); });
-    if (q('si-get')) q('si-get').onclick = () => { keep(); sendCode(); };
+    if (q('si-bday')) q('si-bday').addEventListener('input', e => { const d = e.target.value.replace(/\D/g, '').slice(0, 8);
+      e.target.value = d.length > 6 ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)}` : d.length > 4 ? `${d.slice(0, 4)}-${d.slice(4)}` : d; });
+    if (q('si-get')) q('si-get').onclick = () => { keep(); if (!/^\d{4}-\d{2}-\d{2}$/.test(S.inp.bday)) { S.err = t('si.bdaybad'); render(); return; } sendCode(); };
     if (q('si-resend')) q('si-resend').onclick = () => { S.otpSent = false; sendCode(); };
     if (q('si-login')) q('si-login').onclick = () => confirmCode(q('si-code').value.trim());
     if (q('si-code')) { q('si-code').addEventListener('keydown', e => { if (e.key === 'Enter') confirmCode(q('si-code').value.trim()); }); if (S.otpSent) setTimeout(() => q('si-code') && q('si-code').focus({ preventScroll: true }), 50); }

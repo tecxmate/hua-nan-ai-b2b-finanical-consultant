@@ -14,7 +14,7 @@ const chkLabel = x => LANG === 'en'
   if (w.mcp_url) { $('mcpurl').textContent = w.mcp_url; $('mcpurl').title = w.mcp_url; $('mcpaudio').textContent = w.mcp_url + '/audio'; }
   const url = joinUrl(w);
   if (url) { renderQR($('joinqr'), url); $('joinurl').textContent = url.replace(/^https?:\/\//, ''); $('joinurl').href = url;
-    renderQR($('qrmini'), url); renderQR($('qrbig'), url); $('qrurl').textContent = url.replace(/^https?:\/\//, ''); $('qrurl').href = url; }
+    renderQR(($('qrmini') || document.createElement('span')), url); renderQR($('qrbig'), url); $('qrurl').textContent = url.replace(/^https?:\/\//, ''); $('qrurl').href = url; }
   if (w.mcp_url) $('mcpurl2').textContent = w.mcp_url;
 })();
 try { $('themesel').value = localStorage.getItem('theme') || ''; } catch (e) {}
@@ -140,7 +140,7 @@ async function refresh() {
     arr(j.consents).map(c => { const rv = c.revoked && c.revoked !== '0'; return `<tr><td>${esc(c.customer_id)}</td><td>${esc(c.source)}<div class="mut sm">${esc(c.purpose)}</div></td><td>${esc(list(c.scopes))}</td><td class="t">${esc(String(c.expires ?? '').slice(0, 10))}</td><td class="${rv || c.active === false ? 'st-bad' : 'st-ok'} nowrap">${rv ? '已撤銷 revoked' : c.active === false ? '已過期 expired' : '有效 active'}</td></tr>`; }), 5));
   safe(() => setTable('sms', ['time', 'phone', 'message'], arr(j.sms).map(m => `<tr><td class="t">${esc(tm(m.ts))}</td><td class="t">${esc(m.phone)}</td><td class="smsbody">${esc(m.body)}</td></tr>`), 3));
   safe(() => setTable('audit', ['time', 'session', 'tool', 'result'],
-    arr(j.audit).map(a => `<tr><td class="t">${esc(tm(a.ts))}</td><td class="t">${esc(a.session || a.customer_id || '—')}</td><td>${esc(a.tool)}<br><code>${esc(a.args)}</code></td><td class="${a.outcome === 'ok' ? 'st-ok' : /error|fail|denied|block/i.test(String(a.outcome)) ? 'st-bad' : 'st-pend'}">${esc(a.outcome)}</td></tr>`), 4));
+    arr(j.audit).map(a => `<tr><td class="t">${esc(tm(a.ts))}</td><td class="t">${esc(a.session || a.customer_id || '—')}</td><td>${esc(a.tool)}<br><code>${esc(a.args)}</code></td><td class="${a.outcome === 'ok' ? 'st-ok' : /error|fail|denied|block/i.test(String(a.outcome)) ? 'st-bad' : 'st-pend'}">${esc(a.outcome === 'LOCKED' ? '舊版鎖定（已停用）' : a.outcome)}</td></tr>`), 4));
   safe(() => setTable('tickets', ['#', 'customer', 'kind', 'priority', 'summary', 'status'],
     arr(j.tickets).map(t => `<tr><td class="t">${esc(t.id)}</td><td>${esc(t.customer_id)}</td><td>${esc(t.kind)}</td><td>${esc(t.priority)}</td><td>${esc(t.summary)}</td><td>${esc(t.status)}</td></tr>`), 6));
   safe(() => setTable('cards', ['card', 'owner', 'product', 'status'],
@@ -755,3 +755,11 @@ refreshTimeline(); setInterval(refreshTimeline, 2500);
 
 // re-label the work view when the language changes
 window.addEventListener('langchange', () => { tlSig = ''; crSig = ''; renderNeeds(); refreshTimeline(); });
+
+// "Who can do what" lives on the System page; the Work view only links to it.
+(() => { const l = document.getElementById('roles-link'); if (!l) return; l.onclick = e => { e.preventDefault();
+  const b = document.querySelector('nav.view button[data-v="system"]'); if (b) b.click();
+  setTimeout(() => { const r = document.getElementById('roles'); if (r) r.scrollIntoView({ block: 'start' }); }, 60); }; })();
+
+document.querySelectorAll('.sys-index a').forEach(a => a.onclick = e => { e.preventDefault(); const t = document.querySelector(a.getAttribute('href')); if (t) t.scrollIntoView({ block: 'start' }); });
+// Audit rows from an older build that still say LOCKED (locks are gone): shown as history, labelled.

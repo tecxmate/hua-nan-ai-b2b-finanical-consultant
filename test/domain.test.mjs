@@ -1841,6 +1841,23 @@ test("聯徵 firewall: never on the opportunity/customer side; bank reads it onl
   assert.ok(!bureau.test(JSON.stringify(rt.caseForSession(db, sid, T0))));
 });
 
+test("商機 opportunities: deterministic ranking, includes 目前不需新增融資, prospects only after consent, no 聯徵", () => {
+  const db = fresh();
+  let o = rt.consoleSnapshot(db, T0).opportunities;
+  assert.deepEqual(o.map((x) => x.customer_id).sort(), ["C004", "C007", "C008"]);
+  assert.equal(o.find((x) => x.customer_id === "C007").action, "invite"); // no data before the prospect's own consent
+  assert.ok(o.some((x) => x.answer === "目前不需新增融資"));
+  const sid = verify(db, "op", "0922555777", "1983-09-17");
+  ex(db, sid, "start_business_checkup", { consent_confirmed: true });
+  o = rt.consoleSnapshot(db, T0).opportunities;
+  assert.equal(o[0].customer_id, "C007");
+  assert.equal(o[0].answer, "建議融資");
+  assert.match(o[0].signal, /現金缺口 NT\$461,300/);
+  assert.equal(o[0].action, "open_case");
+  assert.deepEqual(rt.consoleSnapshot(db, T0).opportunities, o);
+  assert.ok(!/聯徵|late_12m|debt_balance|他行信用貸款/.test(JSON.stringify(o)));
+});
+
 test("external: one listed demo case (C008) → public profile card and bank-side external factors", () => {
   const db = fresh();
   const s1 = verifyAs(db, "x1", "C001");

@@ -132,7 +132,7 @@ export function seed(ctx: Ctx): void {
     "C004", "福爾摩沙精密有限公司", "90040044", "有限公司", "2009-08-01", 10_000_000, "王大明",
     "新竹縣竹北市示範路 4 號（示範）", pyDumps(["CB01010 機械設備製造業"]), 35,
     pyDumps([{ name: "王大明", role: "董事（代表人）", share: 1 }]), "經濟部商工登記公示資料（示範）",
-    pyDumps([{ label: "薪資", amount: 600_000, days: [1, 31] }]), "CB01010", 50_000, 0);
+    pyDumps([]), "CB01010", 50_000, 0); // existing customer: recurring costs are already in our own records
 }
 
 // ---------------------------------------------------------------- helpers
@@ -902,4 +902,40 @@ export function snapshot(ctx: Ctx): Row[] {
 /** A prospect whose data comes through the SME financing platform (401 rows exist) rather than our own books. */
 function viaPlatform(ctx: Ctx, cid: string | null): boolean {
   return Boolean(one(ctx, "SELECT 1 AS x FROM sme_401 WHERE customer_id=? LIMIT 1", cid));
+}
+
+// ---------------------------------------------------------------- 商機 Opportunities (bank side, deterministic, no 聯徵)
+
+/** Opportunity list for the console: SMEs ranked by a deterministic signal, with the suggested product, including the ones
+ *  where the answer is 「目前不需新增融資」 (this is not a loan-pushing list). Prospects are analysed only after their own
+ *  check-up consent; before that the row is an invitation to the free check-up. Never reads 聯徵 (JCIC firewall). 示範. */
+export function opportunities(ctx: Ctx): Row[] {
+  const rows: Row[] = [];
+  for (const p of all(ctx, "SELECT customer_id, company FROM company_profiles ORDER BY customer_id")) {
+    const cid = String(p.customer_id);
+    const cust = one(ctx, "SELECT segment FROM customers WHERE id=?", cid);
+    const prospect = cust?.segment === "PROSPECT";
+    const c = latestCase(ctx, cid);
+    const base = { customer_id: cid, company: p.company, prospect, case_no: c?.case_no ?? null, demo: true };
+    if (prospect && !consentValid(ctx, cid, PLATFORM_SOURCE, "einvoice")) {
+      const pub = cid === "C008" ? "公開資訊：月營收年增 12.4%（MOPS 示範）" : "潛在客戶：尚未授權資料";
+      rows.push({ ...base, rank_score: -1, signal: pub, answer: "邀請免費經營健檢", product: "免費 AI 經營健檢", action: "invite" });
+      continue;
+    }
+    const ck = computeCheckup(ctx, cid);
+    const gap = Number(ck.cash_gap ?? 0), overdue = Number(ck.overdue_total ?? 0);
+    const ar = all(ctx, "SELECT amount FROM invoices WHERE customer_id=? AND kind='ar' AND status='open'", cid).reduce((t, r) => t + Number(r.amount), 0);
+    const share = ar > 0 ? overdue / ar : 0;
+    const fx = (ck.fx_needs as Row[]).reduce((t, f) => t + Number(f.twd_estimate ?? 0), 0);
+    const signals = [
+      gap > 0 ? `預估 ${String(ck.first_negative_date)} 現金缺口 NT$${fmt0(gap)}` : null,
+      overdue > 0 ? `逾期應收 NT$${fmt0(overdue)}（${Math.round(share * 100)}%）` : null,
+      fx > 0 ? `外匯付款需求約 NT$${fmt0(fx)}` : null,
+    ].filter(Boolean);
+    const [answer, product] = gap > 0 ? ["建議融資", "信保「即時保」／週轉金" + (fx > 0 ? "＋外匯匯款" : "")]
+      : share >= 0.25 ? ["目前不需新增融資", "應收帳款管理（承購選配）"] : ["目前不需新增融資", "維持現況，定期健檢"];
+    rows.push({ ...base, rank_score: gap + overdue * 0.5 + fx * 0.1, signal: signals.join("；") || "現金流穩定", answer, product,
+      action: c ? "open_case" : "start_checkup" });
+  }
+  return rows.sort((a, b) => Number(b.rank_score) - Number(a.rank_score));
 }

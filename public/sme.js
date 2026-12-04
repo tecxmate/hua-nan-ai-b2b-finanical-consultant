@@ -19,7 +19,15 @@
     'sug.c008':'NT$5M working capital',
     'sug.c008.send':'We would like a NT$5,000,000 working-capital loan.',
   };
-  try { Object.assign(I18N.zh, ZH); Object.assign(I18N.en, EN); } catch (e) {}
+  Object.assign(ZH, { 'view.cust':'客戶端', 'view.bank':'行內', 'view.line.cust':'客戶端 · 中小企業看到的畫面', 'view.line.bank':'行內 · 華南銀行行員看到的畫面（AI 經辦、閘道、覆核）',
+    'roles.link':'權限說明', 'roles.h':'誰能做什麼 · 權限', 'roles.role':'角色', 'roles.look':'查詢', 'roles.prep':'準備', 'roles.approve':'放行', 'roles.sign':'核准', 'roles.codes':'讀取確認碼',
+    'roles.gw':'允許・加強驗證・覆核・阻擋（固定規則，非 AI）', 'roles.own':'自己的交易', 'roles.ownapp':'自己的 App', 'roles.fix':'可修正、退回',
+    'opp.h':'商機', 'opp.open':'開啟案件', 'opp.invite':'邀請健檢', 'opp.note':'依現金缺口、逾期應收、外匯需求排序（示範）；不讀取聯徵。' });
+  Object.assign(EN, { 'view.cust':'Customer', 'view.bank':'Bank', 'view.line.cust':'Customer view · what the SME sees', 'view.line.bank':'Bank view · what Hua Nan staff see (AI preparer, gateway, review)',
+    'roles.link':'Who can do what', 'roles.h':'Who can do what', 'roles.role':'Role', 'roles.look':'Look up', 'roles.prep':'Prepare', 'roles.approve':'Approve (放行)', 'roles.sign':'Sign off (核准)', 'roles.codes':'Read codes',
+    'roles.gw':'allow · step up · review · block (fixed rules, not AI)', 'roles.own':'own payments', 'roles.ownapp':'own app', 'roles.fix':'can correct or reject',
+    'opp.h':'Opportunities', 'opp.open':'Open case', 'opp.invite':'Invite to check-up', 'opp.note':'Ranked by cash gap, overdue receivables and FX need (示範); never reads JCIC.' });
+  try { Object.assign(I18N.zh, ZH); Object.assign(I18N.en, EN); applyI18n(); } catch (e) {}
   const t = (k, v) => (typeof T === 'function' ? T(k, v) : (ZH[k] || k).replace(/\{(\w+)\}/g, (m, x) => (v || {})[x] ?? ''));
   try {
     Object.assign(ACT, { start_business_checkup:'免費企業財務健檢', business_health_report:'企業財務健檢報告', create_service_plan:'服務計畫', get_service_plan:'案件進度',
@@ -78,12 +86,17 @@
     const work = document.getElementById('work'); if (work && work.hidden) return;
     let j; try { const r = await fetch('/api/console', { cache:'no-store' }); if (!r.ok) return; j = await r.json(); } catch (e) { return; }
     const cases = Array.isArray(j && j.sme_cases) ? j.sme_cases : [];
-    const sig = JSON.stringify(cases.slice(0, 3).map(sigOf).concat([lang()]));
+    const opps = Array.isArray(j && j.opportunities) ? j.opportunities : [];
+    const sig = JSON.stringify(cases.slice(0, 3).map(sigOf).concat([lang(), JSON.stringify(opps)]));
     if (list.dataset.sig === sig) return; list.dataset.sig = sig;
     // Bank view (staff route only): the plan, then the credit view with grade, factors, limit, rate band, alerts, products.
-    list.innerHTML = cases.length ? cases.slice(0, 3).map(v => `<article class="sme-case tcard tc-service_plan">${Cards.html({ template: 'service_plan', data: v })}</article>`
+    const oppHtml = opps.length ? `<section class="opp"><h3 class="opp-h">${esc(t('opp.h'))}</h3><ol class="opp-list">${opps.map(o => `<li class="opp-row">
+        <div class="opp-top"><b>${esc(o.company)}</b><span class="opp-ans ${o.answer === '建議融資' ? 'opp-fin' : o.action === 'invite' ? 'opp-inv' : 'opp-no'}">${esc(o.answer)}</span></div>
+        <div class="opp-sig">${esc(o.signal)}</div><div class="opp-prod">${esc(o.product)}${o.case_no ? ` · <a href="#case-${esc(o.case_no)}" class="opp-link">${esc(t('opp.open'))} ${esc(o.case_no)}</a>` : ''}</div></li>`).join('')}</ol>
+        <p class="opp-note">${esc(t('opp.note'))}</p></section>` : '';
+    list.innerHTML = oppHtml + (cases.length ? cases.slice(0, 3).map(v => `<article class="sme-case tcard tc-service_plan" id="case-${esc(v.case_no)}">${Cards.html({ template: 'service_plan', data: v })}</article>`
       + (v.credit && !v.credit.error ? `<article class="sme-case tcard tc-credit_view">${Cards.html({ template: 'credit_view', data: { ...v.credit, variant: 'bank' } })}</article>` : '')).join('')
-      : `<div class="calm"><p>${esc(t('sme.none'))}</p><p class="mut sm">${esc(t('sme.none2'))}</p></div>`;
+      : `<p class="calm-s">${esc(t('sme.none'))}</p>`);
   }
   if (document.getElementById('smecase')) { refreshConsole(); setInterval(refreshConsole, 3000); }
 
