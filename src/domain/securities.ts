@@ -136,7 +136,7 @@ function chooseSettlementAccount(ctx: Ctx, s: Session, a: A): Row {
   }
   run(ctx, "UPDATE securities_applications SET settlement_account=?, identity_method=?, updated=? WHERE id=?",
     acct.no, "交割銀行確認", nowIso(ctx), app.id);
-  return { settlement_account: maskAcct(String(acct.no)), holder: "本人（實名）", bank: "Formosa Demo Bank（代碼 999）",
+  return { settlement_account: maskAcct(String(acct.no)), holder: "本人（實名）", bank: "華南銀行（示範，代碼 999）",
     identity_method: "交割銀行確認", note: "交割帳戶須為本人（實名）帳戶，不限特定銀行；本流程使用本行帳戶。" };
 }
 

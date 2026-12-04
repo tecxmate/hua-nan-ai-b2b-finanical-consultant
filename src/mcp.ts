@@ -12,7 +12,7 @@ type RpcOut = Record<string, unknown>;
 export const SUPPORTED_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 export const SERVER_INFO = { name: "formosa-demo-bank", version: "1.0.0" };
 const INSTRUCTIONS =
-  "Formosa Demo Bank (fictional). Every tool takes a session_id: use one per phone call; identity verification " +
+  "Hua Nan Bank demo (示範; fictional data, bank code 999). Every tool takes a session_id: use one per phone call; identity verification " +
   "(verify_identity, then confirm_otp) sticks to it. Every action passes the bank's Trust Gateway. Payments never " +
   "execute from a tool call: a confirmation card goes to the customer's app and the confirm code is never returned here. " +
   "Account changes become change requests that a bank officer reviews. To keep the call on record, POST each audio clip " +

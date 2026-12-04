@@ -16,7 +16,7 @@
     'ws.ai':'AI 已更新 · 請確認', 'ws.busy':'處理中…', 'ws.err':'未完成：',
     'p.c007':'旭日食品貿易', 'p.c007.d':'中小企業潛在客戶（主線）：現金缺口、外匯匯款、信保貸款、法人開戶',
     'p.c008':'北辰精密科技', 'p.c008.d':'興櫃公司（示範）：外部公開資訊、授信檢視',
-    'p.c004':'福爾摩沙精密（王大明）', 'p.c004.d':'既有企業戶：AI 財務長、供應商付款放行',
+    'p.c004':'福爾摩沙精密（王大明）', 'p.c004.d':'既有企業戶：現金流建議、供應商付款放行',
     'p.c001':'林美玲', 'p.c001.d':'個人戶：轉帳、信用卡、證券開戶',
     'sms.demo':'簡訊（示範）',
     'sug.biz':'我的經營健檢重點是什麼？', 'sug.fx':'幫我準備日本貨款匯款', 'sug.loan':'幫我預審週轉金貸款', 'sug.acct':'我要開法人帳戶',
@@ -42,7 +42,7 @@
     'ws.ai':'Updated by the AI · please check', 'ws.busy':'Working…', 'ws.err':'Not done: ',
     'p.c007':'旭日食品貿易 Sunrise Foods', 'p.c007.d':'SME prospect (main story): cash gap, FX payment, guaranteed loan, account opening',
     'p.c008':'北辰精密 Beichen Precision', 'p.c008.d':'Emerging-board company (demo): public data, credit view',
-    'p.c004':'福爾摩沙精密 (王大明)', 'p.c004.d':'Existing SME customer: AI CFO, supplier payment release',
+    'p.c004':'福爾摩沙精密 (王大明)', 'p.c004.d':'Existing SME customer: cash-flow advice, supplier payment release',
     'p.c001':'林美玲', 'p.c001.d':'Retail: transfers, credit card, securities account',
     'sms.demo':'SMS (示範 demo)',
     'sug.biz':'What does my check-up say?', 'sug.fx':'Prepare the Japanese supplier payment', 'sug.loan':'Pre-check a working-capital loan', 'sug.acct':'Open a corporate account',
@@ -196,9 +196,14 @@
       if (a > 0 && a !== Number(S.forms.loan.amount)) await loadLoan(a); await form('apply_sme_loan', a > 0 ? { amount: a } : {}); await refreshPlan(); });
     if (q('fx-go')) q('fx-go').onclick = () => run(async () => { await loadForm('fx'); await refreshPlan(); });
   }
+  let dashFocus = false;
   async function run(fn) {
     if (S.busy) return; S.busy = true; ws.classList.add('busy');
-    try { await fn(); } catch (e) { note(t('ws.err') + (e.message || e)); } finally { S.busy = false; ws.classList.remove('busy'); render(); syncSuggest(); }
+    try { await fn(); } catch (e) { note(t('ws.err') + (e.message || e)); } finally {
+      S.busy = false; ws.classList.remove('busy'); render(); syncSuggest();
+      // after sign-in, the dashboard (headline + cards) is the point: bring its top into view, never the plan below it
+      if (dashFocus) { dashFocus = false; const d = document.getElementById('ws-s3'); if (d) requestAnimationFrame(() => { const y = d.getBoundingClientRect().top + window.scrollY - 72; window.scrollTo({ top: Math.max(0, y) }); }); }
+    }
   }
   const note = text => { if (typeof add === 'function') add('sysnote', text); };
 
@@ -233,7 +238,7 @@
   async function giveConsent() {
     await run(async () => {
       const j = await form('start_business_checkup', { consent_confirmed: true });
-      if (j.output && !j.output.error && j.output.status !== 'NEEDS_CONSENT') { S.consented = true; await loadDash(PERSONAS.find(x => x.id === S.customer)); }
+      if (j.output && !j.output.error && j.output.status !== 'NEEDS_CONSENT') { S.consented = true; dashFocus = true; await loadDash(PERSONAS.find(x => x.id === S.customer)); }
     });
   }
   async function loadDash(p) {
@@ -261,6 +266,7 @@
       } else { await form('list_accounts'); await form('get_transactions', { days: 30 }); }
       note(t('ws.shortcut'));
       tab('ws');
+      dashFocus = true;
     });
   }
   async function loadLoan(amount) {

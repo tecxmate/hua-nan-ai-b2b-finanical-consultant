@@ -708,7 +708,7 @@ function applySmeLoan(ctx: Ctx, s: Session, a: A): Row {
   if (amount === null || !(amount > 0)) return { error: "BAD_ARGUMENTS", message: "amount must be a positive number" };
   const p = profile(ctx, s.customer_id) as Row;
   const missing = ((loan.documents as Row[]) ?? []).filter((x) => x.status === "missing").map((x) => String(x.doc));
-  const params = { case_id: c.id, payee: "Formosa Demo Bank 授信審核", amount };
+  const params = { case_id: c.id, payee: "華南銀行 授信審核（示範）", amount };
   return {
     needs: "gateway", action: "apply_sme_loan", params,
     card: {
@@ -804,7 +804,7 @@ function startCorporateAccountOpening(ctx: Ctx, s: Session, a: A): Row {
       message: "開戶資料已由商工登記與他行資料預填。請負責人確認「負責人」與「實質受益人」正確，確認後以 owner_confirmed=true 再呼叫。" };
   }
   touch(ctx, c.id, { acct: form, acct_status: "draft" });
-  const params = { case_id: c.id, payee: "Formosa Demo Bank 法人開戶", tax_id: p.tax_id };
+  const params = { case_id: c.id, payee: "華南銀行 法人開戶（示範）", tax_id: p.tax_id };
   return {
     needs: "gateway", action: "start_corporate_account_opening", params,
     card: {

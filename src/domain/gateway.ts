@@ -132,7 +132,7 @@ export function seed(ctx: Ctx): void {
       payeeEffectiveDate(added.slice(0, 10), p.channel), p.watchlist ? 1 : 0, p.bank_code ?? null);
   }
   run(ctx, "INSERT INTO consents (customer_id, source, scopes, purpose, granted, expires, revoked) VALUES (?,?,?,?,?,?,NULL)",
-    CUSTOMER_ID, "other_bank_a", pyDumps(["balances", "transactions"]), "現金流預測 Cash-flow forecast (AI CFO)",
+    CUSTOMER_ID, "other_bank_a", pyDumps(["balances", "transactions"]), "現金流預測 Cash-flow forecast（財務顧問）",
     tpeIso(shift(ctx.now, -3 * 86400000)), tpeIso(shift(ctx.now, 362 * 86400000))); // 1-year consent granted 3 days ago
 }
 

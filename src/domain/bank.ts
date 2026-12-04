@@ -192,7 +192,7 @@ export function maskEmail(s: string): string {
   return u.slice(0, 3) + "***@" + dom;
 }
 export const BANK_CODE = "999"; // demo, fictional
-export const BANK_NAME = "Formosa Demo Bank 福爾摩沙示範銀行";
+export const BANK_NAME = "華南銀行 Hua Nan Bank（示範）";
 /** Accounts held at another bank, visible only through an Open Banking (開放銀行 第二階段) consent. */
 export const isExternal = (a: Row) => String(a.type).includes("開放銀行");
 export const maskAcct = (s: string) => "****-" + s.slice(-4);
@@ -218,7 +218,7 @@ function verifyIdentity(ctx: Ctx, s: Session, a: A): Row {
   s.pending_otp = sixDigits();
   // The code goes to the simulated phone (console "SMS outbox"), never to the model.
   run(ctx, "INSERT INTO sms (ts, phone, body) VALUES (?,?,?)", nowIso(ctx), maskPhone(phone),
-    `[Formosa Demo Bank] 驗證碼 ${s.pending_otp}，5 分鐘內有效。請勿提供給他人。`);
+    `[華南銀行 示範] 驗證碼 ${s.pending_otp}，5 分鐘內有效。請勿提供給他人。`);
   return { step: "OTP_SENT", message: `A one-time code was sent by SMS to ${maskPhone(phone)}. Ask the customer to read it back.` };
 }
 

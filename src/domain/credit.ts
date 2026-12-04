@@ -29,7 +29,9 @@ export const INDUSTRY_RISK: Record<string, { level: "low" | "medium" | "high"; p
   CB01010: { level: "low", points: 8, note: "機械設備製造：訂單能見度較佳（示範）" },
 };
 export const RATE_BAND: Record<string, string> = { A: "2.0–2.4%", B: "2.4–2.9%", C: "2.9–3.6%", D: "3.6–4.8%", E: "不建議無擔保授信" };
-const LIMIT_FACTOR: Record<string, number> = { A: 1, B: 0.9, C: 0.8, D: 0.6, E: 0 };
+const LIMIT_FACTOR: Record<string, number> = { A: 0.8, B: 0.8, C: 0.8, D: 0.6, E: 0 };
+/** Suggested limit never exceeds this share of annual revenue (示範). */
+export const REVENUE_CAP = 0.3;
 export const gradeOf = (score: number) => (score >= 85 ? "A" : score >= 72 ? "B" : score >= 60 ? "C" : score >= 45 ? "D" : "E");
 
 export type Factor = { key: string; label_zh: string; label_en: string; display: string; points: number; max: number;
@@ -104,7 +106,8 @@ export function creditAssessment(ctx: Ctx, cid: string | null): Row {
   const score = Math.round((100 * sum) / max);
   const grade = gradeOf(score);
   const affordable = Number(atp.affordable_loan);
-  const limit = Math.floor((affordable * LIMIT_FACTOR[grade]) / 10_000) * 10_000;
+  const revenueCap = Math.floor((revenue * REVENUE_CAP) / 10_000) * 10_000;
+  const limit = Math.min(Math.floor((affordable * LIMIT_FACTOR[grade]) / 10_000) * 10_000, revenueCap);
   const topShare = Number(one(ctx, "SELECT top_buyer_share FROM einvoice_summary WHERE customer_id=?", cid)?.top_buyer_share ?? 0);
   const alerts: Row[] = [];
   if (ck.first_negative_date) alerts.push({ zh: `現金預計 ${String(ck.first_negative_date)} 轉負（最大缺口 NT$${fmt0(Number(ck.cash_gap))}）：撥款後追蹤帳戶低點`, level: "high" });
@@ -120,7 +123,7 @@ export function creditAssessment(ctx: Ctx, cid: string | null): Row {
   ];
   return {
     customer_id: cid, company: p.company, score, grade, rate_band: RATE_BAND[grade], suggested_limit: limit, requested: loanAmt || null,
-    limit_basis: `DSCR ≥ 1.25 可負擔額 NT$${fmt0(affordable)} × 評等係數 ${LIMIT_FACTOR[grade]}`,
+    limit_basis: `取低者：DSCR ≥ 1.25 可負擔額 NT$${fmt0(affordable)} × 評等係數 ${LIMIT_FACTOR[grade]}；年營收 30% 上限 NT$${fmt0(revenueCap)}（示範）`,
     factors, alerts, products, demo: true,
     note: "透明計分卡（示範）：每一因子顯示分數與理由；授信決定由行員作成，AI 不核准。",
   };

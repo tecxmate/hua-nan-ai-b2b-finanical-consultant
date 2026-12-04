@@ -237,7 +237,7 @@ setInterval(() => { if (!$('system').hidden) refreshForecast(); }, 10000);
 const CR_STATUS = { pending:['warn', '待審核 pending'], accepted:['on', '已核准 accepted'], executed:['on', '已生效 executed'], rejected:['bad', '已退回 rejected'], failed:['bad', '執行失敗 failed'] };
 const CR_SOURCE = { staff_required:'需行員核准 staff required', policy_review:'閘道轉人工覆核 policy review', protective_post_review:'保護措施已執行，事後覆核 protective, post-review', qa_sample:'抽樣查核 QA sample' };
 const OUTCOME = { accepted_as_is:['on', '原樣核准 as-is'], accepted_with_edits:['warn', '修改後核准 edited'], rejected:['bad', '退回 rejected'] };
-const ROLE = { customer:'客戶 Customer', agent:'AI 行員 Agent', tool:'工具 Tool', system:'系統 System', clerk:'行員 Officer' };
+const ROLE = { customer:'客戶 Customer', agent:'AI 財務顧問 Consultant', tool:'工具 Tool', system:'系統 System', clerk:'行員 Officer' };
 const FIELD_MAP = { to_bank_code:'銀行代碼 bank', to_account:'轉入帳號 account', memo:'附言 memo', block_sms:'簡訊行銷 SMS', block_line:'LINE 行銷', block_email:'Email 行銷', block_app_push:'App 推播 push', block_messenger:'Messenger 行銷', block_cross_sell:'共同行銷 cross-sell', months:'期間 months', rate_type:'利率 rate type', new_phone:'新電話 phone', phone:'電話 phone', email:'Email', card_last4:'卡號末四碼 card' };
 const FIELD = new Proxy({ amount:'金額 amount', payee:'收款人 payee', payee_account:'收款帳號 account', account:'帳號 account', card_no:'卡號 card', card:'卡號 card', deposit_id:'定存 deposit', channel:'通路 channel', channels:'通路 channels', purpose:'用途 purpose' }, { get: (t, k) => { if (typeof k !== 'string') return undefined; const base = k.replace(/^(changes|args|params)\./, ''); const v = t[base] || FIELD_MAP[base] || (base !== k ? base : undefined);
   if (!v) return v; const zh = v.replace(/\s+[A-Za-z].*$/, ''), en = v.replace(/^[^A-Za-z]*?\s+(?=[A-Za-z])/, '');
@@ -643,7 +643,7 @@ function renderNeeds() {
   });
 }
 
-// =================== Work view: AI 行員 正在做什麼 · Agent at work ===================
+// =================== Work view: AI 財務顧問 正在做什麼 · consultant at work ===================
 const READS = /^(get_|list_|search_|verify_identity|confirm_otp|draft_collection_reminder|log_transcript|suggest_action)/;
 const DEC_CLS = { allow:'ok', step_up:'warn', review:'warn', block:'bad' };
 const decWord = d => [DEC_CLS[d] || '', DEC_CLS[d] ? T('dec.' + d) : (d || '')];

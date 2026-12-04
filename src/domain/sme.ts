@@ -1,4 +1,4 @@
-// SME "AI CFO" module (port of sme.py): fictional company C004, mock multi-bank data, invoices, forecast, SME tools.
+// SME cash-flow advice module (was "AI CFO"; the agent is a consultant, never the company's CFO) (port of sme.py): fictional company C004, mock multi-bank data, invoices, forecast, SME tools.
 // Numbers are computed by deterministic rules, never by the LLM.
 // Money only moves through executePayment, which only gateway.decideApproval calls.
 import type { Ctx, Row } from "./util.ts";
@@ -41,9 +41,9 @@ export const SCHEMA: string[] = [
 export function seed(ctx: Ctx): void {
   run(ctx, "INSERT INTO customers VALUES (?,?,?,?,?,?,?,?,?,?)",
     CUSTOMER_ID, "福爾摩沙精密有限公司（負責人 王大明）", "B120456783", "0933222111", "1979-05-08",
-    "daming.wang@formosa-precision.example.tw", "SME", "中小企業,精密製造,多銀行往來,AI CFO",
+    "daming.wang@formosa-precision.example.tw", "SME", "中小企業,精密製造,多銀行往來,財務顧問",
     pyDumps({ R: 5, F: 5, M: 4 }), "zh-TW");
-  run(ctx, "INSERT INTO accounts VALUES (?,?,?,?,?)", OWN_ACCOUNT, CUSTOMER_ID, "營運活存 Operating (Formosa Demo Bank)", "TWD", 800_000);
+  run(ctx, "INSERT INTO accounts VALUES (?,?,?,?,?)", OWN_ACCOUNT, CUSTOMER_ID, "營運活存 Operating（華南銀行 示範）", "TWD", 800_000);
   run(ctx, "INSERT INTO accounts VALUES (?,?,?,?,?)", OTHER_BANK_A_ACCOUNT, CUSTOMER_ID, "他行活存（開放銀行 第二階段 示範）", "TWD", 400_000);
   const T = today(ctx);
   const d = (n: number) => addDays(T, n);
@@ -131,7 +131,7 @@ function getLinkedAccounts(ctx: Ctx, s: Session): Row {
   if (e) return e;
   const [vis, hid] = visibleAccounts(ctx, s.customer_id);
   const out: Row = {
-    accounts: vis.map((a) => ({ account: maskAcct(String(a.no)), bank: isOtherBankA(a) ? OTHER_BANK_A_LABEL : "Formosa Demo Bank（代碼 999）",
+    accounts: vis.map((a) => ({ account: maskAcct(String(a.no)), bank: isOtherBankA(a) ? OTHER_BANK_A_LABEL : "華南銀行（示範，代碼 999）",
       type: a.type, currency: a.currency, balance: a.balance })),
     total_twd: vis.filter((a) => a.currency === "TWD").reduce((t, a) => t + Number(a.balance), 0),
   };

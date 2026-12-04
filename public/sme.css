@@ -150,7 +150,7 @@ body.tab-chat .ws { display:none; }
   .ws { padding:24px 0 48px; }
   .ws-personas { grid-template-columns:repeat(4, 1fr); }
   .ws-cards { grid-template-columns:1fr 1fr; align-items:start; }
-  .ws-cards .tc-cashflow_chart { grid-column:1 / -1; }
+  .ws-cards > .tcard { min-width:0; width:100%; box-sizing:border-box; }
   .chatpane { position:sticky; top:0; height:calc(100dvh - 65px); overflow:auto; border-left:1px solid var(--border); padding-left:24px !important; min-height:0 !important; }
   .gpage.ws-layout .try { display:none !important; }
 }
@@ -173,3 +173,16 @@ body.tab-chat .ws { display:none; }
 .ws-acts { display:flex; gap:8px; flex-wrap:wrap; }
 .ws-appr { display:grid; gap:12px; margin-top:12px; }
 @media (max-width: 520px) { .ws-grid { grid-template-columns:1fr; } }
+
+/* lockup: tecxmate | Hua Nan Bank (text only) */
+.lockup { display:flex; align-items:center; gap:12px; min-width:0; justify-self:start; }
+.lk-div { width:1px; height:24px; background:var(--border-md); flex:none; }
+.lk-bank { font-size:15px; font-weight:500; color:var(--ink); white-space:nowrap; }
+@media (max-width: 520px) { .lockup { gap:8px; } .lk-bank { font-size:12px; } .lockup .brand img { height:15px; } .lk-div { height:18px; } }
+.tmbar .lockup { min-width:0; overflow:hidden; }
+.lk-bank { overflow:hidden; text-overflow:ellipsis; }
+@media (max-width: 430px) {
+  .tm-in { gap:8px; }
+  .lockup { gap:6px; } .lockup .brand img { height:13px; } .lk-div { height:16px; } .lk-bank { font-size:11px; }
+  .tm-right { gap:0; } .tm-right .tm-icon { width:36px; min-width:36px; } .tm-lang { padding:0 6px; gap:4px; }
+}

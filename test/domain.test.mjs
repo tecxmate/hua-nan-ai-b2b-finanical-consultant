@@ -87,7 +87,11 @@ test("TOOL_DEFS: 45 tools, Anthropic format, all runnable", () => {
   assert.deepEqual(fc.enum, ["temporary", "report_lost"]);
   assert.ok("payee_account" in rt.TOOL_DEFS.find((t) => t.name === "pay_supplier").input_schema.properties);
   const all = JSON.stringify(rt.TOOL_DEFS) + rt.SYSTEM_PROMPT;
-  for (const banned of ["華南", "Hua Nan", "雷神", "008"]) assert.ok(!all.includes(banned), banned);
+  // The owner chose the "Hua Nan AI Financial Consultant" framing (text only, always labelled 示範). Real product names, the
+  // real bank code and logos stay out: the bank data is fictional (code 999).
+  for (const banned of ["雷神", "008", "華銀", "華南銀行+", "隨行保鑣", "Fast-ID", "華寶"]) assert.ok(!all.includes(banned), banned);
+  assert.ok(rt.SYSTEM_PROMPT.includes("示範") && rt.SYSTEM_PROMPT.includes("999"));
+  assert.ok(!/\bCFO\b(?! and)/.test(rt.SYSTEM_PROMPT.replace("not the company's CFO", "").replace("never their CFO", "")), "no CFO framing");
 });
 
 test("toSpeech strips markdown", () => {

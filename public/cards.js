@@ -65,7 +65,7 @@
 
   // ---------- cashflow_chart: hand-drawn SVG step lines, shortfall shaded, the negative day marked ----------
   function cashflow(d) {
-    const W = 340, H = 168, L = 40, R = 8, TOP = 12, B = 24;
+    const W = 340, H = 168, L = 52, R = 8, TOP = 12, B = 24;
     const series = arr(d.series).filter(s => arr(s.points).length);
     const horizon = num(d.horizon) || 60;
     const all = series.flatMap(s => s.points.map(p => num(p.balance) || 0)).concat([0]);
@@ -82,7 +82,7 @@
       ${lo < 0 ? `<rect x="${L}" y="${y0.toFixed(1)}" width="${W - L - R}" height="${(H - B - y0).toFixed(1)}" class="tc-short"/>` : ''}
       <line x1="${L}" x2="${W - R}" y1="${y0.toFixed(1)}" y2="${y0.toFixed(1)}" class="tc-zero"/>${lines}${mark}<g class="tc-ax">${ticks}${yl}</g></svg>`;
     const legend = `<div class="tc-legend"><span><i class="tc-sw tc-base"></i>${esc(t('c.base'))}</span><span><i class="tc-sw tc-delay"></i>${esc(t('c.delay'))}</span></div>`;
-    const stats = d.cash_gap != null ? `<table class="tc-kv">${kv(t('c.gap'), esc(ntd(d.cash_gap)), 'num bad')}${d.first_negative_date ? kv(en() ? 'Turns negative' : '轉負日', esc(d.first_negative_date), 'num') : ''}</table>` : '';
+    const stats = num(d.cash_gap) > 0 ? `<table class="tc-kv">${kv(t('c.gap'), esc(ntd(d.cash_gap)), 'num bad')}${d.first_negative_date ? kv(en() ? 'Turns negative' : '轉負日', esc(d.first_negative_date), 'num') : ''}</table>` : '';
     return head(t(horizon > 60 ? 'c.cash90' : 'c.cash'), d.as_of ? (en() ? 'as of ' : '截至 ') + d.as_of : '', d.demo) + `<div class="tc-body">${svg}${legend}${stats}</div>` + foot(d.sources);
   }
 
