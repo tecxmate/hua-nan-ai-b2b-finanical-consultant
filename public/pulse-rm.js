@@ -9,14 +9,14 @@
       invite: '發送健檢邀請', invited: '已邀請', base: '基準', safe: '安全水位 NT${l}', low: '低點 {v}（第 {d} 天）', breach: '跌破安全水位', okLine: '高於安全水位',
       verdict: { low: '風險低：所有情境高於安全水位', medium: '風險中：一個情境跌破安全水位', high: '風險高：多個情境跌破安全水位，需人工判斷' },
       agent: '代理已處理的檢查', human: '交給你決定', loan: '貸款', lowAfter: '90 天低點', pay: '每月還款', exposure: '新增曝險', income: '90 天利息收入', riskRow: '風險',
-      rec: '建議', cond: '需查核的條件', day: '第 {d} 天', skip: '此區暫時無法顯示（示範略過）', decide: 'AI 不做授信決定，由行員核准', pick: '選擇左側客戶', none2: '無', src: '來源', ctaProp: '寄送提案給客戶', ctaCredit: '送交授信人員', ctaRec: '建議方案 {o}',
+      rec: '建議', cond: '需查核的條件', day: '第 {d} 天', skip: '此區暫時無法顯示（示範略過）', decide: 'AI 不做授信決定，由行員核准', noLoan: '不需新增貸款', need401: '需融資平台 401 授權', pick: '選擇左側客戶', none2: '無', src: '來源', ctaProp: '寄送提案給客戶', ctaCredit: '送交授信人員', ctaRec: '建議方案 {o}',
       okProp: '✓ 提案已送到客戶對話', okPropLog: '✓ 提案已記錄（客戶尚未上線）', okCredit: '✓ 已送交授信人員審核（由人核准）', okRec: '✓ 已建議方案 {o}', okRecLog: '✓ 已記錄建議方案 {o}（客戶尚未上線）' },
     en: { list: 'Customers', opp: 'Opportunity', risk: 'Risk and stress test', sol: 'Solutions', sim: 'Simulated · demo · computed by code, not AI · as of {d}',
       summary: 'Summary for the bank', lend: 'Lendable now', upTo: 'Up to NT${l}', none: 'No outreach needed', unknown: 'Unknown until consent', unknownWhy: 'Analysed only after the customer consents to the check-up (public registry data aside)',
       invite: 'Send check-up invitation', invited: 'Invited', base: 'Baseline', safe: 'Safe level NT${l}', low: 'Low {v} (day {d})', breach: 'Breaches the safe level', okLine: 'Above the safe level',
       verdict: { low: 'Low risk: every scenario stays above the safe level', medium: 'Medium risk: one scenario breaches the safe level', high: 'High risk: several scenarios breach the safe level; human judgement needed' },
       agent: 'Handled by the agent', human: 'For your decision', loan: 'Loan', lowAfter: '90-day low', pay: 'Monthly payment', exposure: 'New exposure', income: '90-day interest income', riskRow: 'Risk',
-      rec: 'Recommended', cond: 'Conditions to verify', day: 'day {d}', skip: 'This part is unavailable right now (demo skip)', decide: 'The AI does not decide credit; an officer approves', pick: 'Pick a customer on the left', none2: 'None', src: 'Source', ctaProp: 'Send proposal to customer', ctaCredit: 'Send to credit officer', ctaRec: 'Recommend option {o}',
+      rec: 'Recommended', cond: 'Conditions to verify', day: 'day {d}', skip: 'This part is unavailable right now (demo skip)', decide: 'The AI does not decide credit; an officer approves', noLoan: 'No new loan needed', need401: 'Needs the platform 401 consent', pick: 'Pick a customer on the left', none2: 'None', src: 'Source', ctaProp: 'Send proposal to customer', ctaCredit: 'Send to credit officer', ctaRec: 'Recommend option {o}',
       okProp: '✓ Proposal sent to the customer chat', okPropLog: '✓ Proposal logged (customer not online)', okCredit: '✓ Sent to the credit officer for review (a human approves)', okRec: '✓ Option {o} recommended', okRecLog: '✓ Option {o} logged (customer not online)' },
   };
   try {
@@ -63,7 +63,7 @@
     }
     const sum = `<section class="prm-sum"><h3>${esc(t('summary'))}</h3><ul>${arr(d.summary).map(s => `<li><span>${esc(L(s, ''))}</span><small>${esc(L(s.src, ''))}</small></li>`).join('')}</ul></section>`;
     const big = d.state === 'healthy' ? `<p class="prm-hl">${esc(t('lend'))}</p><p class="prm-big">${esc(t('none'))}</p>`
-      : `<p class="prm-hl">${esc(t('lend'))}</p><p class="prm-big">${d.lendable != null ? esc(t('upTo', { l: fmt(d.lendable) })) : esc(t('unknown'))}</p>`;
+      : `<p class="prm-hl">${esc(t('lend'))}</p><p class="prm-big">${d.lendable != null ? esc(t('upTo', { l: fmt(d.lendable) })) : esc(t('need401'))}</p>`;
     const pts = arr(d.points).map(p => `<li><b>${esc(L(p, ''))} → ${esc(LANG === 'en' ? p.product_en : p.product_zh)}</b><span>${esc(LANG === 'en' ? p.why_en : p.why_zh)} · ${esc(arr(p.src).map(s => L(s, '')).join('、'))}</span></li>`).join('');
     return `${big}${CTA('proposal', t('ctaProp'))}${pts ? `<ol class="prm-pts">${pts}</ol>` : ''}${sum}`;
   }
@@ -106,7 +106,7 @@
     const bar = o => `<span class="prm-mini"><i class="${o.breach ? 'bad' : 'ok'}" style="width:${Math.max(2, Math.round(100 * Math.max(0, o.low_after) / maxLow))}%"></i><em style="left:${Math.round(100 * safe / maxLow)}%"></em></span>`;
     const head = `<tr><th></th>${os.map(o => `<th class="${o.id === s.recommended ? 'rec' : ''}"><b>${esc(o.id)}</b> ${esc(L(o, 'title'))}${o.id === s.recommended ? `<small>${esc(t('rec'))}</small>` : ''}</th>`).join('')}</tr>`;
     const row = (label, f, cls) => `<tr class="${cls || ''}"><th>${esc(label)}</th>${os.map(o => `<td class="${o.id === s.recommended ? 'rec' : ''}">${f(o)}</td>`).join('')}</tr>`;
-    return `${CTA('recommend', t('ctaRec', { o: s.recommended }), s.recommended)}<table class="prm-sol"><thead>${head}</thead><tbody>
+    return `${os.length === 1 ? `<p class="prm-big">${esc(t('noLoan'))}</p>` : ''}${CTA('recommend', t('ctaRec', { o: s.recommended }), s.recommended)}<table class="prm-sol"><thead>${head}</thead><tbody>
       ${row(t('loan'), o => money(o.loan))}
       ${row(t('lowAfter'), o => `${money(o.low_after)}${bar(o)}`)}
       ${row(t('pay'), o => o.monthly_payment ? money(o.monthly_payment) : '—')}

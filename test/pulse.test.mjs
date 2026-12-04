@@ -56,6 +56,7 @@ test("solutionOptions: A covers the need, B is smaller, C is no loan; capped at 
   assert.equal(A.interest_90d, Math.round(700_000 * 0.025 * 90 / 365));
   assert.equal(pulse.solutionOptions({ low: -200_000, overdue: 0, limit: 300_000 }).options[0].loan, 300_000);
   assert.equal(pulse.solutionOptions({ low: 900_000, overdue: 0 }).recommended, "C");
+  assert.deepEqual(pulse.solutionOptions({ low: 900_000, overdue: 0 }).options.map((o) => o.id), ["C"]);
 });
 
 test("lifecycleForecast: four quarters from the next one, peak named, dated events placed", () => {

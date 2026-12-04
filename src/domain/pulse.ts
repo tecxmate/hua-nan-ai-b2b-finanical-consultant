@@ -93,7 +93,8 @@ export function solutionOptions(i: { low: number; overdue: number; limit?: numbe
   // If none does, the one that leaves the most cash.
   const safe = ["C", "B", "A"].find((id) => !options.find((o) => o.id === id)!.breach);
   const recommended = need === 0 ? "C" : safe ?? [...options].sort((a, b) => b.low_after - a.low_after)[0].id;
-  return { options, recommended, safe_level: SAFE_LEVEL, need, demo: true };
+  // No loan needed: only C is a real option (A/B at NT$0 would be noise).
+  return { options: need === 0 ? options.filter((o) => o.id === "C") : options, recommended, safe_level: SAFE_LEVEL, need, demo: true };
 }
 
 /** Next-12-month funding need per quarter from the 401 trend, seasonality and dated orders/payments. Pure. */
@@ -230,7 +231,9 @@ export function rmPulse(db: Db, cid: string, now?: Date): Row {
   const dscrF = credit ? (credit.factors as Row[]).find((f) => f.key === "dscr") : null;
   const einvSales = Number(ei?.sales_total ?? 0);
   const checks: Row[] = [
-    { zh: "資料授權有效", en: "Data consent valid", ok: true, src: src("consent") },
+    consentValid(ctx, cid, PLATFORM_SOURCE, "401")
+      ? { zh: "融資平台資料授權有效（401）", en: "Platform data consent valid (401)", ok: true, src: src("consent") }
+      : { zh: "融資平台資料授權（401）：尚未取得，無法計算可承作額度", en: "Platform data consent (401): not yet given, so no lendable amount", ok: false, src: src("consent") },
     { zh: "公司登記查核", en: "Company registration found", ok: true, src: src("reg") },
     ...(rev12 && einvSales ? [{ zh: "401 營收與電子發票一致（±10%）", en: "401 revenue matches e-invoices (±10%)", ok: Math.abs(rev12 - einvSales) / einvSales <= 0.1, src: src("f401") }] : []),
     ...(dscrF ? [{ zh: "償債能力 DSCR ≥ 1.25", en: "Debt service cover ≥ 1.25", ok: Number(dscrF.points) >= 12, src: src("score") }] : []),

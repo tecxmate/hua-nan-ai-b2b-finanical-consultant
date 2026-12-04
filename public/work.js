@@ -107,7 +107,7 @@
     const done = new Set(arr(signed).map(x => x.role));
     return `<ol class="cd-signs">${arr(tier.required_signoffs).map(r => `<li class="${done.has(r.role) ? 'on' : ''}">${done.has(r.role) ? '●' : '○'} ${esc(roleName(r))}</li>`).join('<li class="ar" aria-hidden="true">→</li>')}</ol>`;
   }
-  function ladder(cr, q) {
+  function ladder(cr, q, executed) {
     const p = q ? (asObj(q.params) || {}) : {};
     const t = p.tier || cr.tier || {}, th = arr(t.thresholds).length ? arr(t.thresholds) : [1e6, 5e6];
     const req = Number(p.amount || cr.requested || 0), lim = Number(cr.suggested_limit || 0);
@@ -122,7 +122,7 @@
     return `<figure class="cd-fig"><figcaption>${esc(w('tiers'))}${t.tier ? ` · <b>${esc(t.tier)}</b>` : ''}</figcaption>
       <div class="ld2"><div class="ld-track">${seg}</div>${mk(lim, 'lim')}${mk(req, 'req')}</div>
       <div class="ld-ax"><span>0</span><span style="left:${x(th[0]).toFixed(1)}%">${money(th[0])}</span><span style="left:${x(th[1]).toFixed(1)}%">${money(th[1])}</span></div>${legend}
-      ${t.required_signoffs ? `<p class="cd-sign">${esc(w('signoff'))}</p>${steps(t, p.signoffs)}` : ''}<p class="cd-src">${esc(w('srcLadder'))}</p></figure>`;
+      ${t.required_signoffs ? `<p class="cd-sign">${esc(w('signoff'))}</p>${steps(t, executed ? arr(t.required_signoffs) : p.signoffs)}` : ''}<p class="cd-src">${esc(w('srcLadder'))}</p></figure>`;
   }
   function decision(r) {
     const q = r.crs[0];
@@ -229,7 +229,11 @@
     const stepBar = k && b ? `<div class="cd-steps"><span>${esc(w('steps', { a, b }))}</span><span class="sme-bar"><span class="sme-fill" style="width:${Math.round(100 * a / b)}%"></span></span></div>` : '';
     const rec = recommendation(cr) || (r.opp ? `<p class="cd-rec ${r.status === 'fin' ? 'warn' : r.status === 'inv' ? '' : 'ok'}">${esc(L(r.opp, 'answer'))}${L(r.opp, 'product') ? ' · ' + esc(L(r.opp, 'product')) : ''}</p>` : '');
     const day = typeof TZ_DAY !== 'undefined' ? TZ_DAY : '';
-    const charts = cr ? `<section class="cd-sec"><h4 class="cd-eye">${esc(w('credit'))}</h4><div class="cd-charts">${scorecard(cr)}${ladder(cr, r.crs.find(q => q.action === 'sme_credit_review'))}</div><p class="cd-sim">${esc(LANG === 'en' ? `Simulated · as of ${day}` : `模擬資料 · 截至 ${day}`)}</p></section>` : '';
+    const charts = cr ? `<section class="cd-sec"><h4 class="cd-eye">${esc(w('credit'))}</h4><div class="cd-charts">${scorecard(cr)}${(() => { const pq = r.crs.find(q => q.action === 'sme_credit_review');
+      // after execution there is no pending CR: read the decided one, and show every required sign-off as done
+      const dq = pq ? null : arr(typeof crRows !== 'undefined' ? crRows : []).find(q => q.customer_id === r.id && q.action === 'sme_credit_review' && q.status !== 'pending');
+      const ok = !!dq && !/reject|declin/i.test(String(dq.status) + ' ' + String(dq.outcome || ''));
+      return ladder(cr, pq || dq, ok || (k && arr(k.steps).some(s => s.key === 'loan_precheck' && s.status === 'done'))); })()}</div><p class="cd-sim">${esc(LANG === 'en' ? `Simulated · as of ${day}` : `模擬資料 · 截至 ${day}`)}</p></section>` : '';
     let heroH = '';
     try { heroH = hero(r, cr); } catch (e) { console.warn('hero', e); }
     const line = r.crs.length && rec ? rec : `<p class="cd-ask">${esc(ask)}</p>`;
