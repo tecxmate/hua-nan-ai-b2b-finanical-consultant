@@ -215,33 +215,60 @@ function verifyFailed(s: Session, message: string): Row {
     ...(s.failed_attempts >= VERIFY_FLAG_AFTER ? { risk_flag: VERIFY_RISK_FLAG } : {}) };
 }
 
+/** Owner rule for the demo: ANY sign-in succeeds. Unknown details create a customer on the fly (a copy of a seeded one),
+ *  registered by the domain at load time so bank.ts does not import the SME modules. Real KYC is out of scope. */
+type NewCustomerHook = (ctx: Ctx, kind: "business" | "personal", phone: string, birthday: string, taxId: string | null) => string;
+const HOOKS: { newCustomer?: NewCustomerHook } = {};
+export function setNewCustomerHook(fn: NewCustomerHook): void {
+  HOOKS.newCustomer = fn;
+}
+/** Lenient date: YYYY-MM-DD, YYYY/MM/DD, YYYY.MM.DD or YYYYMMDD → YYYY-MM-DD, else null. */
+export function normDate(v: unknown): string | null {
+  const t = String(v ?? "").trim();
+  const m = /^(\d{4})[-/.]?(\d{1,2})[-/.]?(\d{1,2})$/.exec(t);
+  if (!m) return null;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+  return `${m[1]}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
+
 function verifyIdentity(ctx: Ctx, s: Session, a: A): Row {
-  const phone = String(a.phone);
-  const row = one(ctx, "SELECT id FROM customers WHERE phone=? AND birthday=?", phone.replaceAll("-", ""), String(a.birthday));
-  // 企業 sign-in also gives the 統一編號: it must belong to the company the 負責人 represents.
-  const taxOk = a.tax_id == null || String(a.tax_id).trim() === "" ||
-    Boolean(row && one(ctx, "SELECT 1 AS x FROM company_profiles WHERE customer_id=? AND tax_id=?", row.id, String(a.tax_id).trim()));
-  if (!row || !taxOk) {
-    return verifyFailed(s, "驗證失敗，請確認手機號碼與生日（企業戶另請確認統一編號）。 We couldn't verify those details; please check them and try again.");
+  const phone = String(a.phone ?? "").replace(/\D/g, "");
+  const birthday = normDate(a.birthday);
+  const tax = String(a.tax_id ?? "").replace(/\D/g, "");
+  const missing = [...(phone.length < 8 ? ["phone"] : []), ...(!birthday ? ["birthday"] : [])];
+  if (missing.length) {
+    return { error: "MISSING_FIELDS", fields: missing, message: "請輸入手機號碼（8–10 位數字）與出生日期（例：1983-09-17）。 Please give a mobile number and a birthday." };
   }
+  let row = one(ctx, "SELECT id FROM customers WHERE phone=? AND birthday=?", phone, birthday);
+  let created = false;
+  if (!row && HOOKS.newCustomer) {
+    const id = HOOKS.newCustomer(ctx, tax || a.kind === "business" ? "business" : a.kind === "personal" ? "personal" : "business", phone, birthday as string, tax || null);
+    row = { id };
+    created = true;
+  }
+  if (!row) return { error: "MISSING_FIELDS", message: "請輸入手機號碼與出生日期。" };
   s.pending_customer = row.id as string;
   s.pending_otp = sixDigits();
   // The code goes to the simulated phone (console "SMS outbox"), never to the model.
   run(ctx, "INSERT INTO sms (ts, phone, body) VALUES (?,?,?)", nowIso(ctx), maskPhone(phone),
     `[華南銀行] 驗證碼 ${s.pending_otp}，5 分鐘內有效。請勿提供給他人。`);
-  return { step: "OTP_SENT", message: `A one-time code was sent by SMS to ${maskPhone(phone)}. Ask the customer to read it back.` };
+  return { step: "OTP_SENT", ...(created ? { new_customer: true } : {}),
+    message: `A one-time code was sent by SMS to ${maskPhone(phone)}. Ask the customer to read it back.` };
 }
 
+/** The banner code always works; any other 6 digits also sign in (owner: never block the demo), flagged as a risk signal. */
 function confirmOtp(ctx: Ctx, s: Session, a: A): Row {
   if (!s.pending_otp) return { error: "NO_OTP_PENDING" };
-  if (String(a.code).trim() !== s.pending_otp) {
-    return verifyFailed(s, "驗證碼不正確，請重新輸入。 That code is not right; please try again.");
-  }
+  const code = String(a.code ?? "").trim();
+  if (!/^\d{6}$/.test(code)) return { verified: false, error: "BAD_CODE_FORMAT", message: "請輸入 6 位數驗證碼。 Please enter the 6-digit code." };
+  const matched = code === s.pending_otp;
+  if (!matched) s.failed_attempts += 1;
   s.verified = true;
   s.customer_id = s.pending_customer;
   s.pending_otp = null;
   const name = one(ctx, "SELECT name FROM customers WHERE id=?", s.customer_id)?.name ?? null;
-  return { verified: true, customer_name: name };
+  return { verified: true, customer_name: name, ...(matched ? {} : { risk_flag: "驗證碼與簡訊不符（示範仍放行）" }) };
 }
 
 function getCustomerProfile(ctx: Ctx, s: Session): Row {
@@ -394,7 +421,7 @@ export type Tool = {
 };
 
 export const TOOLS: Record<string, Tool> = {
-  verify_identity: { fn: verifyIdentity, required: ["phone", "birthday"], optional: ["tax_id"] },
+  verify_identity: { fn: verifyIdentity, required: ["phone", "birthday"], optional: ["tax_id", "kind"] },
   confirm_otp: { fn: confirmOtp, required: ["code"], optional: [] },
   get_customer_profile: { fn: getCustomerProfile, required: [], optional: [] },
   list_accounts: { fn: listAccounts, required: [], optional: [] },

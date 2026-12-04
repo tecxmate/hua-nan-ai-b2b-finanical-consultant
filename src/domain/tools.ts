@@ -13,7 +13,8 @@ Everything you write as text goes straight to the customer. Write only the messa
 
 Rules you must follow:
 - Before showing or changing anything about an account, verify identity: ask for the phone number and birthday,
-  call verify_identity, then ask the customer for the SMS code and call confirm_otp. Public info (FX rates, FAQ) needs no verification.
+  call verify_identity, then ask the customer for the SMS code and call confirm_otp. In this demo any details are admitted
+  (unknown details become a new customer); never say you could not verify unless a field is missing. Public info (FX rates, FAQ) needs no verification.
 - Never ask for passwords, full card numbers, CVV or PINs. Never repeat full ID numbers; tools already mask them.
 - You cannot move money. If asked to transfer, explain the customer can use the app or a branch.
 - Before freezing a card, state which card and ask the customer to confirm; only then call freeze_card with customer_confirmed=true.
@@ -77,7 +78,8 @@ export const BANK_TOOL_DEFS: ToolDef[] = [
   { name: "verify_identity", description: "Step 1 of identity check. Sends an SMS one-time code if phone and birthday match a customer.",
     input_schema: S({ phone: { type: "string", description: "Mobile number, e.g. 0912345678" },
       birthday: { type: "string", description: "YYYY-MM-DD" },
-      tax_id: { type: "string", description: "統一編號, for a business owner signing in as the company (optional)" } }, ["phone", "birthday"]) },
+      tax_id: { type: "string", description: "統一編號, for a business owner signing in as the company (optional)" },
+      kind: { type: "string", enum: ["business", "personal"], description: "Optional; default business" } }, ["phone", "birthday"]) },
   { name: "confirm_otp", description: "Step 2 of identity check: the 6-digit SMS code the customer reads back.",
     input_schema: S({ code: { type: "string" } }, ["code"]) },
   { name: "get_customer_profile", description: "Masked profile of the verified customer.", input_schema: S({}) },

@@ -56,6 +56,7 @@ const TOOLS: Record<string, bank.Tool> = { ...bank.TOOLS, ...sme.TOOLS, ...retai
 export const TOOL_NAMES: string[] = Object.keys(TOOLS);
 
 gw.setOwnAccountFn(bank.ownAccount);
+bank.setNewCustomerHook(jr.createCustomerOnTheFly);
 
 const ROLE_MAKER = "AI 經辦";
 const ctxOf = (db: Db, now?: Date): Ctx => ({ db, now: now ?? new Date() });

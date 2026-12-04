@@ -117,24 +117,36 @@ test("seed totals and verify flow; OTP only in sms table", () => {
   assert.equal(db.all("SELECT verified FROM sessions WHERE sid='v'")[0].verified, 1);
 });
 
-test("wrong birthday / wrong OTP never lock; from 3 failures a risk flag, and a correct retry still works", () => {
+test("admit anyone: known details map to the seed; unknown details create a new customer (business = copy of 旭日, personal = copy of 林美玲)", () => {
   const db = fresh();
-  const r1 = ex(db, "w", "verify_identity", { phone: "0933222111", birthday: "2000-01-01" }).output;
-  assert.deepEqual([r1.verified, r1.error, r1.failed_attempts, r1.risk_flag], [false, "VERIFY_FAILED", 1, undefined]);
-  assert.match(r1.message, /驗證失敗/);
-  assert.deepEqual(ex(db, "w", "confirm_otp", { code: "1" }).output, { error: "NO_OTP_PENDING" });
-  ex(db, "w", "verify_identity", { phone: "0933222111", birthday: "1979-05-08" });
-  const wrong = lastSmsCode(db) === "000000" ? "111111" : "000000";
-  assert.equal(ex(db, "w", "confirm_otp", { code: wrong }).output.failed_attempts, 2);
-  const r3 = ex(db, "w", "verify_identity", { phone: "0933222111", birthday: "1900-01-01" }).output;
-  assert.equal(r3.risk_flag, "多次驗證失敗");
-  for (let i = 0; i < 6; i++) ex(db, "w", "verify_identity", { phone: "0933222111", birthday: "1900-01-01" });
-  // no lock: the right details and code still sign in
-  assert.equal(ex(db, "w", "verify_identity", { phone: "0933222111", birthday: "1979-05-08" }).output.step, "OTP_SENT");
-  assert.equal(ex(db, "w", "confirm_otp", { code: lastSmsCode(db) }).output.verified, true);
-  // 企業 sign-in: the 統一編號 must match the company
-  assert.equal(ex(db, "t1", "verify_identity", { phone: "0922555777", birthday: "1983-09-17", tax_id: "12345678" }).output.error, "VERIFY_FAILED");
-  assert.equal(ex(db, "t2", "verify_identity", { phone: "0922555777", birthday: "1983-09-17", tax_id: "90070071" }).output.step, "OTP_SENT");
+  // known → the seeded customer
+  ex(db, "k", "verify_identity", { phone: "0933-222-111", birthday: "1979/05/08" });
+  assert.equal(ex(db, "k", "confirm_otp", { code: lastSmsCode(db) }).output.verified, true);
+  assert.equal(rt.sessionState(db, "k").customer_id, "C004");
+  // unknown business → new SME prospect with the whole journey
+  const v = ex(db, "u", "verify_identity", { phone: "096686060", birthday: "2001-06-02", tax_id: "12345678" }).output;
+  assert.equal(v.step, "OTP_SENT"); assert.equal(v.new_customer, true);
+  const ok = ex(db, "u", "confirm_otp", { code: "000000" }).output; // any 6 digits are admitted…
+  assert.equal(ok.verified, true);
+  if (lastSmsCode(db) !== "000000") assert.match(ok.risk_flag, /不符/); // …with a console risk signal when it did not match
+  const cid = rt.sessionState(db, "u").customer_id;
+  assert.match(cid, /^N\d{3}$/);
+  const ck = ex(db, "u", "start_business_checkup", { consent_confirmed: true }).output.checkup;
+  assert.equal(ck.cash_gap, 461_300);
+  assert.equal(ck.company, "新創客戶 678");
+  assert.ok(rt.consoleSnapshot(db, T0).opportunities.some((o) => o.customer_id === cid));
+  // the same details again → the same customer, no duplicate
+  ex(db, "u2", "verify_identity", { phone: "096686060", birthday: "2001-06-02" });
+  ex(db, "u2", "confirm_otp", { code: lastSmsCode(db) });
+  assert.equal(rt.sessionState(db, "u2").customer_id, cid);
+  // unknown personal → retail copy of 林美玲
+  ex(db, "r", "verify_identity", { phone: "0911000111", birthday: "1990-01-01", kind: "personal" });
+  ex(db, "r", "confirm_otp", { code: lastSmsCode(db) });
+  const acc = ex(db, "r", "list_accounts").output.accounts;
+  assert.ok(acc.length >= 2);
+  assert.ok(ex(db, "r", "get_cards").output.cards.length >= 1);
+  // only missing fields fail
+  assert.equal(ex(db, "m", "verify_identity", { phone: "12", birthday: "x" }).output.error, "MISSING_FIELDS");
 });
 
 test("forecast base", () => {
@@ -1115,7 +1127,8 @@ test("sweep: all 45 tools × C001–C008 × valid/garbage/extra args, verified a
     const sid = verifyAs(db, `sw-${cid}`, cid);
     for (const name of rt.TOOL_NAMES) {
       for (const args of argVariants(name)) {
-        for (const who of [sid, `anon-${cid}`]) {
+        // anon never signs in: under the demo rule verify_identity + any 6-digit code admits anyone
+        for (const who of name === "verify_identity" || name === "confirm_otp" ? [sid] : [sid, `anon-${cid}`]) {
           let r;
           assert.doesNotThrow(() => { r = ex(db, who, name, args); }, `${cid} ${name} ${JSON.stringify(args)}`);
           calls++;

@@ -939,3 +939,77 @@ export function opportunities(ctx: Ctx): Row[] {
   }
   return rows.sort((a, b) => Number(b.rank_score) - Number(a.rank_score));
 }
+
+
+// ---------------------------------------------------------------- admit anyone: a new customer on the fly (owner rule)
+
+function copyRows(ctx: Ctx, table: string, fromId: string, toId: string, mapRow: (r: Row) => Row = (r) => r, dropId = false): void {
+  for (const r0 of all(ctx, `SELECT * FROM ${table} WHERE customer_id=?`, fromId)) {
+    const r: Row = { ...mapRow({ ...r0 }), customer_id: toId };
+    if (dropId) delete r.id;
+    const cols = Object.keys(r);
+    run(ctx, `INSERT INTO ${table} (${cols.join(",")}) VALUES (${cols.map(() => "?").join(",")})`, ...cols.map((c) => r[c]));
+  }
+}
+const rnd4 = () => sixDigits().slice(0, 4);
+
+/** Creates a customer for unknown sign-in details: a business = a copy of 旭日 (C007) so the whole SME journey works;
+ *  a person = a copy of 林美玲 (C001)'s accounts and cards. Fictional data, labelled; returns the new customer id. */
+export function createCustomerOnTheFly(ctx: Ctx, kind: "business" | "personal", phone: string, birthday: string, taxId: string | null): string {
+  const n = Number((one(ctx, "SELECT count(*) AS n FROM customers WHERE id LIKE 'N%'") as Row).n) + 1;
+  const id = `N${String(n).padStart(3, "0")}`;
+  if (kind === "personal") {
+    const src = "C001";
+    const c = one(ctx, "SELECT * FROM customers WHERE id=?", src) as Row;
+    run(ctx, "INSERT INTO customers VALUES (?,?,?,?,?,?,?,?,?,?)", id, `新客戶 ${phone.slice(-3)}`, "Z000000000", phone, birthday,
+      `new${n}@example.tw`, "RETAIL", "新客戶（示範複製）", c.rfm, "zh-TW");
+    copyRows(ctx, "prefs", src, id);
+    const acctMap: Record<string, string> = {};
+    for (const a of all(ctx, "SELECT * FROM accounts WHERE customer_id=?", src)) {
+      const no = `1900-${rnd4()}-${String(n).padStart(4, "0")}${Object.keys(acctMap).length}`;
+      acctMap[String(a.no)] = no;
+      run(ctx, "INSERT INTO accounts VALUES (?,?,?,?,?)", no, id, a.type, a.currency, a.balance);
+    }
+    for (const t of all(ctx, "SELECT * FROM txns WHERE account_no IN (SELECT no FROM accounts WHERE customer_id=?)", src)) {
+      run(ctx, "INSERT INTO txns (account_no, ts, amount, currency, merchant, channel, memo, disputed) VALUES (?,?,?,?,?,?,?,?)",
+        acctMap[String(t.account_no)], t.ts, t.amount, t.currency, t.merchant, t.channel, t.memo, t.disputed);
+    }
+    const cardMap: Record<string, string> = {};
+    for (const k of all(ctx, "SELECT * FROM cards WHERE customer_id=?", src)) {
+      const no = String(k.no).replace(/\d{4}$/, rnd4());
+      cardMap[String(k.no)] = no;
+      run(ctx, "INSERT INTO cards VALUES (?,?,?,?,?,?,?,?)", no, id, k.product, k.credit_limit, k.status, k.overseas_enabled, k.card_type,
+        k.linked_account ? acctMap[String(k.linked_account)] ?? null : null);
+    }
+    for (const d of all(ctx, "SELECT * FROM deposits WHERE customer_id=?", src)) {
+      const cols = Object.keys(d); const r: Row = { ...d, id: `TD-N${n}${rnd4()}`, customer_id: id };
+      run(ctx, `INSERT INTO deposits (${cols.join(",")}) VALUES (${cols.map(() => "?").join(",")})`, ...cols.map((k) => r[k]));
+    }
+    for (const st of all(ctx, "SELECT * FROM statements WHERE customer_id=?", src)) {
+      const { lastId } = run(ctx, "INSERT INTO statements (customer_id, card_no, month, statement_date, due_date, total_due, minimum_due, paid, revolving_rate) VALUES (?,?,?,?,?,?,?,?,?)",
+        id, cardMap[String(st.card_no)] ?? st.card_no, st.month, st.statement_date, st.due_date, st.total_due, st.minimum_due, st.paid, st.revolving_rate);
+      for (const it of all(ctx, "SELECT * FROM statement_items WHERE statement_id=?", st.id)) {
+        run(ctx, "INSERT INTO statement_items (statement_id, posted, merchant, amount) VALUES (?,?,?,?)", lastId, it.posted, it.merchant, it.amount);
+      }
+    }
+    return id;
+  }
+  const src = PROSPECT_ID;
+  const tax = taxId && /^\d{8}$/.test(taxId) ? taxId : `99${sixDigits()}`;
+  const company = `新創客戶 ${tax.slice(-3)}`;
+  run(ctx, "INSERT INTO customers VALUES (?,?,?,?,?,?,?,?,?,?)", id, `${company}（負責人）`, "Z000000000", phone, birthday,
+    `owner${n}@example.tw`, "PROSPECT", "潛在客戶,新客戶（示範複製旭日資料）", pyDumps({ R: 0, F: 0, M: 0 }), "zh-TW");
+  copyRows(ctx, "prefs", src, id);
+  const ext = `6611-${rnd4()}-${String(n).padStart(4, "0")}`;
+  for (const a of all(ctx, "SELECT * FROM accounts WHERE customer_id=?", src)) run(ctx, "INSERT INTO accounts VALUES (?,?,?,?,?)", ext, id, a.type, a.currency, a.balance);
+  for (const t of all(ctx, "SELECT * FROM txns WHERE account_no=?", PROSPECT_OTHER_BANK)) {
+    run(ctx, "INSERT INTO txns (account_no, ts, amount, currency, merchant, channel, memo, disputed) VALUES (?,?,?,?,?,?,?,?)", ext, t.ts, t.amount, t.currency, t.merchant, t.channel, t.memo, t.disputed);
+  }
+  copyRows(ctx, "invoices", src, id, (r) => r, true);
+  copyRows(ctx, "fx_invoices", src, id, (r) => r, true);
+  copyRows(ctx, "sme_401", src, id);
+  copyRows(ctx, "einvoice_summary", src, id);
+  copyRows(ctx, "credit_bureau", src, id);
+  copyRows(ctx, "company_profiles", src, id, (r) => ({ ...r, company, tax_id: tax, representative: "負責人", registry: "商工登記公示資料（示範，複製資料）" }));
+  return id;
+}
