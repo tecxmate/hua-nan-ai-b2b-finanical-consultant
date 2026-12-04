@@ -9,7 +9,7 @@
 //       --var TENANT_TURN_LIMIT:3 --var IP_DAILY_LIMIT:5 --var GLOBAL_DAILY_LIMIT:7 --var TOOL_IP_DAILY_LIMIT:6
 //   node test/e2e.mjs quota
 //
-// .dev.vars must set IP_SALT. Every check prints ok/FAIL; the exit code is the number of failures.
+// .dev.vars must set IP_SALT, and MCP_ENABLED=true for the MCP checks (it is off by default). Every check prints ok/FAIL; the exit code is the number of failures.
 import assert from 'node:assert/strict'
 import { startFake } from './fake-anthropic.mjs'
 

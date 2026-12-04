@@ -15,12 +15,10 @@ const chkLabel = x => LANG === 'en'
   const url = joinUrl(w);
   if (url) { if ($('joinqr')) { renderQR($('joinqr'), url); $('joinurl').textContent = url.replace(/^https?:\/\//, ''); $('joinurl').href = url; }
     renderQR(($('qrmini') || document.createElement('span')), url); renderQR($('qrbig'), url); $('qrurl').textContent = url.replace(/^https?:\/\//, ''); $('qrurl').href = url; }
-  if (w.mcp_url) $('mcpurl2').textContent = w.mcp_url;
 })();
 try { $('themesel').value = localStorage.getItem('theme') || ''; } catch (e) {}
 $('themesel').onchange = () => { const v = $('themesel').value; if (v) document.documentElement.dataset.theme = v; else delete document.documentElement.dataset.theme; try { v ? localStorage.setItem('theme', v) : localStorage.removeItem('theme'); } catch (e) {} };
 $('qrcopy').onclick = () => { const u = joinUrl(WHO); if (u) copyText($('qrcopy'), u); };
-$('mcpcopy2').onclick = () => { const u = $('mcpurl2').textContent; if (u && u !== '—') copyText($('mcpcopy2'), u); };
 // small popovers in the top bar (QR, MCP)
 function togglePop(btn, pop, open) {
   open = open ?? pop.hidden;
@@ -30,7 +28,6 @@ function togglePop(btn, pop, open) {
   if (open) { const f = pop.querySelector('button, a'); f && f.focus(); }
 }
 $('qrbtn').onclick = e => { e.stopPropagation(); togglePop($('qrbtn'), $('qrpop')); };
-$('mcpbtn').onclick = e => { e.stopPropagation(); togglePop($('mcpbtn'), $('mcppop')); };
 document.addEventListener('click', e => { if (!e.target.closest('.popwrap')) document.querySelectorAll('.pop').forEach(p => { p.hidden = true; }); });
 // Work / System views
 document.querySelectorAll('nav.view button[data-v]').forEach(b => b.onclick = () => {

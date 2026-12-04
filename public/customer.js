@@ -360,7 +360,7 @@ async function pollReviews() {
 }
 // The customer role may not read /api/review (403): a card keeps its status until messages say otherwise.
 
-// ---------- approvals created elsewhere (an MCP voice agent, the console) arrive here too ----------
+// ---------- approvals created elsewhere (the console) arrive here too ----------
 let pendingBusy = false;
 async function pollPending() {
   if (pendingBusy) return; pendingBusy = true;

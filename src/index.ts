@@ -53,6 +53,8 @@ export interface Env {
   AGENT_MODEL?: string;
   AGENT_EFFORT?: string;
   IP_SALT?: string;
+  /** External agent access (MCP). Off unless exactly "true": no per-agent identity yet, so /mcp/* answers 404. */
+  MCP_ENABLED?: string;
   TENANT_TURN_LIMIT?: string;
   IP_DAILY_LIMIT?: string;
   GLOBAL_DAILY_LIMIT?: string;
@@ -226,6 +228,7 @@ export default {
     const path = url.pathname;
     try {
       const isApi = path.startsWith("/api/"), isMcp = path === "/mcp" || path.startsWith("/mcp/");
+      if (isMcp && env.MCP_ENABLED !== "true") return new Response("Not found", { status: 404 });
       if ((isApi || isMcp) && !env.IP_SALT) {
         return json({ detail: "Demo is not configured (IP_SALT missing): nothing can be authenticated, so the API is off." }, 503);
       }
@@ -386,7 +389,7 @@ async function api(req: Request, env: Env, url: URL, who: Auth): Promise<Respons
       role: "staff",
       tenant,
       join_url: `${url.origin}/?join=${tenant}${await roleToken(env, "customer", tenant)}`,
-      mcp_url: `${url.origin}/mcp/${tenant}${await roleToken(env, "mcp", tenant)}`,
+      ...(env.MCP_ENABLED === "true" ? { mcp_url: `${url.origin}/mcp/${tenant}${await roleToken(env, "mcp", tenant)}` } : {}),
       turns_left,
       bank: await bank.whoami(),
     });
