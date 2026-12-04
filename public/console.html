@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="grouped.css">
 <link rel="stylesheet" href="sme.css">
 <link rel="stylesheet" href="views.css">
+<link rel="stylesheet" href="system.css">
 <script>
   try { const t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
 </script>
@@ -59,7 +60,13 @@
 </main>
 
 <main class="admin" id="system" hidden>
-  <nav class="sys-index" aria-label="Index"><a href="#roles" data-i18n="roles.h">權限</a><a href="#corr">AI 修正率</a><a href="#sess">對話</a><a href="#sys-appr">待放行</a><a href="#sys-consents">授權 Consents</a><a href="#sys-audit">稽核 Audit</a><a href="#sys-tickets">案件 Tickets</a><a href="#sys-transfers">轉帳 Transfers</a><a href="#sys-payees">約定帳號</a><a href="#sys-sms">簡訊 SMS</a><a href="#sys-cards">信用卡 Cards</a><a href="#sys-custs">會員 Customers</a></nav>
+  <nav class="sys-index" aria-label="Index"><a href="#roles"><span lang="zh">權限</span><span lang="en">Who can do what</span></a><a href="#corr"><span lang="zh">AI 修正率</span><span lang="en">AI correction rate</span></a><a href="#sess"><span lang="zh">對話</span><span lang="en">Conversations</span></a><a href="#sys-appr"><span lang="zh">待放行</span><span lang="en">Pending approvals</span></a><a href="#sys-consents"><span lang="zh">授權</span><span lang="en">Consents</span></a><a href="#sys-audit"><span lang="zh">稽核</span><span lang="en">Audit</span></a><a href="#sys-tickets"><span lang="zh">案件</span><span lang="en">Tickets</span></a><a href="#sys-transfers"><span lang="zh">轉帳</span><span lang="en">Transfers</span></a><a href="#sys-payees"><span lang="zh">約定帳號</span><span lang="en">Registered payees</span></a><a href="#sys-sms"><span lang="zh">簡訊</span><span lang="en">SMS</span></a><a href="#sys-cards"><span lang="zh">信用卡</span><span lang="en">Cards</span></a><a href="#sys-custs"><span lang="zh">會員</span><span lang="en">Customers</span></a></nav>
+  <div class="sys-stats">
+    <div class="st"><div class="k"><span lang="zh">客戶身分</span><span lang="en">Identity</span></div><div class="v" id="kpi-ver">—</div><div class="s" id="kpi-ver-s"></div></div>
+    <div class="st wide"><div class="k"><span lang="zh">今日閘道決策</span><span lang="en">Gateway decisions today</span> <b class="num" id="kpi-gw">0</b></div><div class="gwbar" id="kpi-gwmix"></div></div>
+    <div class="st"><div class="k"><span lang="zh">待放行</span><span lang="en">Pending approvals</span></div><div class="v num" id="kpi-appr">0</div></div>
+    <div class="st"><div class="k"><span lang="zh">開放銀行授權</span><span lang="en">Open-banking consent</span></div><div class="v" id="kpi-cons">—</div><div class="s" id="kpi-cons-s"></div></div>
+  </div>
   <section class="roles" id="roles" aria-labelledby="roles-h">
     <h2 id="roles-h" data-i18n="roles.h">誰能做什麼 · 權限</h2>
     <table class="roles-t">
@@ -80,64 +87,40 @@
     </div>
   </div>
   <div class="card corr" id="corr">
-    <div class="ch"><div><h2>AI 修正率 Correction rate</h2><p class="sub">行員核准時改了多少，決定每類動作的自主層級 · how often officers correct the AI sets each action's autonomy</p></div></div>
+    <div class="ch"><div><h2><span lang="zh">AI 修正率</span><span lang="en">AI correction rate</span></h2><p class="sub"><span lang="zh">行員核准時改了多少，決定每類動作的自主層級</span><span lang="en">How often officers correct the AI sets each action's autonomy</span></p></div></div>
     <div class="tw"><table id="corrt"></table></div>
     <p class="fine" id="corr-note">示範 = 模擬試行資料（示範）simulated pilot data; live decisions are added on top. QA 抽樣率 20%（示範）.</p>
   </div>
 
   <div class="card sess" id="sess">
-    <div class="ch"><div><h2>對話 Sessions <span class="n" id="n-sess"></span></h2><p class="sub">行員可接手任何對話，AI 改為提供建議 · an officer can take over; the AI then only suggests</p></div></div>
+    <div class="ch"><div><h2><span lang="zh">對話</span><span lang="en">Conversations</span> <span class="n" id="n-sess"></span></h2><p class="sub"><span lang="zh">行員可接手任何對話，AI 改為提供建議</span><span lang="en">An officer can take over; the AI then only suggests</span></p></div></div>
     <ul class="sesslist" id="sesslist"></ul>
   </div>
 
-  <div class="kpis">
-    <div class="kpi"><div class="k">客戶身分 Identity</div><div class="v" id="kpi-ver"><span class="pill status off"><i class="dot"></i>未驗證 not verified</span></div><div class="s" id="kpi-ver-s">等待客戶完成簡訊 OTP · waiting for SMS OTP</div></div>
-    <div class="kpi"><div class="k">今日閘道決策 Gateway today</div><div class="v num" id="kpi-gw">0</div><div class="s mix" id="kpi-gwmix"></div></div>
-    <div class="kpi"><div class="k">待放行 Pending approvals</div><div class="v num" id="kpi-appr">0</div><div class="s">經辦與放行分離 · maker-checker</div></div>
-    <div class="kpi"><div class="k">開放銀行授權 Consent</div><div class="v" id="kpi-cons">—</div><div class="s" id="kpi-cons-s">多銀行開放資料 multi-bank open data</div></div>
-  </div>
 
-  <div class="card join">
-    <div class="ch"><div><span class="eyebrow"><svg class="i" aria-hidden="true"><use href="#i-qr"/></svg>手機掃描加入</span><h2 class="big">Scan to join on your phone</h2></div></div>
-    <div class="joinbody">
-      <div class="qrbox" id="joinqr" aria-live="polite"></div>
-      <p class="body">用手機相機掃描，在手機上和華南 AI 財務顧問對話；這裡即時顯示每個決策。Chat on your phone; every decision shows up here live.</p>
-      <div class="urlrow"><a class="url" id="joinurl" href="#" target="_blank" rel="noopener">—</a><button type="button" class="btn2 sm" id="copyjoin" aria-label="複製加入連結 Copy join link"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg><span>複製 Copy</span></button></div>
-    </div>
-  </div>
 
   <div class="card cf">
-    <div class="ch"><div><h2>SME 現金流預測 Cash-flow forecast</h2><p class="sub">福爾摩沙精密 C004 · 90 天 days <span id="cfmeta"></span></p></div></div>
+    <div class="ch"><div><h2><span lang="zh">SME 現金流預測</span><span lang="en">SME cash-flow forecast</span></h2><p class="sub"><span lang="zh">福爾摩沙精密 C004 · 90 天</span><span lang="en">Formosa Precision C004 · 90 days</span> <span id="cfmeta"></span></p></div></div>
     <div id="cfchart" class="chart"><div class="empty">載入中 loading…</div></div>
-    <p class="fine">計算：確定性規則，非 LLM · Deterministic rules, not the LLM</p>
+    <p class="fine"><span lang="zh">計算：確定性規則，非 LLM</span><span lang="en">Computed by deterministic rules, not the LLM</span></p>
   </div>
 
   <div class="card gw">
-    <div class="ch"><div><h2>風控閘道 Trust Gateway <span class="n" id="n-gw"></span></h2><p class="sub">每個動作都經過，獨立於 LLM · every action, independent of the LLM</p></div><span class="sp"></span><span class="pill status live"><i class="dot"></i>即時 live</span></div>
+    <div class="ch"><div><h2><span lang="zh">風控閘道</span><span lang="en">Trust Gateway</span> <span class="n" id="n-gw"></span></h2><p class="sub"><span lang="zh">每個動作都經過，獨立於 LLM</span><span lang="en">Every action passes through it, independent of the LLM</span></p></div><span class="sp"></span><span class="live-t"><span lang="zh">即時</span><span lang="en">Live</span></span></div>
     <ol class="feed" id="gwfeed" aria-live="polite"></ol>
   </div>
 
-  <div class="card mcp">
-    <div class="ch"><div><span class="eyebrow">MCP</span><h2>連接你的語音代理 Connect your voice agent</h2></div></div>
-    <div class="urlrow">
-      <code id="mcpurl" class="url">—</code>
-      <button type="button" class="btn2 sm" id="copy" aria-label="複製 MCP 網址 Copy MCP URL"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg><span>複製 Copy</span></button>
-    </div>
-    <p class="body">Point any MCP-capable voice agent here; it acts on this same bank, through the same Trust Gateway.</p>
-    <div class="urlrow"><code id="mcpaudio" class="url" title="錄音上傳 Audio upload">—</code><button type="button" class="btn2 sm" id="copyaudio" aria-label="複製錄音上傳網址 Copy audio URL"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg><span>複製 Copy</span></button></div>
-    <p class="body">錄音上傳 Audio upload: POST the raw clip with <code>?session_id=&amp;role=customer|agent</code>, then call <code>log_transcript</code> with the returned <code>audio_id</code>.</p>
-  </div>
 
-  <div class="card tbl w2" id="sys-appr"><div class="ch"><div><h2>待放行交易 <span class="n" id="n-appr"></span></h2><p class="sub">經辦與放行分離，綁定金額與收款人 · maker-checker, bound to amount + payee</p></div></div><div class="tw"><table id="appr"></table></div></div>
-  <div class="card tbl" id="sys-payees"><div class="ch"><div><h2>約定轉入帳號 <span class="n" id="n-payees"></span></h2><p class="sub">非約定或未生效帳號需加強驗證 · non-designated payees need step-up</p></div></div><div class="tw"><table id="payees"></table></div></div>
-  <div class="card tbl" id="sys-consents"><div class="ch"><div><h2>開放銀行授權 Consents <span class="n" id="n-consents"></span></h2><p class="sub">多銀行開放資料 · multi-bank open data</p></div></div><div class="tw"><table id="consents"></table></div></div>
-  <div class="card tbl" id="sys-sms"><div class="ch"><div><h2>簡訊 SMS outbox <span class="n" id="n-sms"></span></h2><p class="sub">模擬手機：把驗證碼念給 AI · simulated phone</p></div></div><div class="tw"><table id="sms"></table></div></div>
-  <div class="card tbl w2" id="sys-audit"><div class="ch"><div><h2>稽核紀錄 Audit log <span class="n" id="n-audit"></span></h2><p class="sub">每次工具呼叫，伺服器端 · every tool call, server-side</p></div></div><div class="tw"><table id="audit"></table></div></div>
-  <div class="card tbl w2" id="sys-transfers"><div class="ch"><div><h2>轉帳紀錄 Transfers <span class="n" id="n-transfers"></span></h2><p class="sub">已執行的轉帳與付款 · executed transfers and payments</p></div></div><div class="tw"><table id="transfers"></table></div></div>
-  <div class="card tbl" id="sys-sec"><div class="ch"><div><h2>證券開戶 Securities applications <span class="n" id="n-securities"></span></h2></div></div><div class="tw"><table id="securities"></table></div></div>
-  <div class="card tbl" id="sys-tickets"><div class="ch"><div><h2>案件 Tickets <span class="n" id="n-tickets"></span></h2></div></div><div class="tw"><table id="tickets"></table></div></div>
-  <div class="card tbl" id="sys-cards"><div class="ch"><div><h2>信用卡 Cards <span class="n" id="n-cards"></span></h2></div></div><div class="tw"><table id="cards"></table></div></div>
-  <div class="card tbl" id="sys-custs"><div class="ch"><div><h2>會員 360 Customers <span class="n" id="n-custs"></span></h2><p class="sub">segment · tags · RFM</p></div></div><div class="tw"><table id="custs"></table></div></div>
+  <div class="card tbl w2" id="sys-appr"><div class="ch"><div><h2><span lang="zh">待放行交易</span><span lang="en">Pending approvals</span> <span class="n" id="n-appr"></span></h2><p class="sub"><span lang="zh">經辦與放行分離，綁定金額與收款人</span><span lang="en">Maker-checker, bound to amount and payee</span></p></div></div><div class="tw"><table id="appr"></table></div></div>
+  <div class="card tbl" id="sys-payees"><div class="ch"><div><h2><span lang="zh">約定轉入帳號</span><span lang="en">Registered payees</span> <span class="n" id="n-payees"></span></h2><p class="sub"><span lang="zh">非約定或未生效帳號需加強驗證</span><span lang="en">Unregistered or not-yet-effective payees need step-up</span></p></div></div><div class="tw"><table id="payees"></table></div></div>
+  <div class="card tbl" id="sys-consents"><div class="ch"><div><h2><span lang="zh">開放銀行授權</span><span lang="en">Consents</span> <span class="n" id="n-consents"></span></h2><p class="sub"><span lang="zh">多銀行開放資料</span><span lang="en">Multi-bank open data</span></p></div></div><div class="tw"><table id="consents"></table></div></div>
+  <div class="card tbl" id="sys-sms"><div class="ch"><div><h2><span lang="zh">簡訊紀錄</span><span lang="en">SMS outbox</span> <span class="n" id="n-sms"></span></h2></div></div><div class="tw"><table id="sms"></table></div></div>
+  <div class="card tbl w2" id="sys-audit"><div class="ch"><div><h2><span lang="zh">稽核紀錄</span><span lang="en">Audit log</span> <span class="n" id="n-audit"></span></h2><p class="sub"><span lang="zh">每次工具呼叫，伺服器端</span><span lang="en">Every tool call, server-side</span></p></div></div><div class="tw"><table id="audit"></table></div></div>
+  <div class="card tbl w2" id="sys-transfers"><div class="ch"><div><h2><span lang="zh">轉帳紀錄</span><span lang="en">Transfers</span> <span class="n" id="n-transfers"></span></h2><p class="sub"><span lang="zh">已執行的轉帳與付款</span><span lang="en">Executed transfers and payments</span></p></div></div><div class="tw"><table id="transfers"></table></div></div>
+  <div class="card tbl" id="sys-sec"><div class="ch"><div><h2><span lang="zh">證券開戶</span><span lang="en">Securities applications</span> <span class="n" id="n-securities"></span></h2></div></div><div class="tw"><table id="securities"></table></div></div>
+  <div class="card tbl" id="sys-tickets"><div class="ch"><div><h2><span lang="zh">案件</span><span lang="en">Tickets</span> <span class="n" id="n-tickets"></span></h2></div></div><div class="tw"><table id="tickets"></table></div></div>
+  <div class="card tbl" id="sys-cards"><div class="ch"><div><h2><span lang="zh">信用卡</span><span lang="en">Cards</span> <span class="n" id="n-cards"></span></h2></div></div><div class="tw"><table id="cards"></table></div></div>
+  <div class="card tbl" id="sys-custs"><div class="ch"><div><h2><span lang="zh">會員 360</span><span lang="en">Customers 360</span> <span class="n" id="n-custs"></span></h2><p class="sub">segment · tags · RFM</p></div></div><div class="tw"><table id="custs"></table></div></div>
 </main>
 
 <div class="scrim" id="scrim" hidden></div>

@@ -11,9 +11,9 @@ const chkLabel = x => LANG === 'en'
 (async () => {
   const w = await whoami();
   if (!w) return;
-  if (w.mcp_url) { $('mcpurl').textContent = w.mcp_url; $('mcpurl').title = w.mcp_url; $('mcpaudio').textContent = w.mcp_url + '/audio'; }
+  if (w.mcp_url && $('mcpurl')) { $('mcpurl').textContent = w.mcp_url; $('mcpurl').title = w.mcp_url; $('mcpaudio').textContent = w.mcp_url + '/audio'; }
   const url = joinUrl(w);
-  if (url) { renderQR($('joinqr'), url); $('joinurl').textContent = url.replace(/^https?:\/\//, ''); $('joinurl').href = url;
+  if (url) { if ($('joinqr')) { renderQR($('joinqr'), url); $('joinurl').textContent = url.replace(/^https?:\/\//, ''); $('joinurl').href = url; }
     renderQR(($('qrmini') || document.createElement('span')), url); renderQR($('qrbig'), url); $('qrurl').textContent = url.replace(/^https?:\/\//, ''); $('qrurl').href = url; }
   if (w.mcp_url) $('mcpurl2').textContent = w.mcp_url;
 })();
@@ -40,9 +40,9 @@ document.querySelectorAll('nav.view button[data-v]').forEach(b => b.onclick = ()
   document.body.classList.toggle('view-work', v === 'work');
   if (v === 'system') { refresh(); refreshForecast(); refreshStats(); refreshSessions(); }
 });
-$('copy').onclick = () => { const u = $('mcpurl').textContent; if (u && u !== '—') copyText($('copy'), u); };
-$('copyaudio').onclick = () => { const u = $('mcpaudio').textContent; if (u && u !== '—') copyText($('copyaudio'), u); };
-$('copyjoin').onclick = () => { const u = joinUrl(WHO); if (u) copyText($('copyjoin'), u); };
+if ($('copy')) $('copy').onclick = () => { const u = $('mcpurl').textContent; if (u && u !== '—') copyText($('copy'), u); };
+if ($('copyaudio')) $('copyaudio').onclick = () => { const u = $('mcpaudio').textContent; if (u && u !== '—') copyText($('copyaudio'), u); };
+if ($('copyjoin')) $('copyjoin').onclick = () => { const u = joinUrl(WHO); if (u) copyText($('copyjoin'), u); };
 $('reset').onclick = async () => {
   if (!confirm(T('sys.resetq'))) return;
   try { await fetch('/api/reset', { method:'POST' }); } catch (e) {}
@@ -76,21 +76,23 @@ function autoTable(id, rows, prefer, nId) {
 
 // ---------- KPIs ----------
 function kpis(j) {
+  const zh = (document.documentElement.lang || '').startsWith('zh');
+  const L = (a, b) => zh ? a : b;
   const gw = arr(j.gateway_log).filter(g => isToday(g.ts));
   const n = { allow:0, step_up:0, review:0, block:0 };
   gw.forEach(g => { if (g.decision in n) n[g.decision]++; });
   $('kpi-gw').textContent = gw.length;
-  $('kpi-gwmix').innerHTML = Object.keys(n).map(k => `<span class="dec ${k}">${esc(T('dec.' + k))} ${n[k]}</span>`).join('');
+  const tot = gw.length || 1;
+  $('kpi-gwmix').innerHTML = `<div class="bar">${Object.keys(n).filter(k => n[k]).map(k => `<i class="seg ${k}" style="flex:${n[k] / tot}"></i>`).join('') || '<i class="seg none" style="flex:1"></i>'}</div>`
+    + `<div class="lg">${Object.keys(n).map(k => `<span class="${k}"><i></i>${esc(T('dec.' + k))} <b>${n[k]}</b></span>`).join('')}</div>`;
   $('kpi-appr').textContent = arr(j.approvals).filter(a => String(a.status) === 'pending').length;
   const ver = new Set(arr(j.audit).filter(a => a.tool === 'confirm_otp' && a.outcome === 'ok').map(a => a.session || a.customer_id || 'x'));
-  $('kpi-ver').innerHTML = ver.size ? `<span class="pill status on"><i class="dot"></i>已驗證 verified · ${ver.size}</span>` : '<span class="pill status off"><i class="dot"></i>未驗證 not verified</span>';
-  $('kpi-ver-s').textContent = ver.size ? `${ver.size} 個工作階段完成簡訊 OTP · session(s) passed SMS OTP` : '等待客戶完成簡訊 OTP · waiting for SMS OTP';
+  $('kpi-ver').innerHTML = ver.size ? `<span class="okt">${L('已驗證', 'Verified')} · ${ver.size}</span>` : `<span class="offt">${L('未驗證', 'Not verified')}</span>`;
+  $('kpi-ver-s').textContent = ver.size ? L(`${ver.size} 個對話完成簡訊驗證`, `${ver.size} session(s) passed SMS OTP`) : L('等待客戶完成簡訊驗證', 'Waiting for SMS OTP');
   const cs = arr(j.consents);
   const active = cs.filter(c => !(c.revoked && c.revoked !== '0') && c.active !== false).length;
-  if (!cs.length) $('kpi-cons').innerHTML = '<span class="pill status off"><i class="dot"></i>無授權 none</span>';
-  else if (active) $('kpi-cons').innerHTML = `<span class="pill status on"><i class="dot"></i>有效 active · ${active}</span>`;
-  else $('kpi-cons').innerHTML = '<span class="pill status bad"><i class="dot"></i>已撤銷 revoked</span>';
-  $('kpi-cons-s').textContent = cs.length ? cs.map(c => c.source).filter(Boolean).join(', ') + ' · ' + (cs[0].purpose || '') : '多銀行開放資料 multi-bank open data';
+  $('kpi-cons').innerHTML = !cs.length ? `<span class="offt">${L('無', 'None')}</span>` : active ? `<span class="okt">${L('有效', 'Active')} · ${active}</span>` : `<span class="badt">${L('已撤銷', 'Revoked')}</span>`;
+  $('kpi-cons-s').textContent = cs.length ? cs.map(c => c.source).filter(Boolean).join(', ') : '';
 }
 
 // ---------- Trust Gateway live feed ----------
@@ -767,5 +769,7 @@ window.addEventListener('langchange', () => { tlSig = ''; crSig = ''; renderNeed
   const b = document.querySelector('nav.view button[data-v="system"]'); if (b) b.click();
   setTimeout(() => { const r = document.getElementById('roles'); if (r) r.scrollIntoView({ block: 'start' }); }, 60); }; })();
 
-document.querySelectorAll('.sys-index a').forEach(a => a.onclick = e => { e.preventDefault(); const t = document.querySelector(a.getAttribute('href')); if (t) t.scrollIntoView({ block: 'start' }); });
+document.querySelectorAll('.sys-index a').forEach(a => a.onclick = e => { e.preventDefault(); const t = document.querySelector(a.getAttribute('href')); if (t) t.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
+function sysOffsets() { const hd = document.querySelector('header.tmbar'); const ix = document.querySelector('.sys-index'); const hh = hd ? hd.offsetHeight : 64; document.documentElement.style.setProperty('--hdr-h', hh + 'px'); document.documentElement.style.setProperty('--sysidx-h', (ix ? ix.offsetHeight : 40) + 'px'); }
+sysOffsets(); window.addEventListener('resize', sysOffsets); document.querySelectorAll('nav.view button').forEach(b => b.addEventListener('click', () => setTimeout(sysOffsets, 0)));
 // Audit rows from an older build that still say LOCKED (locks are gone): shown as history, labelled.

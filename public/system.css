@@ -1,0 +1,22 @@
+/* System page: one language per mode, lines not boxes, index never covers content */
+html[lang^="zh"] #system [lang="en"], html[lang^="zh"] .sys-index [lang="en"] { display:none; }
+html:not([lang^="zh"]) #system [lang="zh"], html:not([lang^="zh"]) .sys-index [lang="zh"] { display:none; }
+#system .sys-index { position:sticky; top:var(--hdr-h, 64px); z-index:20; background:var(--bg); margin:0; padding:12px 0; box-shadow:0 1px 0 var(--border); }
+#system > section, #system > .card, #system > .sys-stats { scroll-margin-top:calc(var(--hdr-h, 64px) + var(--sysidx-h, 44px) + 16px); }
+#system .sys-stats { display:grid; grid-template-columns:1fr 2fr 1fr 1fr; gap:0; border-bottom:1px solid var(--border); padding:16px 0; }
+#system .sys-stats .st { padding:0 20px; border-left:1px solid var(--border); min-width:0; display:flex; flex-direction:column; gap:6px; }
+#system .sys-stats .st:first-child { border-left:0; padding-left:0; }
+#system .sys-stats .k { font-size:12px; color:var(--ink-2); }
+#system .sys-stats .k b { color:var(--ink); font-size:14px; margin-left:4px; }
+#system .sys-stats .v { font-size:22px; font-weight:600; line-height:28px; }
+#system .sys-stats .s { font-size:12px; color:var(--ink-3); }
+#system .okt { color:var(--success, #1f8a4c); } #system .offt { color:var(--ink-3); } #system .badt { color:var(--danger); }
+#system .gwbar .bar { display:flex; height:10px; border-radius:5px; overflow:hidden; background:var(--border); margin-top:4px; }
+#system .gwbar .seg.allow { background:var(--success, #1f8a4c); } #system .gwbar .seg.step_up { background:#c98a12; }
+#system .gwbar .seg.review { background:var(--purple); } #system .gwbar .seg.block { background:var(--danger); } #system .gwbar .seg.none { background:var(--border); }
+#system .gwbar .lg { display:flex; flex-wrap:wrap; gap:4px 14px; font-size:12px; color:var(--ink-2); margin-top:6px; }
+#system .gwbar .lg i { display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:5px; vertical-align:0; background:var(--border); }
+#system .gwbar .lg .allow i { background:var(--success, #1f8a4c); } #system .gwbar .lg .step_up i { background:#c98a12; } #system .gwbar .lg .review i { background:var(--purple); } #system .gwbar .lg .block i { background:var(--danger); }
+#system .live-t { font-size:12px; color:var(--success, #1f8a4c); }
+#system .tw { overflow-x:auto; }
+@media (max-width: 900px) { #system .sys-stats { grid-template-columns:1fr 1fr; row-gap:16px; } #system .sys-stats .st:nth-child(3) { border-left:0; padding-left:0; } }
