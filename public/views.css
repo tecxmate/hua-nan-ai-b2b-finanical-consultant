@@ -1,5 +1,6 @@
 /* Customer vs bank view, and "lines, not boxes" (owner feedback). Loaded last on both pages. */
-.vswitch { display:inline-flex; margin-left:14px; border:1px solid var(--border-md); border-radius:var(--r-pill); padding:2px; flex:none; }
+.vlabel { margin-left:16px; font-size:14px; color:var(--ink-3); white-space:nowrap; }
+.vswitch { display:inline-flex; margin-left:8px; border:1px solid var(--border-md); border-radius:var(--r-pill); padding:2px; flex:none; }
 .vswitch a { font-size:13px; padding:4px 12px; border-radius:var(--r-pill); color:var(--ink-2); text-decoration:none; white-space:nowrap; }
 .vswitch a[aria-current="page"] { background:var(--ink); color:var(--bg); font-weight:600; }
 .page-chat .vswitch a[aria-current="page"] { background:var(--purple); color:var(--on-purple); }
@@ -107,3 +108,17 @@
 /* action levels L1–L4: small text badges, no boxes */
 .lvl { font-size:10px; font-weight:700; letter-spacing:.3px; vertical-align:1px; }
 .lvl.l1 { color:var(--ink-3); } .lvl.l2 { color:#1f6feb; } .lvl.l3 { color:var(--purple-dark); } .lvl.l4 { color:#b25d00; }
+
+/* no view line; header and body share one container; chat column = viewport minus the bar, composer pinned inside */
+.viewline { display:none !important; }
+.tmbar .tm-in { max-width:1600px; padding:0 24px; box-sizing:border-box; }
+.page-console .tmbar .tm-in { max-width:none; }
+@media (min-width: 1024px) {
+  .page-chat .gpage.ws-layout:has(.ws) { max-width:1600px !important; padding:0 24px !important; box-sizing:border-box; }
+  .chatpane { position:sticky !important; top:66px !important; height:calc(100dvh - 66px) !important; max-height:calc(100dvh - 66px); overflow:auto; display:flex !important; flex-direction:column; box-sizing:border-box; }
+  .chatpane .composer-wrap { position:sticky; bottom:0; margin-top:auto; padding-bottom:12px; }
+  .page-chat .proto-foot { margin-top:8px; }
+}
+
+@media (max-width: 430px) { .vlabel { display:none; } }
+@media (max-width: 760px) { .vlabel { margin-left:8px; font-size:12px; } }
