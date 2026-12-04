@@ -17,6 +17,10 @@
     'c.officer':'AI 試算，行員決定；AI 不核准。', 'c.ext':'外部',
     'c.ext.h':'外部公開資訊', 'c.close':'收盤價', 'c.mcap':'市值', 'c.turn':'日均成交', 'c.yoy':'月營收年增', 'c.q4':'近 4 季（MOPS）', 'c.rev':'營收', 'c.gm':'毛利率', 'c.dr':'負債比',
     'c.reg':'商工登記', 'c.cap':'資本額', 'c.rep':'負責人', 'c.est':'設立日期', 'c.sig':'新聞訊號（待查核）', 'c.noadv':'非投資建議',
+    'c.preauth':'預授權', 'c.disp':'爭議帳款・案件追蹤', 'c.disp.foot':'AI 不會自行決定退款；由專員審核。時程為示範。',
+    'd.submitted':'申請已送出', 'd.submitted.s':'交易明細與對話摘要已附上，專員不用再問一次', 'd.review':'專員審核', 'd.review.s':'確認是否重複請款',
+    'd.chargeback':'向收單機構查詢', 'd.chargeback.s':'發卡行提出扣款（剔退）', 'd.closed':'退款入帳・結案', 'd.closed.s':'有結果會通知您',
+    'd.done':'完成', 'd.current':'進行中', 'd.todo':'待處理', 'd.blocked':'未通過',
   };
   const EN = {
     'c.cash':'Cash-flow forecast (next 60 days)', 'c.cash90':'Cash-flow forecast (next 90 days)', 'c.base':'Paid on time', 'c.delay':'Collections late', 'c.neg':'Negative on day {d}', 'c.gap':'Largest gap',
@@ -34,6 +38,10 @@
     'c.officer':'AI computes, the officer decides; the AI never approves.', 'c.ext':'external',
     'c.ext.h':'Public information', 'c.close':'Last close', 'c.mcap':'Market cap', 'c.turn':'Avg daily turnover', 'c.yoy':'Monthly revenue YoY', 'c.q4':'Last 4 quarters (MOPS)', 'c.rev':'Revenue', 'c.gm':'Gross margin', 'c.dr':'Debt ratio',
     'c.reg':'Company registry', 'c.cap':'Capital', 'c.rep':'Representative', 'c.est':'Established', 'c.sig':'News signals (to check)', 'c.noadv':'not investment advice',
+    'c.preauth':'pre-auth', 'c.disp':'Card dispute · case tracker', 'c.disp.foot':'The AI never decides a refund; a bank officer reviews it. Timings are a demo.',
+    'd.submitted':'Request sent', 'd.submitted.s':'Transactions and a chat summary are attached, so no one asks again', 'd.review':'Officer review', 'd.review.s':'Confirms the duplicate charge',
+    'd.chargeback':'Chargeback to the acquirer', 'd.chargeback.s':'The card issuer claims the amount back (剔退)', 'd.closed':'Refund and close', 'd.closed.s':'We will notify you of the result',
+    'd.done':'Done', 'd.current':'In progress', 'd.todo':'To do', 'd.blocked':'Declined',
   };
   const SRC = {
     zh: { own:'本行交易', ob:'他行（開放銀行）', einv:'電子發票（融資服務平台）', f401:'401 營業稅申報（融資服務平台）', labor:'勞保（融資服務平台）', jcic:'聯徵（行員查詢）',
@@ -139,10 +147,21 @@
   // ---------- transactions_table (also statement items) ----------
   function tx(d) {
     const stmt = d.kind === 'statement';
-    const rows = arr(d.rows).map(r => `<tr><td class="num mut">${esc(String(r.time || '').slice(5, 10))}</td><td>${esc(r.merchant || '')}${r.unbilled ? ` <small class="mut">${esc(t('c.unbilled'))}</small>` : ''}${r.disputed ? ` <small class="bad">${esc(t('c.disputed'))}</small>` : ''}</td><td class="num ${num(r.amount) < 0 ? '' : 'pos'}">${esc((num(r.amount) < 0 ? '−' : '+') + int(Math.abs(num(r.amount) || 0)))}</td></tr>`).join('');
+    const rows = arr(d.rows).map(r => `<tr><td class="num mut">${esc(String(r.time || '').slice(5, 10))}</td><td>${esc(r.merchant || '')}${r.unbilled ? ` <small class="mut">${esc(t('c.unbilled'))}</small>` : ''}${r.authorized ? ` <small class="mut">${esc(t('c.preauth'))}</small>` : ''}${r.disputed ? ` <small class="bad">${esc(t('c.disputed'))}</small>` : ''}</td><td class="num ${num(r.amount) < 0 ? '' : 'pos'}">${esc((num(r.amount) < 0 ? '−' : '+') + int(Math.abs(num(r.amount) || 0)))}</td></tr>`).join('');
     const top = stmt ? `<table class="tc-kv">${kv(t('c.due'), esc(ntd(d.total_due)), 'num strong')}${kv(t('c.min'), esc(ntd(d.minimum_due)), 'num')}${kv(t('c.duedate'), esc(d.due_date || '—'), 'num')}</table>` : '';
     const more = num(d.total_rows) > arr(d.rows).length ? `<p class="mut sm">${esc(t('c.more', { n: num(d.total_rows) - arr(d.rows).length }))}</p>` : '';
     return head(stmt ? t('c.stmt') : t('c.tx'), stmt ? `${d.card_no || ''} · ${d.month || ''}` : '', d.demo) + `<div class="tc-body">${top}<table class="tc-tbl"><tbody>${rows}</tbody></table>${more}</div>` + foot(d.sources);
+  }
+
+  // ---------- dispute_case: 爭議帳款 tracker (the change request's status drives the steps) ----------
+  function dispute(d) {
+    const steps = arr(d.steps);
+    const done = steps.filter(s => s.status === 'done').length;
+    const pill = { done:'on', current:'warn', blocked:'bad' };
+    const li = steps.map((s, i) => `<li class="sme-step ${esc(s.status)}"><span class="sme-k">${i + 1}</span><span class="txt"><span class="t">${esc(t('d.' + s.key))}</span><span class="s">${esc(t('d.' + s.key + '.s'))}</span></span><span class="pill status ${pill[s.status] || 'off'}"><i class="dot"></i>${esc(t('d.' + s.status))}</span></li>`).join('');
+    const rows = arr(d.rows).map(r => `<tr><td class="num mut">${esc(String(r.time || '').slice(5, 16).replace('T', ' '))}</td><td>${esc(r.merchant || '')}</td><td class="num">${esc(ntd(Math.abs(num(r.amount) || 0)))}</td></tr>`).join('');
+    return `<div class="row hd"><span class="txt"><span class="t b">${esc(t('c.disp'))}</span><span class="s">${esc(t('c.caseno', { n: d.case_no }))}</span></span><span class="end sme-prog">${done}/${steps.length}</span></div>
+      <div class="tc-body"><table class="tc-tbl"><tbody>${rows}</tbody></table><ol class="sme-steps">${li}</ol></div>` + foot(null, t('c.disp.foot'));
   }
 
   // ---------- account_summary ----------
@@ -202,7 +221,7 @@
       + `<p class="cfoot tc-src">${esc(t('c.src'))}：${esc(srcs.join(' · '))} · ${esc(t('c.noadv'))}</p>`;
   }
 
-  const R = { cashflow_chart: cashflow, health_report: health, loan_precheck: loan, fx_remittance: fx, service_plan: plan, transactions_table: tx, account_summary: accts, credit_view: credit, external_profile: extp };
+  const R = { cashflow_chart: cashflow, health_report: health, loan_precheck: loan, fx_remittance: fx, service_plan: plan, transactions_table: tx, account_summary: accts, credit_view: credit, external_profile: extp, dispute_case: dispute };
   /** HTML for a card (no wrapper), or '' for an unknown template. */
   function html(card) {
     const f = card && R[card.template];

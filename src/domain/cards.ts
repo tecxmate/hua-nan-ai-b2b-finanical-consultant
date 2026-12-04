@@ -10,7 +10,7 @@ import { caseForCustomer, HORIZON_DAYS } from "./journey.ts";
 
 export type Card = { template: string; data: Row };
 export const TEMPLATES = ["cashflow_chart", "health_report", "loan_precheck", "fx_remittance", "service_plan", "transactions_table", "account_summary",
-  "credit_view", "external_profile"];
+  "credit_view", "external_profile", "dispute_case"];
 
 const isObj = (v: unknown): v is Row => !!v && typeof v === "object" && !Array.isArray(v);
 const parse = (v: unknown): unknown => {
@@ -51,6 +51,29 @@ function accountSources(ctx: Ctx, cid: string | null): string[] {
   return [...(own ? ["own"] : []), ...(ext ? ["ob"] : [])];
 }
 
+/** 爭議帳款 tracker: the change request's status drives the steps; the disputed rows come from the bank's own txns. */
+function disputeCase(ctx: Ctx, cid: string | null, output: Row): Card | null {
+  if (output.status !== "PENDING_STAFF_REVIEW" || output.change_request_id == null) return null;
+  const req = one(ctx, "SELECT params, status, created FROM change_requests WHERE id=?", output.change_request_id);
+  if (!req) return null;
+  const params = (parse(req.params) as Row | null) ?? {};
+  const ids = Array.isArray(params.txn_ids) ? params.txn_ids.map(Number) : [];
+  const rows = ids.map((id) => one(ctx, "SELECT t.ts, t.merchant, t.amount FROM txns t JOIN accounts a ON a.no=t.account_no WHERE t.id=? AND a.customer_id=?", id, cid))
+    .filter((r): r is Row => r !== null);
+  const st = String(req.status);
+  const review = st === "pending" ? "current" : st === "rejected" ? "blocked" : "done";
+  return { template: "dispute_case", data: {
+    case_no: `D-${String(output.change_request_id).padStart(4, "0")}`, created: req.created,
+    rows: rows.map((r) => ({ time: r.ts, merchant: r.merchant, amount: r.amount })),
+    total: rows.reduce((t, r) => t + Math.abs(Number(r.amount)), 0),
+    steps: [
+      { key: "submitted", status: "done" },
+      { key: "review", status: review },
+      { key: "chargeback", status: review === "done" ? "current" : "todo" },
+      { key: "closed", status: "todo" },
+    ], demo: true } };
+}
+
 /** The card for one tool call, or null. Pure apart from reads of the same bank (forecast scenarios, the case). */
 export function cardFor(ctx: Ctx, s: Session, tool: string, output: unknown): Card | null {
   if (!isObj(output) || "error" in output || output.status === "NEEDS_CONSENT") return null;
@@ -58,6 +81,8 @@ export function cardFor(ctx: Ctx, s: Session, tool: string, output: unknown): Ca
   switch (tool) {
     case "start_business_checkup":
       return checkupChart(ctx, cid);
+    case "open_dispute":
+      return disputeCase(ctx, cid, output);
     case "get_cashflow_forecast":
       return forecastChart(ctx, cid);
     case "get_credit_factors":
@@ -90,7 +115,8 @@ export function cardFor(ctx: Ctx, s: Session, tool: string, output: unknown): Ca
     case "get_transactions": {
       const rows = (output.transactions as Row[]) ?? [];
       return rows.length ? { template: "transactions_table", data: { kind: "transactions",
-        rows: rows.slice(0, 8).map((r) => ({ time: r.time, merchant: r.merchant, amount: r.amount, currency: r.currency, disputed: r.disputed })),
+        rows: rows.slice(0, 8).map((r) => ({ time: r.time, merchant: r.merchant, amount: r.amount, currency: r.currency, disputed: r.disputed,
+          authorized: r.status === "authorized" })),
         total_rows: rows.length, sources: accountSources(ctx, cid) } } : null;
     }
     case "get_card_statement": {

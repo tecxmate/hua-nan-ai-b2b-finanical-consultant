@@ -643,7 +643,7 @@ test("C001 fraud flow: transactions, freeze needs confirmation, dispute ticket, 
   const db = fresh();
   const sid = verify(db, "c1", "0912345678", "1988-03-14");
   const tx = ex(db, sid, "get_transactions").output.transactions;
-  assert.equal(tx.length, 5);
+  assert.equal(tx.length, 8); // + the 小林食堂 duplicate pair and the 東橫INN 預授權
   const gt = tx.filter((t) => t.merchant.startsWith("GLOBALTECH")).map((t) => t.txn_id);
   assert.equal(gt.length, 2);
   const card = ex(db, sid, "get_cards").output.cards[0];
@@ -678,7 +678,7 @@ test("C001 fraud flow: transactions, freeze needs confirmation, dispute ticket, 
   assert.equal(ex(db, sid, "update_contact_preferences", { changes: { block_fax: true } }).output.error, "UNKNOWN_CHANNEL");
   assert.equal(exAccepted(db, sid, "update_contact_preferences", { changes: { block_email: true } }).block_email, true);
   assert.equal(ex(db, sid, "search_faq", { query: "dispute" }).output.results[0].topic, "dispute");
-  assert.equal(ex(db, sid, "search_faq", { query: "zzzz" }).output.results.length, 9);
+  assert.equal(ex(db, sid, "search_faq", { query: "zzzz" }).output.results.length, 10); // + 預授權
 });
 
 test("sessions persist in the DB and reset clears them", () => {
@@ -772,7 +772,8 @@ test("card statement: totals, minimum, due date, unbilled (incl. the disputed ch
   const st = ex(db, sid, "get_card_statement").output;
   assert.deepEqual([st.total_due, st.minimum_due, st.due_date, st.days_to_due, st.statement_month], [29_554, 2_956, "2026-12-14", 10, "2026-11"]);
   assert.equal(st.unbilled_items.filter((x) => x.amount === 38_600).length, 2);
-  assert.equal(st.unbilled_amount, 91_580);
+  assert.equal(st.unbilled_amount, 96_580); // + 小林食堂 2,500 ×2; the 東橫INN 預授權 is a hold, not billed
+  assert.ok(!st.unbilled_items.some((x) => String(x.merchant).startsWith("東橫INN")));
   assert.deepEqual(st.last_billed_items.map((x) => x.merchant), ["台灣大車隊", "好市多 Costco", "Booking.com 訂房"]);
   assert.equal(ex(db, verifyAs(db, "b1b", "C002"), "get_card_statement").output.error, "NO_STATEMENT");
 });
@@ -1908,6 +1909,36 @@ test("journey: rejected e-sign and declined credit show truthfully on the tracke
   assert.equal(step(rt.caseForSession(db, sid, T0), "loan_precheck").status, "blocked");
   assert.equal(ex(db, sid, "apply_sme_loan", {}).output.error, "ALREADY_SUBMITTED");
   assert.equal(ex(db, sid, "precheck_sme_loan", { amount: -5 }).output.error, "BAD_ARGUMENTS");
+});
+
+test("duplicate charge vs 預授權: the hold is refused for dispute, the duplicate becomes a tracked staff request", () => {
+  const db = fresh();
+  const sid = verifyAs(db, "dup", "C001");
+  const tx = ex(db, sid, "get_transactions").output.transactions;
+  const lin = tx.filter((t) => t.merchant === "小林食堂");
+  assert.equal(lin.length, 2);
+  assert.ok(lin.every((t) => t.status === "posted" && t.amount === -2_500));
+  const hold = tx.find((t) => t.merchant.startsWith("東橫INN"));
+  assert.equal(hold.status, "authorized");
+  // The Trust Gateway path refuses the hold before any change request is made.
+  const before = db.all("SELECT count(*) AS n FROM change_requests")[0].n;
+  const bad = ex(db, sid, "open_dispute", { txn_ids: [hold.txn_id], description: "重複扣款" }).output;
+  assert.equal(bad.error, "PREAUTH_NOT_DISPUTABLE");
+  assert.equal(db.all("SELECT count(*) AS n FROM change_requests")[0].n, before);
+  // A mixed request is refused too: the customer must not get a dispute that silently includes a hold.
+  assert.equal(ex(db, sid, "open_dispute", { txn_ids: [lin[0].txn_id, hold.txn_id], description: "x" }).output.error, "PREAUTH_NOT_DISPUTABLE");
+  // The real duplicate: a staff change request, and a tracker card whose review step is in progress.
+  const dupId = Math.max(...lin.map((t) => t.txn_id));
+  const r = ex(db, sid, "open_dispute", { txn_ids: [dupId], description: "同一筆消費重複請款" });
+  assert.equal(r.output.status, "PENDING_STAFF_REVIEW");
+  const card = rt.cardFor(db, sid, "open_dispute", r.output, T0);
+  assert.equal(card.template, "dispute_case");
+  assert.deepEqual(card.data.steps.map((s) => s.status), ["done", "current", "todo", "todo"]);
+  assert.deepEqual(card.data.rows.map((x) => [x.merchant, x.amount]), [["小林食堂", -2_500]]);
+  assert.equal(card.data.total, 2_500);
+  // The card for transactions marks the hold.
+  const tcard = rt.cardFor(db, sid, "get_transactions", ex(db, sid, "get_transactions").output, T0);
+  assert.ok(tcard.data.rows.some((x) => x.authorized && x.merchant.startsWith("東橫INN")));
 });
 
 console.log(`\n${passed} passed, ${failures.length} failed`);

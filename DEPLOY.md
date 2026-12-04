@@ -76,6 +76,25 @@ The request uses `client.beta.messages.create` with the `server-side-fallback-20
 the gateway must pass `anthropic-beta` headers and the `output_config` / `fallbacks` fields through unchanged.
 `AGENT_MODEL` must be a model name the gateway routes.
 
+## 5b. Amazon Bedrock instead of the Anthropic API (opt-in)
+
+For the hackathon's AWS account. Off unless `AGENT_PROVIDER=bedrock`; the default path above is unchanged.
+
+```bash
+# .dev.vars (git-ignored), or `wrangler secret put` each one
+AGENT_PROVIDER=bedrock
+AWS_REGION=us-west-2
+AWS_ACCESS_KEY_ID=...
+AWS_SECRET_ACCESS_KEY=...
+AWS_SESSION_TOKEN=...        # workshop keys are temporary: they stop working when the event ends
+```
+
+- **Client:** `AnthropicBedrock` from `@anthropic-ai/bedrock-sdk` (InvokeModel). The newer Mantle endpoint returned 404 for every model on the hackathon account.
+- **Model:** `AGENT_MODEL` is mapped to the Bedrock id, so `claude-opus-5-5` becomes `us.anthropic.claude-opus-5-5`.
+- **Pacing:** every Bedrock call takes a slot from `LimiterDO.bedrockSlot`, at least `BEDROCK_MIN_INTERVAL_MS` apart (default 1100). Across all visitors that stays under the account's 1 request per second rule. One chat turn can make several model calls, so busy turns wait.
+- **Refusals:** server-side refusal fallbacks are not available on Bedrock, so a refusal ends the turn with the hand-off message.
+- **Workshop keys:** don't put them on the public Cloudflare deployment. They are tied to the event and expire.
+
 ## 6. Connect a voice agent (MCP)
 
 Staff: `GET /api/whoami` → `mcp_url` (`https://<host>/mcp/<tenant><mcp token>`, 48 hex characters). Point any MCP client

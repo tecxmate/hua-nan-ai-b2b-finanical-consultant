@@ -171,7 +171,7 @@ function getCardStatement(ctx: Ctx, s: Session, a: A): Row {
   const st = latestStatement(ctx, s.customer_id, a.card_no);
   if (!st) return { error: "NO_STATEMENT" };
   const unbilled = all(ctx,
-    "SELECT t.* FROM txns t JOIN accounts a ON a.no=t.account_no WHERE a.customer_id=? AND t.channel LIKE 'card%' AND t.ts>? ORDER BY t.ts",
+    "SELECT t.* FROM txns t JOIN accounts a ON a.no=t.account_no WHERE a.customer_id=? AND t.channel LIKE 'card%' AND t.status='posted' AND t.ts>? ORDER BY t.ts",
     s.customer_id, String(st.statement_date) + "T23:59:59");
   const items = all(ctx, "SELECT posted, merchant, amount FROM statement_items WHERE statement_id=? ORDER BY posted DESC LIMIT 3", st.id);
   const remaining = Number(st.total_due) - Number(st.paid);

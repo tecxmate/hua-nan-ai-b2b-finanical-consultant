@@ -142,6 +142,8 @@ function preview(ctx: Ctx, s: bank.Session, name: string, a: A): { before: unkno
     const own = ids.map((id) => one(ctx, "SELECT t.id, t.disputed, t.amount, t.merchant FROM txns t JOIN accounts a ON a.no=t.account_no WHERE t.id=? AND a.customer_id=?", id, cid))
       .filter((x): x is Row => x !== null);
     if (!own.length) return { error: "NO_MATCHING_TRANSACTIONS" };
+    const held = bank.preauthIds(ctx, cid, ids);
+    if (held.length) return bank.preauthError(held);
     return { before: own.map((t) => ({ txn_id: t.id, merchant: t.merchant, amount: t.amount, disputed: Boolean(t.disputed) })),
       after: own.map((t) => ({ txn_id: t.id, merchant: t.merchant, amount: t.amount, disputed: true, ticket: "爭議帳款 (high)" })) };
   }
