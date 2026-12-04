@@ -8,6 +8,16 @@ import type { Session, Tool } from "./bank.ts";
 import { needVerified } from "./bank.ts";
 import { computeCheckup, healthReport, INSTANT_GUARANTEE_CAP, LOAN_RATE, LOAN_TERM_MONTHS, annuityPayment, dscr } from "./journey.ts";
 import { externalFactors } from "./external.ts";
+import { consentValid } from "./consent.ts";
+
+/** 聯徵 firewall (JCIC forbids marketing use): bureau data is read only for credit review, after a loan application with a
+ *  separate credit-inquiry consent (granted at the loan e-sign). The opportunity side (check-up, forecast, plan, SME factors)
+ *  never reads it. */
+export const JCIC_SOURCE = "jcic";
+export const JCIC_LINE = "聯徵資料僅用於授信審查，不回流行銷";
+export const jcicAuthorised = (ctx: Ctx, cid: string | null) => consentValid(ctx, cid, JCIC_SOURCE, "credit_report");
+/** Months of repayments used to estimate existing borrowing from 他行 Open Banking data (no JCIC). 示範. */
+const OB_DEBT_MONTHS = 24;
 
 export const SCHEMA: string[] = [
   "DROP TABLE IF EXISTS credit_bureau",
@@ -34,13 +44,15 @@ const LIMIT_FACTOR: Record<string, number> = { A: 0.8, B: 0.8, C: 0.8, D: 0.6, E
 export const REVENUE_CAP = 0.3;
 export const gradeOf = (score: number) => (score >= 85 ? "A" : score >= 72 ? "B" : score >= 60 ? "C" : score >= 45 ? "D" : "E");
 
-export type Factor = { key: string; label_zh: string; label_en: string; display: string; points: number; max: number;
+export type Factor = { pending?: boolean; key: string; label_zh: string; label_en: string; display: string; points: number; max: number;
   level: "strong" | "fair" | "weak"; reason_zh: string; improve_zh: string | null; improve_en: string | null; external: boolean; src: string[] };
 const lvl = (p: number, max: number): Factor["level"] => (p >= max * 0.8 ? "strong" : p >= max * 0.45 ? "fair" : "weak");
 const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
 
 /** The full bank-side assessment, or {error}. Deterministic: same data in, same grade out. */
-export function creditAssessment(ctx: Ctx, cid: string | null): Row {
+export function creditAssessment(ctx: Ctx, cid: string | null, opts: { audience?: "bank" | "sme" } = {}): Row {
+  // The SME view never touches 聯徵, even after the customer authorised the credit inquiry.
+  const useJcic = opts.audience !== "sme" && jcicAuthorised(ctx, cid);
   const hr = healthReport(ctx, cid);
   if ("error" in hr) return hr;
   const p = one(ctx, "SELECT * FROM company_profiles WHERE customer_id=?", cid) as Row;
@@ -51,7 +63,10 @@ export function creditAssessment(ctx: Ctx, cid: string | null): Row {
   const loan = c?.loan ? (JSON.parse(String(c.loan)) as Row) : null;
   const loanAmt = loan ? Number(loan.amount) : 0;
   const payment = loan ? Math.round(annuityPayment(loanAmt, LOAN_RATE, LOAN_TERM_MONTHS)) : 0;
-  const bureau = one(ctx, "SELECT * FROM credit_bureau WHERE customer_id=?", cid) ?? { debt_balance: 0, late_12m: 0, bounced: 0, inquiries_3m: 0, note: "查無資料" };
+  const bureau = useJcic ? (one(ctx, "SELECT * FROM credit_bureau WHERE customer_id=?", cid) ?? { debt_balance: 0, late_12m: 0, bounced: 0, inquiries_3m: 0, note: "查無資料" }) : null;
+  const obDebt = Number(p.debt_service_monthly ?? 0) * OB_DEBT_MONTHS;
+  const debtBalance = bureau ? Number(bureau.debt_balance) : obDebt;
+  const debtSrc = bureau ? "jcic" : "ob";
   const factors: Factor[] = [];
   const F = (f: Omit<Factor, "level">) => factors.push({ ...f, level: lvl(f.points, f.max) });
 
@@ -63,12 +78,13 @@ export function creditAssessment(ctx: Ctx, cid: string | null): Row {
     improve_zh: dp < 25 ? "提高毛利或降低固定支出，可提升每月可還款能力" : null,
     improve_en: dp < 25 ? "Raising margins or trimming fixed costs lifts monthly debt-service capacity" : null, external: false, src: ["einv", "ob", "calc"] });
   // 2. Leverage
-  const lev = revenue > 0 ? (Number(bureau.debt_balance) + loanAmt) / revenue : 1;
+  const lev = revenue > 0 ? (debtBalance + loanAmt) / revenue : 1;
   const lp = lev < 0.1 ? 15 : lev < 0.25 ? 10 : lev < 0.5 ? 5 : 1;
   F({ key: "leverage", label_zh: "負債比（負債 ÷ 營收）", label_en: "Leverage (debt ÷ revenue)", display: pct(lev), points: lp, max: 15,
-    reason_zh: `既有借款 NT$${fmt0(Number(bureau.debt_balance))}＋本次 NT$${fmt0(loanAmt)}，年營收 NT$${fmt0(revenue)}`,
+    reason_zh: bureau ? `既有借款（聯徵）NT$${fmt0(debtBalance)}＋本次 NT$${fmt0(loanAmt)}，年營收 NT$${fmt0(revenue)}`
+      : `既有借款（依他行還款推估）NT$${fmt0(debtBalance)}＋本次 NT$${fmt0(loanAmt)}，年營收 NT$${fmt0(revenue)}`,
     improve_zh: lp < 15 ? "降低既有借款餘額可改善此因子" : null, improve_en: lp < 15 ? "Paying down existing borrowing improves this factor" : null,
-    external: false, src: ["jcic", "f401", "calc"] });
+    external: false, src: [debtSrc, "f401", "calc"] });
   // 3. Receivables (days and overdue share)
   const ar = all(ctx, "SELECT * FROM invoices WHERE customer_id=? AND kind='ar' AND status='open'", cid);
   const ck = computeCheckup(ctx, cid);
@@ -89,12 +105,16 @@ export function creditAssessment(ctx: Ctx, cid: string | null): Row {
   F({ key: "stability", label_zh: "營收穩定度", label_en: "Revenue stability", display: `變異係數 ${pct(cv)}`, points: sp, max: 15,
     reason_zh: `近 ${sales.length} 期 401 銷售額波動`, improve_zh: sp < 15 ? "分散客戶與季節性，可提高營收穩定度" : null,
     improve_en: sp < 15 ? "Spreading customers and seasons steadies revenue" : null, external: false, src: ["f401", "calc"] });
-  // 5. 聯徵 history (staff only)
-  let jp = Number(bureau.late_12m) === 0 && Number(bureau.bounced) === 0 ? 15 : Number(bureau.late_12m) <= 1 && Number(bureau.bounced) === 0 ? 9 : 2;
-  if (Number(bureau.inquiries_3m) > 3) jp = Math.max(0, jp - 3);
-  F({ key: "jcic", label_zh: "聯徵信用紀錄", label_en: "Credit bureau (JCIC) history", display: `遲繳 ${String(bureau.late_12m)}；退票 ${String(bureau.bounced)}；近 3 月查詢 ${String(bureau.inquiries_3m)}`,
-    points: jp, max: 15, reason_zh: String(bureau.note), improve_zh: jp < 15 ? "按時繳款並減少短期多家申貸" : null,
-    improve_en: jp < 15 ? "Pay on time and avoid many applications in a short period" : null, external: false, src: ["jcic"] });
+  // 5. 聯徵 history: only after the credit-inquiry consent; before that it is shown as pending and left out of the score.
+  if (bureau) {
+    let jp = Number(bureau.late_12m) === 0 && Number(bureau.bounced) === 0 ? 15 : Number(bureau.late_12m) <= 1 && Number(bureau.bounced) === 0 ? 9 : 2;
+    if (Number(bureau.inquiries_3m) > 3) jp = Math.max(0, jp - 3);
+    F({ key: "jcic", label_zh: "聯徵信用紀錄", label_en: "Credit bureau (JCIC) history", display: `遲繳 ${String(bureau.late_12m)}；退票 ${String(bureau.bounced)}；近 3 月查詢 ${String(bureau.inquiries_3m)}`,
+      points: jp, max: 15, reason_zh: String(bureau.note), improve_zh: null, improve_en: null, external: false, src: ["jcic"] });
+  } else if (opts.audience !== "sme") {
+    factors.push({ key: "jcic", label_zh: "聯徵信用紀錄", label_en: "Credit bureau (JCIC) history", display: "待授權查詢", points: 0, max: 0, level: "fair",
+      reason_zh: "客戶申請貸款並同意聯徵查詢後，由行員查詢；未納入評分", improve_zh: null, improve_en: null, external: false, src: ["jcic"], pending: true } as Factor);
+  }
   // 6. Industry risk
   const ir = INDUSTRY_RISK[String(p.industry_code)] ?? { level: "medium", points: 6, note: "查無同業分類（示範）" };
   F({ key: "industry", label_zh: "產業風險", label_en: "Industry risk", display: { low: "低", medium: "中", high: "高" }[ir.level], points: ir.points, max: 10,
@@ -115,7 +135,7 @@ export function creditAssessment(ctx: Ctx, cid: string | null): Row {
   if (topShare >= 0.2) alerts.push({ zh: `最大客戶占營收 ${pct(topShare)}：集中度風險`, level: "medium" });
   for (const a of externalAlerts(factors)) alerts.push(a);
   const products: Row[] = [
-    { product: "信保「即時保」週轉金", fit: loanAmt <= INSTANT_GUARANTEE_CAP && Number(bureau.debt_balance) < 1_000_000,
+    { product: "信保「即時保」週轉金", fit: loanAmt <= INSTANT_GUARANTEE_CAP && debtBalance < 1_000_000,
       reason: loanAmt <= INSTANT_GUARANTEE_CAP ? "首次送保、NT$100 萬以內、保證成數 95%（示範）" : "申貸額超過即時保上限" },
     { product: "一般週轉金貸款", fit: grade <= "C", reason: grade <= "C" ? `評等 ${grade}，可依額度承作` : `評等 ${grade}，建議搭配擔保或信保` },
     { product: "應收帳款承購", fit: arOpen > 0 && (share >= 0.25 || topShare >= 0.2),
@@ -125,6 +145,7 @@ export function creditAssessment(ctx: Ctx, cid: string | null): Row {
     customer_id: cid, company: p.company, score, grade, rate_band: RATE_BAND[grade], suggested_limit: limit, requested: loanAmt || null,
     limit_basis: `取低者：DSCR ≥ 1.25 可負擔額 NT$${fmt0(affordable)} × 評等係數 ${LIMIT_FACTOR[grade]}；年營收 30% 上限 NT$${fmt0(revenueCap)}（示範）`,
     factors, alerts, products, demo: true,
+    jcic: bureau ? "authorised" : "pending", jcic_line: JCIC_LINE,
     note: "透明計分卡（示範）：每一因子顯示分數與理由；授信決定由行員作成，AI 不核准。",
   };
 }
@@ -148,7 +169,7 @@ function getCreditFactors(ctx: Ctx, s: Session): Row {
   const e = needVerified(s);
   if (e) return e;
   if (!one(ctx, "SELECT 1 AS x FROM company_profiles WHERE customer_id=?", s.customer_id)) return { error: "NOT_BUSINESS_CUSTOMER" };
-  return smeFactors(creditAssessment(ctx, s.customer_id));
+  return smeFactors(creditAssessment(ctx, s.customer_id, { audience: "sme" }));
 }
 
 export const TOOLS: Record<string, Tool> = {

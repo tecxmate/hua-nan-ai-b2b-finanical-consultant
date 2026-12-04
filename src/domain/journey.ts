@@ -9,7 +9,7 @@ import { isExternal, maskAcct, needVerified } from "./bank.ts";
 import { consentRow, consentValid, grantConsent } from "./consent.ts";
 import { registerExecutor } from "./gateway.ts";
 import { createChangeRequest } from "./review.ts";
-import { creditAssessment } from "./credit.ts";
+import { creditAssessment, JCIC_SOURCE } from "./credit.ts";
 import { OTHER_BANK_A_SOURCE } from "./sme.ts";
 
 type A = Record<string, unknown>;
@@ -756,6 +756,8 @@ function executeLoanEsign(ctx: Ctx, ap: Row): Row {
   const loan: Row = { ...(parse(c.loan) as Row), amount: Number(p.amount) };
   const missing = ((loan.documents as Row[]) ?? []).filter((x) => x.status === "missing").map((x) => String(x.doc));
   const ck = parse(c.checkup) as Row;
+  // The loan e-sign includes the separate credit-inquiry (聯徵) consent: only now may credit review read the bureau.
+  grantConsent(ctx, ap.customer_id as string, JCIC_SOURCE, ["credit_report"], "授信審查（聯徵查詢：公司、負責人、配偶）", 180);
   const memo = creditMemo(ctx, c, Number(p.amount));
   const crId = createChangeRequest(ctx, {
     session: String(ap.session), customer_id: ap.customer_id as string, action: "sme_credit_review",

@@ -160,7 +160,7 @@
       const [c, i] = LV[f.level] || ['', '·'];
       const imp = en() ? f.improve_en : f.improve_zh;
       return `<li class="tc-chk ${c}"><b>${i}</b><span>${esc(en() ? f.label_en : f.label_zh)}${f.external ? ` <small class="mut">${esc(t('c.ext'))}</small>` : ''}
-        <small>${esc(f.display || '')}${bank && f.reason_zh ? ' · ' + esc(f.reason_zh) : ''}</small>${imp ? `<small class="tc-imp">→ ${esc(imp)}</small>` : ''}</span>${bank ? `<em class="tc-pts">${esc(f.points)}/${esc(f.max)}</em>` : ''}</li>`;
+        <small>${esc(f.display || '')}${bank && f.reason_zh ? ' · ' + esc(f.reason_zh) : ''}</small>${imp ? `<small class="tc-imp">→ ${esc(imp)}</small>` : ''}</span>${bank ? `<em class="tc-pts">${f.pending ? '—' : `${esc(f.points)}/${esc(f.max)}`}</em>` : ''}</li>`;
     }).join('');
     if (!bank) return head(t('c.credsme'), d.company || '', d.demo) + `<div class="tc-body"><ul class="tc-chks">${factors}</ul></div>` + foot(null, t('c.credsmefoot'));
     const alerts = arr(d.alerts).map(a => `<li class="tc-chk ${a.level === 'high' ? 'bad' : 'warn'}"><b>!</b><span>${esc(a.zh)}</span></li>`).join('');
@@ -171,7 +171,7 @@
     return head(t('c.credbank'), d.company || '', true) + `<div class="tc-body">${table}<p class="mut sm">${esc(d.limit_basis || '')}</p>
       <h4 class="tc-h4">${esc(t('c.factors'))}</h4><ul class="tc-chks">${factors}</ul>
       <h4 class="tc-h4">${esc(t('c.alerts'))}</h4><ul class="tc-chks">${alerts}</ul>
-      <h4 class="tc-h4">${esc(t('c.products'))}</h4><ul class="tc-chks">${prods}</ul></div>` + foot(null, t('c.officer'));
+      <h4 class="tc-h4">${esc(t('c.products'))}</h4><ul class="tc-chks">${prods}</ul><p class="tc-jcic">${esc(d.jcic_line || '聯徵資料僅用於授信審查，不回流行銷')}</p></div>` + foot(null, t('c.officer'));
   }
 
   // ---------- external_profile: sparkline, 4 quarters, registry, news signals ----------

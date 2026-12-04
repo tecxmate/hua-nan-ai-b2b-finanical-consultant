@@ -1772,8 +1772,10 @@ test("credit: transparent scorecard → grade, limit, rate band, alerts, product
   ex(db, sid, "precheck_sme_loan", {});
   const a = rt.consoleSnapshot(db, T0).sme_cases[0].credit;
   const pts = Object.fromEntries(a.factors.map((f) => [f.key, f.points]));
-  assert.deepEqual(pts, { dscr: 12, leverage: 15, receivables: 8, stability: 15, jcic: 15, industry: 6 });
-  assert.equal(a.score, 71);
+  assert.deepEqual(pts, { dscr: 12, leverage: 15, receivables: 8, stability: 15, jcic: 0, industry: 6 });
+  assert.equal(a.factors.find((f) => f.key === "jcic").display, "待授權查詢"); // 聯徵 not read before the credit-inquiry consent
+  assert.equal(a.jcic, "pending");
+  assert.equal(a.score, 66); // 56 / 85
   assert.equal(a.grade, "C");
   assert.equal(a.rate_band, "2.9–3.6%");
   assert.equal(a.suggested_limit, 550_000); // 690k × 0.8, floored
@@ -1809,6 +1811,34 @@ test("credit: grade, score, limit and rate band never reach customer or MCP path
   // the officer's review item (staff route) does carry the bank view
   const crq = rt.listChangeRequests(db, null).find((c) => c.action === "sme_credit_review");
   if (crq) assert.match(String(crq.after.評等), /^[A-E]/);
+});
+
+test("聯徵 firewall: never on the opportunity/customer side; bank reads it only after the loan e-sign with credit-inquiry consent", () => {
+  const db = fresh();
+  const sid = verify(db, "jf", "0922555777", "1983-09-17");
+  const bureau = /他行信用貸款 1 筆|late_12m|bounced|inquiries_3m|"debt_balance"|聯徵）NT\$|遲繳 0/;
+  const flow = [["start_business_checkup", { consent_confirmed: true }], ["business_health_report"], ["get_credit_factors"], ["create_service_plan"],
+    ["precheck_sme_loan"], ["get_service_plan"], ["request_rm"]];
+  for (const [name, args] of flow) {
+    const r = ex(db, sid, name, args ?? {});
+    assert.ok(!bureau.test(JSON.stringify(r.output)), `${name} leaks 聯徵: ${JSON.stringify(r.output).match(bureau)}`);
+    assert.ok(!bureau.test(JSON.stringify(rt.cardFor(db, sid, name, r.output, T0) ?? {})), `${name} card leaks 聯徵`);
+  }
+  assert.equal(rt.consoleSnapshot(db, T0).sme_cases[0].credit.jcic, "pending");
+  // loan e-sign = the separate credit-inquiry consent → the bank view may now read 聯徵
+  const la = ex(db, sid, "apply_sme_loan", {});
+  rt.decideApproval(db, la.approval.approval_id, true, la.approval.confirm_code ?? db.all("SELECT confirm_code FROM approvals WHERE id=?", la.approval.approval_id)[0].confirm_code, T0);
+  assert.ok(db.all("SELECT * FROM consents WHERE customer_id='C007' AND source='jcic' AND revoked IS NULL").length === 1);
+  const a = rt.consoleSnapshot(db, T0).sme_cases[0].credit;
+  assert.equal(a.jcic, "authorised");
+  assert.equal(a.factors.find((f) => f.key === "jcic").points, 15);
+  assert.equal(a.jcic_line, "聯徵資料僅用於授信審查，不回流行銷");
+  // …but the SME side still never sees it
+  for (const name of ["get_credit_factors", "business_health_report", "get_service_plan"]) {
+    const o = ex(db, sid, name).output;
+    assert.ok(!bureau.test(JSON.stringify(o)), `${name} leaks 聯徵 after consent`);
+  }
+  assert.ok(!bureau.test(JSON.stringify(rt.caseForSession(db, sid, T0))));
 });
 
 test("external: one listed demo case (C008) → public profile card and bank-side external factors", () => {

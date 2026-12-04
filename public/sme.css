@@ -215,3 +215,5 @@ body.tab-chat .ws { display:none; }
 
 .ws-f input { width:100%; min-width:0; box-sizing:border-box; }
 .ws-f { min-width:0; }
+
+.tc-jcic { margin:10px 0 0; font-size:12px; font-weight:600; color:var(--ink-2); border-left:3px solid var(--purple); padding-left:8px; }
