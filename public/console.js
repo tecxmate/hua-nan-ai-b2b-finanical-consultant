@@ -59,6 +59,28 @@ function setTable(id, head, rows, cols) {
   const el = $(id); if (!el) return;
   const th = head ? '<thead><tr>' + head.map(h => Array.isArray(h) ? `<th class="${h[1]}">${esc(bi(h[0]))}</th>` : `<th>${esc(bi(h))}</th>`).join('') + '</tr></thead>' : '';
   el.innerHTML = th + '<tbody>' + (rows.join('') || `<tr><td colspan="${cols}" class="empty">${bi('尚無資料 Nothing yet')}</td></tr>`) + '</tbody>';
+  colResize(el);
+}
+// Drag a column edge to widen it; widths are remembered per table.
+function colResize(t) {
+  if (!t || !t.tHead) return;
+  const key = 'colw:' + t.id; let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(key) || '{}') || {}; } catch (e) {}
+  t.classList.add('rzt');
+  [...t.tHead.rows[0].cells].forEach((th, i) => {
+    if (saved[i]) th.style.width = saved[i] + 'px';
+    if (th.querySelector('.rz')) return;
+    const h = document.createElement('span'); h.className = 'rz'; h.setAttribute('aria-hidden', 'true'); th.appendChild(h);
+    h.addEventListener('pointerdown', e => {
+      e.preventDefault(); h.setPointerCapture(e.pointerId);
+      const x0 = e.clientX, w0 = th.getBoundingClientRect().width; t.classList.add('rzing');
+      const mv = ev => { th.style.width = Math.max(48, w0 + ev.clientX - x0) + 'px'; };
+      const up = () => { h.removeEventListener('pointermove', mv); h.removeEventListener('pointerup', up); t.classList.remove('rzing');
+        saved[i] = Math.round(th.getBoundingClientRect().width); try { localStorage.setItem(key, JSON.stringify(saved)); } catch (e) {} };
+      h.addEventListener('pointermove', mv); h.addEventListener('pointerup', up);
+    });
+    h.addEventListener('dblclick', () => { th.style.width = ''; delete saved[i]; try { localStorage.setItem(key, JSON.stringify(saved)); } catch (e) {} });
+  });
 }
 function safe(fn) { try { fn(); } catch (e) { console.warn(e); } }
 const mask = a => { const s = String(a ?? ''); const n = s.replace(/\D/g, '').length; if (n < 9) return s; let k = 0; return s.replace(/\d/g, c => (k++ < 4 || k > n - 4) ? c : '*'); };

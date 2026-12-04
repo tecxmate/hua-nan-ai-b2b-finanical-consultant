@@ -20,3 +20,12 @@ html:not([lang^="zh"]) #system [lang="zh"], html:not([lang^="zh"]) .sys-index [l
 #system .live-t { font-size:12px; color:var(--success, #1f8a4c); }
 #system .tw { overflow-x:auto; }
 @media (max-width: 900px) { #system .sys-stats { grid-template-columns:1fr 1fr; row-gap:16px; } #system .sys-stats .st:nth-child(3) { border-left:0; padding-left:0; } }
+/* Resizable columns: drag the right edge of a header; double-click to reset */
+#system table.rzt { table-layout:auto; width:max-content; min-width:100%; }
+#system table.rzt th { position:relative; }
+#system table.rzt td, #system table.rzt th { white-space:normal; overflow-wrap:anywhere; text-overflow:clip; }
+#system table.rzt td.t, #system table.rzt td.num, #system table.rzt td.nowrap { white-space:nowrap; }
+#system .rz { position:absolute; top:0; right:-4px; width:8px; height:100%; cursor:col-resize; z-index:2; touch-action:none; }
+#system .rz::after { content:""; position:absolute; top:25%; bottom:25%; left:3px; width:2px; background:var(--border); border-radius:1px; opacity:0; transition:opacity .15s; }
+#system th:hover .rz::after, #system .rzing .rz::after { opacity:1; background:var(--purple); }
+#system .rzing { user-select:none; cursor:col-resize; }
