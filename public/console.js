@@ -50,10 +50,15 @@ $('reset').onclick = async () => {
 };
 
 // ---------- tables ----------
+const isZh = () => (document.documentElement.lang || '').startsWith('zh');
+const HZH = { '#':'#', payee:'收款人', amount:'金額', status:'狀態', expires:'到期', customer:'客戶', source:'來源', scopes:'範圍', time:'時間', phone:'手機', message:'內容', session:'對話', tool:'工具', result:'結果', kind:'類型', priority:'優先', summary:'摘要', card:'卡號', owner:'持有人', product:'產品', id:'編號', name:'名稱', segment:'分群', tags:'標籤', RFM:'RFM', '經辦 → 放行':'經辦 → 放行' };
+const HEN = { '經辦 → 放行':'Maker → checker' };
+// One language at a time: "中文 English" → the part for the current language; bare headers translated.
+function bi(s) { s = String(s ?? ''); const m = s.match(/^(.*?[\u3400-\u9fff][^A-Za-z]*?)\s+([A-Za-z].*)$/); if (m) return isZh() ? m[1].trim() : m[2].trim(); if (isZh()) return HZH[s] || s; return HEN[s] || s; }
 function setTable(id, head, rows, cols) {
   const el = $(id); if (!el) return;
-  const th = head ? '<thead><tr>' + head.map(h => Array.isArray(h) ? `<th class="${h[1]}">${h[0]}</th>` : `<th>${h}</th>`).join('') + '</tr></thead>' : '';
-  el.innerHTML = th + '<tbody>' + (rows.join('') || `<tr><td colspan="${cols}" class="empty">尚無資料 Nothing yet</td></tr>`) + '</tbody>';
+  const th = head ? '<thead><tr>' + head.map(h => Array.isArray(h) ? `<th class="${h[1]}">${esc(bi(h[0]))}</th>` : `<th>${esc(bi(h))}</th>`).join('') + '</tr></thead>' : '';
+  el.innerHTML = th + '<tbody>' + (rows.join('') || `<tr><td colspan="${cols}" class="empty">${bi('尚無資料 Nothing yet')}</td></tr>`) + '</tbody>';
 }
 function safe(fn) { try { fn(); } catch (e) { console.warn(e); } }
 const mask = a => { const s = String(a ?? ''); const n = s.replace(/\D/g, '').length; if (n < 9) return s; let k = 0; return s.replace(/\d/g, c => (k++ < 4 || k > n - 4) ? c : '*'); };
@@ -100,7 +105,7 @@ const seen = new Set(); let first = true;
 function feed(j) {
   const rows = arr(j.gateway_log);
   const el = $('gwfeed');
-  if (!rows.length) { el.innerHTML = '<li class="empty">尚無決策。用手機或 MCP 代理發起一個動作。No decisions yet: act from a phone or an MCP agent.</li>'; first = false; return; }
+  if (!rows.length) { el.innerHTML = '<li class="empty">' + (isZh() ? '尚無決策。' : 'No decisions yet.') + '</li>'; first = false; return; }
   el.innerHTML = rows.map(g => {
     const key = String(g.id ?? (g.ts + g.action));
     const fresh = !first && !seen.has(key); seen.add(key);
@@ -129,24 +134,24 @@ async function refresh() {
   safe(() => feed(j));
   safe(() => setTable('appr', ['#', 'payee', ['amount', 'num'], '經辦 → 放行', 'status', 'expires'],
     arr(j.approvals).map(a => { const s = String(a.status ?? ''); const cls = s === 'approved' ? 'st-ok' : s === 'pending' ? 'st-pend' : 'st-bad';
-      const word = a.status_zh ? `${a.status_zh} ${s}` : ({ approved:'已放行 approved', pending:'待放行 pending', rejected:'已退回 rejected', expired:'已逾時 expired' }[s] || s);
+      const word = a.status_zh ? (isZh() ? a.status_zh : s) : ({ approved:bi('已放行 approved'), pending:bi('待放行 pending'), rejected:bi('已退回 rejected'), expired:bi('已逾時 expired') }[s] || s);
       return `<tr><td class="t">${esc(a.id ?? a.approval_id)}</td><td>${esc(a.payee)}<div class="mut sm">${esc(a.summary)}</div></td><td class="num">${a.amount != null ? ntd(a.amount) : '—'}</td><td class="nowrap">${esc(a.role_maker || 'AI')} → ${esc(a.role_checker || '—')}</td><td class="${cls} nowrap">${esc(word)}</td><td class="t">${esc(tm(a.expires_at))}</td></tr>`; }), 6));
   safe(() => {
     const today = TZ_DAY || new Date().toISOString().slice(0, 10);
-    setTable('payees', ['戶名 name', '帳號 account', '生效日 effective', '狀態 status'], arr(j.payees).map(p => {
+    setTable('payees', [bi('戶名 name'), bi('帳號 account'), bi('生效日 effective'), bi('狀態 status')], arr(j.payees).map(p => {
       const eff = String(p.effective_date ?? '').slice(0, 10);
-      const st = p.watchlist ? ['st-bad', '警示帳戶 watchlist'] : p.status ? [/生效|active/i.test(p.status) && !/未/.test(p.status) ? 'st-ok' : 'st-pend', p.status] : eff && eff <= today ? ['st-ok', '生效 effective'] : ['st-pend', '未生效 not yet'];
-      return `<tr><td>${esc(p.name)}<div class="mut sm">${esc(p.channel === 'branch' ? '臨櫃約定 branch' : p.channel === 'online' ? '網路約定 online' : p.channel || '')}${p.bank_code ? ' · ' + esc(p.bank_code) : ''} · ${esc(p.customer_id || '')}</div></td><td class="t">${esc(mask(p.account ?? p.account_masked))}</td><td class="t">${esc(eff || '—')}</td><td class="${st[0]} nowrap">${esc(st[1])}</td></tr>`; }), 4);
+      const st = p.watchlist ? ['st-bad', bi('警示帳戶 watchlist')] : p.status ? [/生效|active/i.test(p.status) && !/未/.test(p.status) ? 'st-ok' : 'st-pend', p.status] : eff && eff <= today ? ['st-ok', bi('生效 effective')] : ['st-pend', bi('未生效 not yet')];
+      return `<tr><td>${esc(p.name)}<div class="mut sm">${esc(p.channel === 'branch' ? bi('臨櫃約定 branch') : p.channel === 'online' ? bi('網路約定 online') : p.channel || '')}${p.bank_code ? ' · ' + esc(p.bank_code) : ''} · ${esc(p.customer_id || '')}</div></td><td class="t">${esc(mask(p.account ?? p.account_masked))}</td><td class="t">${esc(eff || '—')}</td><td class="${st[0]} nowrap">${esc(st[1])}</td></tr>`; }), 4);
   });
   safe(() => setTable('consents', ['customer', 'source', 'scopes', 'expires', 'status'],
-    arr(j.consents).map(c => { const rv = c.revoked && c.revoked !== '0'; return `<tr><td>${esc(c.customer_id)}</td><td>${esc(c.source)}<div class="mut sm">${esc(c.purpose)}</div></td><td>${esc(list(c.scopes))}</td><td class="t">${esc(String(c.expires ?? '').slice(0, 10))}</td><td class="${rv || c.active === false ? 'st-bad' : 'st-ok'} nowrap">${rv ? '已撤銷 revoked' : c.active === false ? '已過期 expired' : '有效 active'}</td></tr>`; }), 5));
+    arr(j.consents).map(c => { const rv = c.revoked && c.revoked !== '0'; return `<tr><td>${esc(c.customer_id)}</td><td>${esc(c.source)}<div class="mut sm">${esc(c.purpose)}</div></td><td>${esc(list(c.scopes))}</td><td class="t">${esc(String(c.expires ?? '').slice(0, 10))}</td><td class="${rv || c.active === false ? 'st-bad' : 'st-ok'} nowrap">${rv ? bi('已撤銷 revoked') : c.active === false ? bi('已過期 expired') : bi('有效 active')}</td></tr>`; }), 5));
   safe(() => setTable('sms', ['time', 'phone', 'message'], arr(j.sms).map(m => `<tr><td class="t">${esc(tm(m.ts))}</td><td class="t">${esc(m.phone)}</td><td class="smsbody">${esc(m.body)}</td></tr>`), 3));
   safe(() => setTable('audit', ['time', 'session', 'tool', 'result'],
-    arr(j.audit).map(a => `<tr><td class="t">${esc(tm(a.ts))}</td><td class="t">${esc(a.session || a.customer_id || '—')}</td><td>${esc(a.tool)}<br><code>${esc(a.args)}</code></td><td class="${a.outcome === 'ok' ? 'st-ok' : /error|fail|denied|block/i.test(String(a.outcome)) ? 'st-bad' : 'st-pend'}">${esc(a.outcome === 'LOCKED' ? '舊版鎖定（已停用）' : a.outcome)}</td></tr>`), 4));
+    arr(j.audit).map(a => `<tr><td class="t">${esc(tm(a.ts))}</td><td class="t">${esc(a.session || a.customer_id || '—')}</td><td>${esc(a.tool)}<br><code>${esc(a.args)}</code></td><td class="${a.outcome === 'ok' ? 'st-ok' : /error|fail|denied|block/i.test(String(a.outcome)) ? 'st-bad' : 'st-pend'}">${esc(a.outcome === 'LOCKED' ? (isZh() ? '舊版鎖定（已停用）' : 'Legacy lock (removed)') : a.outcome)}</td></tr>`), 4));
   safe(() => setTable('tickets', ['#', 'customer', 'kind', 'priority', 'summary', 'status'],
     arr(j.tickets).map(t => `<tr><td class="t">${esc(t.id)}</td><td>${esc(t.customer_id)}</td><td>${esc(t.kind)}</td><td>${esc(t.priority)}</td><td>${esc(t.summary)}</td><td>${esc(t.status)}</td></tr>`), 6));
   safe(() => setTable('cards', ['card', 'owner', 'product', 'status'],
-    arr(j.cards).map(c => `<tr><td class="t">${esc(c.no)}</td><td>${esc(c.customer_id)}</td><td>${esc(c.product)}</td><td class="${c.status === 'frozen' ? 'st-bad' : 'st-ok'}">${esc(c.status === 'frozen' ? '已凍結 frozen' : c.status === 'active' ? '正常 active' : c.status)}</td></tr>`), 4));
+    arr(j.cards).map(c => `<tr><td class="t">${esc(c.no)}</td><td>${esc(c.customer_id)}</td><td>${esc(c.product)}</td><td class="${c.status === 'frozen' ? 'st-bad' : 'st-ok'}">${esc(c.status === 'frozen' ? bi('已凍結 frozen') : c.status === 'active' ? bi('正常 active') : c.status)}</td></tr>`), 4));
   safe(() => setTable('custs', ['id', 'name', 'segment', 'tags', 'RFM'],
     arr(j.customers).map(c => { const r = c.rfm || {}; return `<tr><td class="t">${esc(c.id)}</td><td>${esc(c.name)}</td><td>${esc(c.segment)}</td><td class="mut">${esc(c.tags)}</td><td class="t">R${esc(r.R)} F${esc(r.F)} M${esc(r.M)}</td></tr>`; }), 5));
   safe(() => autoTable('transfers', arr(j.transfers), ['id', 'ts', 'created', 'customer_id', 'from_account', 'payee', 'to_account', 'payee_account', 'amount', 'channel', 'status'], 'n-transfers'));
@@ -169,8 +174,8 @@ const fmtM = v => { const a = Math.abs(v); const s = a >= 1e6 ? (a / 1e6).toFixe
 let lastDraw = null;
 let rsT; window.addEventListener('resize', () => { clearTimeout(rsT); rsT = setTimeout(() => { if (lastDraw) drawChart(...lastDraw); }, 150); });
 function drawChart(base, delay) {
-  const S = [{ pts: base, stroke: 'var(--purple)', text: 'var(--purple-dark)', name: '準時 on-time' },
-             { pts: delay, stroke: 'var(--danger)', text: 'var(--danger)', name: '延遲 50% delay' }].filter(s => s.pts);
+  const S = [{ pts: base, stroke: 'var(--purple)', text: 'var(--purple-dark)', name: bi('準時 on-time') },
+             { pts: delay, stroke: 'var(--danger)', text: 'var(--danger)', name: isZh() ? '延遲 50%' : '50% delay' }].filter(s => s.pts);
   if (!S.length) { $('cfchart').innerHTML = '<div class="empty">預測暫無資料 Forecast unavailable</div>'; return; }
   const cw = ($('cfchart').clientWidth || 720); const W = Math.max(340, Math.min(900, cw)), H = W < 520 ? 240 : 260, L = 52, R = W < 520 ? 112 : 150, T = 16, B = 34;
   lastDraw = [base, delay];
@@ -227,7 +232,7 @@ async function refreshForecast() {
   try {
     drawChart(seriesOf(b), seriesOf(d));
     const neg = d && d.first_negative_day;
-    $('cfmeta').textContent = neg ? `· 延遲情境第 ${neg} 天轉負 goes negative on day ${neg}` : '';
+    $('cfmeta').textContent = neg ? (isZh() ? `· 延遲情境第 ${neg} 天轉負` : `· goes negative on day ${neg} if collections slip`) : '';
   } catch (e) { console.warn(e); }
 }
 
@@ -459,26 +464,27 @@ $('dr-reject').onclick = () => decideCR(false);
 
 // ---------- AI 修正率 Correction rate ----------
 const AUTONOMY = { auto:['on', '自動 auto'], one_click:['warn', '一鍵核准 one-click'], human_led:['bad', '人工主導 human-led'] };
+const autoLabel = s => bi(s);
 const pct = (n, d) => d ? Math.round(n / d * 100) : 0;
 async function refreshStats() {
   try {
     const r = await fetch('/api/review/stats', { cache:'no-store' }); if (!r.ok) return;
     const j = await r.json();
     const rows = Array.isArray(j) ? j : arr(j && (j.stats || j.actions));
-    setTable('corrt', ['動作 action', ['decided', 'num'], '原樣 / 修改 / 退回 as-is / edited / rejected', ['修正率 rate', 'num'], '自主層級 autonomy', '建議 recommendation'],
+    setTable('corrt', [bi('動作 action'), [isZh() ? '已決定' : 'Decided', 'num'], isZh() ? '原樣 / 修改 / 退回' : 'As-is / edited / rejected', [bi('修正率 rate'), 'num'], bi('自主層級 autonomy'), bi('建議 recommendation')],
       rows.map(s => {
         const d = Number(s.decided) || 0, a = Number(s.accepted_as_is) || 0, e = Number(s.accepted_with_edits) || 0, x = Number(s.rejected) || 0;
         const rate = s.correction_rate != null ? Number(s.correction_rate) : (d ? (e + x) / d : 0);
         const [ac, aw] = AUTONOMY[s.autonomy] || ['off', s.autonomy || '—'];
         const simN = Number(s.simulated_decided) || 0, live = s.live_decided != null ? Number(s.live_decided) : null;
-        const sim = s.simulated || simN ? `<span class="pill demo" title="${esc(s.simulated_label || '模擬試行資料（示範）')}">示範</span>` : '';
+        const sim = s.simulated || simN ? `<span class="pill demo">${isZh() ? '示範' : 'Demo'}</span>` : '';
         const rec = String(s.recommendation || '');
-        return `<tr><td><code class="act">${esc(s.action)}</code> ${sim}</td><td class="num">${d}${simN ? `<div class="barlbl">模擬 ${simN}${live != null ? ' + 實際 ' + live : ''}</div>` : ''}</td>
+        return `<tr><td><code class="act">${esc(s.action)}</code> ${sim}</td><td class="num">${d}${simN ? `<div class="barlbl">${isZh() ? '模擬' : 'Simulated'} ${simN}${live != null ? (isZh() ? ' + 實際 ' : ' + live ') + live : ''}</div>` : ''}</td>
           <td><div class="bar" role="img" aria-label="原樣 ${pct(a, d)}%，修改 ${pct(e, d)}%，退回 ${pct(x, d)}%"><i class="b-a" style="width:${pct(a, d)}%"></i><i class="b-e" style="width:${pct(e, d)}%"></i><i class="b-x" style="width:${pct(x, d)}%"></i></div>
-            <div class="barlbl">原樣 ${pct(a, d)}% · 修改 ${pct(e, d)}% · 退回 ${pct(x, d)}%</div></td>
+            <div class="barlbl">${isZh() ? `原樣 ${pct(a, d)}% · 修改 ${pct(e, d)}% · 退回 ${pct(x, d)}%` : `As-is ${pct(a, d)}% · edited ${pct(e, d)}% · rejected ${pct(x, d)}%`}</div></td>
           <td class="num ${rate > 0.1 ? 'st-bad' : rate < 0.02 && d ? 'st-ok' : ''}">${(rate * 100).toFixed(1)}%</td>
-          <td><span class="pill status ${ac}"><i class="dot"></i>${esc(aw)}</span></td>
-          <td class="${/提升/.test(rec) ? 'st-ok' : /降低/.test(rec) ? 'st-bad' : 'mut'}">${esc(rec || '維持 keep')}</td></tr>`;
+          <td><span class="pill status ${ac}"><i class="dot"></i>${esc(autoLabel(aw))}</span></td>
+          <td class="${/提升/.test(rec) ? 'st-ok' : /降低/.test(rec) ? 'st-bad' : 'mut'}">${esc(isZh() ? (rec || '維持') : (/提升/.test(rec) ? 'Can raise autonomy' : /降低/.test(rec) ? 'Should lower autonomy' : 'Keep'))}</td></tr>`;
       }), 6);
   } catch (e) {}
 }
@@ -495,11 +501,11 @@ async function refreshSessions() {
       const clerk = s.mode === 'clerk';
       const last = s.last_line || s.last || {};
       const lastText = typeof last === 'string' ? last : last.text || '';
-      return `<li class="${clerk ? 'clerk' : ''}"><div class="s-main"><div class="s-h"><b>${esc(s.customer_name || s.customer || s.customer_id || '未驗證 unverified')}</b><code>${esc(s.sid)}</code>${s.unread ? `<span class="pill unread">${esc(s.unread)} 未讀 unread</span>` : ''}</div>
+      return `<li class="${clerk ? 'clerk' : ''}"><div class="s-main"><div class="s-h"><b>${esc(s.customer_name || s.customer || s.customer_id || bi('未驗證 unverified'))}</b><code>${esc(s.sid)}</code>${s.unread ? `<span class="pill unread">${esc(s.unread)} ${bi('未讀 unread')}</span>` : ''}</div>
         <div class="s-last">${esc(lastText)}</div></div>
-        <span class="pill status ${clerk ? 'warn' : 'live'}"><i class="dot"></i>${clerk ? '行員主導 ' + esc(s.clerk || 'clerk') : 'AI 處理中 agent'}</span>
-        <button type="button" class="btn ${clerk ? 'secondary' : 'primary'} sm-btn" data-sid="${esc(s.sid)}" data-clerk="${clerk ? 1 : 0}">${clerk ? '開啟 Open' : '接手 Take over'}</button></li>`;
-    }).join('') : '<li class="empty">目前沒有對話 No live sessions</li>';
+        <span class="pill status ${clerk ? 'warn' : 'live'}"><i class="dot"></i>${clerk ? (isZh() ? '行員主導 ' : 'Officer: ') + esc(s.clerk || '') : bi('AI 處理中 agent')}</span>
+        <button type="button" class="btn ${clerk ? 'secondary' : 'primary'} sm-btn" data-sid="${esc(s.sid)}" data-clerk="${clerk ? 1 : 0}">${clerk ? bi('開啟 Open') : bi('接手 Take over')}</button></li>`;
+    }).join('') : '<li class="empty">' + bi('目前沒有對話 No live sessions') + '</li>';
     $('sesslist').querySelectorAll('button[data-sid]').forEach(b => b.onclick = () => takeover(b.dataset.sid, b.dataset.clerk === '1'));
   } catch (e) {}
 }
