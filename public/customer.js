@@ -232,6 +232,7 @@ async function send(text, channel, audioId) {
     if (j.verified) { setVerified(true); if (window.hideOtpBanner) hideOtpBanner(); }
     speak(j.speak || j.reply || '');
     if (j.quota && j.quota.left != null) setQuota(j.quota.left);
+    return j;
   } catch (e) {
     wait.remove(); add('msg bot', T('conn.err') + e);
     // The chat failed: the workspace on the left still works; nothing waits on the reply.
@@ -486,3 +487,38 @@ window.addEventListener('langchange', () => {
   if (!listening) input.placeholder = PH();
 });
 
+
+// ---------- 模擬: one key types and sends the whole story, waiting for each reply (press again to stop) ----------
+(() => {
+  const btn = document.getElementById('simpill'); if (!btn) return;
+  const SCRIPTS = {
+    retail: { zh: ['我昨天在小林食堂刷了 2,500 元，好像被扣兩次。', '那東橫INN 3,200 那筆也是重複扣款嗎？', '好，小林食堂第二筆幫我申請爭議。'],
+              en: ['I paid NT$2,500 at 小林食堂 yesterday and I think I was charged twice.', 'Is the 東橫INN NT$3,200 one a duplicate too?', 'OK, please dispute the second 小林食堂 charge.'] },
+    sme:    { zh: ['下個月要付日本供應商 ¥3,000,000 貨款，但現金好像不夠。', '幫我預審週轉金。', '好，幫我準備外匯匯款。'],
+              en: ['We must pay a Japanese supplier ¥3,000,000 next month, but cash looks tight.', 'Please pre-check a working-capital loan.', 'OK, please prepare the FX payment.'] },
+  };
+  const AS = new URLSearchParams(location.search).get('as');
+  const story = () => SCRIPTS[AS === 'lin' ? 'retail' : 'sme'][LANG === 'en' ? 'en' : 'zh'];
+  const pause = ms => new Promise(r => setTimeout(r, ms));
+  let running = false;
+  const label = () => { btn.textContent = running ? (LANG === 'en' ? 'Stop' : '停止') : T('sim.pill'); btn.setAttribute('aria-pressed', String(running)); };
+  async function typeAndSend(text) {
+    ta.value = '';
+    for (const ch of text) { if (!running) return null; ta.value += ch; grow(); await pause(35); }
+    await pause(300); ta.value = ''; grow();
+    return send(text, 'text');
+  }
+  async function play() {
+    for (const line of story()) {
+      if (!running) break;
+      let j = await typeAndSend(line);
+      // Not signed in yet: read the simulated SMS code and send it, then carry on.
+      const code = j && j.demo_sms && String(j.demo_sms).match(/(\d{6})/);
+      if (running && code && !j.verified) j = await typeAndSend((LANG === 'en' ? 'Code ' : '驗證碼 ') + code[1]);
+      await pause(1800);
+    }
+    running = false; label();
+  }
+  btn.onclick = e => { e.stopPropagation(); running = !running; label(); if (running) play(); };
+  addEventListener('langchange', label);
+})();
