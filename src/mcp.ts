@@ -121,6 +121,8 @@ async function one(msg: RpcMsg, tools: ToolDef[], exec: Executor): Promise<RpcOu
   }
 }
 
+export const MAX_BATCH = 50;
+
 /** Thrown by the executor when the caller's tool-call budget is spent; becomes a JSON-RPC error. */
 export class RateLimited extends Error {}
 
@@ -137,6 +139,7 @@ export async function handleMcpBody(raw: string, tools: ToolDef[], exec: Executo
   }
   if (Array.isArray(parsed)) {
     if (parsed.length === 0) return { status: 400, body: err(null, -32600, "Invalid Request") };
+    if (parsed.length > MAX_BATCH) return { status: 400, body: err(null, -32600, `Batch too large (max ${MAX_BATCH})`) };
     const outs = (await Promise.all(parsed.map((m) => one(m as RpcMsg, tools, exec)))).filter((o) => o !== null);
     return outs.length ? { status: 200, body: outs } : { status: 202, body: null };
   }

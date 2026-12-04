@@ -78,9 +78,10 @@ the gateway must pass `anthropic-beta` headers and the `output_config` / `fallba
 
 ## 6. Connect a voice agent (MCP)
 
-`GET /api/whoami` → `{tenant, mcp_url, turns_left}`. Point any MCP client (Streamable HTTP) at `mcp_url`
-(`https://<host>/mcp/<tenant>`): stateless, JSON responses, no SSE. The tenant in the URL is the only credential, so the
-voice agent acts on the **same** bank the visitor sees in the console. Every tool takes `session_id` (one per call).
+Staff: `GET /api/whoami` → `mcp_url` (`https://<host>/mcp/<tenant><mcp token>`, 48 hex characters). Point any MCP client
+(Streamable HTTP) at it: stateless, JSON responses, no SSE. The token in the URL is the only credential and works
+for MCP only. The voice agent acts on the **same** bank the visitor sees in the console. Every tool takes
+`session_id` (one per call). Audio clips go to `<mcp_url>/audio?session_id=&role=customer|agent`.
 
 ## 7. Recordings, transcripts and staff review (v3/v4)
 
@@ -102,3 +103,27 @@ the lane. Off by default; when on, it adds one small model call per change reque
 **Clerk-led mode.** `POST /api/sessions/<sid>/takeover` makes the AI a silent assistant for that session: read-only
 tools only (writes are held back at execution), suggestions in `_suggestions`, the customer gets 「行員已接手，請稍候」
 and polls `/api/messages` for the clerk's replies.
+
+## 8. Permissions (three roles per demo bank)
+
+**This is a demo, not real staff authentication.** Whoever opens the site first owns that bank as "staff". The
+credentials stop one role from doing another role's job; they do not identify people.
+
+Each bank (tenant) has three credentials, each `HMAC-SHA256(IP_SALT, "<role>:<tenant>")`. Nothing is stored.
+Rotating `IP_SALT` invalidates every cookie, join link and MCP URL, and resets the per-IP counters.
+
+| Role | Credential | May use |
+|---|---|---|
+| **staff** | cookie `fdb_t=s.<tenant>.<token>`, set on a first visit | everything |
+| **customer** | cookie `fdb_t=c.<tenant>.<token>`, set only by the join link `/?join=<tenant><token>` (the QR) | `POST /api/chat`, `POST /api/audio`, `GET /api/approvals/pending`, `POST /api/approve/:id`, `POST /api/reject/:id`, `GET /api/messages`, `GET /api/whoami` (reduced) |
+| **mcp** | the token inside `mcp_url` | MCP tool calls, `log_transcript` and audio upload. Never valid as a cookie. Cannot read approvals or confirm codes. |
+
+- **Refusals:** anything else is a `403` that says "Staff only". A forged or old cookie is treated as a first visit, so it gets a new, empty bank. An old MCP URL without a token gets a `403`.
+- **Joining:** joining from a browser that already holds a different cookie serves `public/join.html` first. The customer cookie is set only on `confirm=1`, or when the browser has no cookie. Joining always grants the customer role only, so staff who scan their own QR in the same browser become customer there.
+- **MCP lines:** lines an MCP agent logs as `customer` are stored as `customer_reported`. They count as evidence but are marked `verified: false`, which forces the full review lane with the reason 「證據來自外部代理轉述」. A payment over MCP with nothing on record for its amount or payee is held for staff, the same as a said-vs-done mismatch.
+- **Limits:**
+  - JSON bodies are capped at 64 KB, MCP included.
+  - String tool arguments are capped at 2,000 characters.
+  - Audio is streamed with a byte counter and cut at 2,000,000 bytes.
+  - IPv6 clients are counted per /64.
+- **Per-IP count:** besides tool calls and uploads, every state-changing staff call counts against `TOOL_IP_DAILY_LIMIT`: send, takeover, release, act, reset, approve, reject and review.

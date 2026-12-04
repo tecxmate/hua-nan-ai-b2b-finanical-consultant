@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Join Demo Bank · tecxmate</title>
+<meta name="description" content="Join this fictional demo bank on your phone.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/svg+xml" href="/brand/tecxmate-mark-purple.svg">
+<link rel="stylesheet" href="/app.css">
+<style>
+  body.page-join { display:flex; flex-direction:column; min-height:100dvh; height:auto; overflow:auto; }
+  .page-join .top { height:calc(56px + env(safe-area-inset-top)); padding-top:env(safe-area-inset-top); }
+  .jwrap { flex:1; display:flex; align-items:center; justify-content:center; padding:var(--s6) var(--s4) calc(var(--s6) + env(safe-area-inset-bottom)); }
+  .jcard { width:min(400px, 100%); background:var(--card); border:1px solid var(--border); border-top:2px solid var(--purple); box-shadow:var(--shadow-md); padding:var(--s6); display:flex; flex-direction:column; gap:var(--s3); }
+  .jcard h1 { margin:0; font-size:24px; line-height:31px; font-weight:600; }
+  .jcard p { margin:0; font-size:15px; line-height:22.5px; color:var(--ink-2); }
+  .jcard .fine { padding:0; font-size:12px; color:var(--ink-3); }
+  .jcard .btns { display:grid; grid-template-columns:1fr 1.4fr; gap:var(--s2); margin-top:var(--s2); }
+  .jcard .btn { height:48px; text-decoration:none; }
+</style>
+<script>
+  try { const t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
+</head>
+<body class="page-join">
+<header class="top">
+  <img class="wm" src="/brand/tecxmate-wordmark-purple.svg" alt="tecxmate" width="132" height="20" style="height:18px;width:auto">
+  <span class="divider" aria-hidden="true"></span>
+  <span class="product">Banking Agent</span>
+</header>
+<main class="jwrap">
+  <!-- The Worker may serve this page for /?join=<tenant>; confirming re-submits the same URL with confirm=1. -->
+  <form class="jcard" method="get" action="/" id="jf">
+    <span class="eyebrow">Formosa Demo Bank · 示範</span>
+    <h1>加入這個示範銀行？</h1>
+    <p>你的手機會和展示中的行員後台使用同一家示範銀行，對話與交易都會即時顯示在後台。Join the demo bank shown on the console; your chat appears there live.</p>
+    <p class="fine">示範銀行代碼 999 · 非真實銀行 · All banks, people and companies here are fictional. 本服務會錄音並保存對話紀錄（示範）。</p>
+    <input type="hidden" name="join" id="jt">
+    <input type="hidden" name="confirm" value="1">
+    <div class="btns"><a class="btn secondary" href="https://tecxmate.com">取消 Cancel</a><button type="submit" class="btn primary">加入 Join</button></div>
+  </form>
+</main>
+<script>
+  // carry the tenant from the link (?join= or ?tenant=) into the confirmation
+  (() => { const q = new URLSearchParams(location.search); const t = q.get('join') || q.get('tenant') || '';
+    document.getElementById('jt').value = t; if (!/^[0-9a-f]{8,64}$/i.test(t)) document.querySelector('#jf button[type=submit]').disabled = true; })();
+</script>
+</body>
+</html>

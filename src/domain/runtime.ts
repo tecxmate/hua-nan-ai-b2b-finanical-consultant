@@ -28,13 +28,14 @@
  * Every exported function takes an optional `now` (default `new Date()`); seed dates are relative to it.
  */
 import type { Ctx, Db, Row } from "./util.ts";
-import { addDays, all, digits, fmt0, mustInt, one, pyDumps, pyFloat, pyRepr, pyStr, run, shift, tpeIso } from "./util.ts";
+import { addDays, all, digits, fmt0, mustInt, one, pyDumps, pyFloat, run, shift, text, tpeIso } from "./util.ts";
 import * as bank from "./bank.ts";
 import * as gw from "./gateway.ts";
 import * as sme from "./sme.ts";
 import * as retail from "./retail.ts";
 import * as sec from "./securities.ts";
 import * as rv from "./review.ts";
+import { ACTION_ZH } from "./labels.ts";
 
 export type { Db, Row } from "./util.ts";
 export type Check = { id: string; label_zh: string; label_en: string; pass: boolean; detail: string };
@@ -56,25 +57,20 @@ const ROLE_MAKER = "AI 經辦";
 const ctxOf = (db: Db, now?: Date): Ctx => ({ db, now: now ?? new Date() });
 type A = Record<string, unknown>;
 
-const ACTION_ZH: Record<string, string> = {
-  update_contact_preferences: "拒絕行銷設定變更", open_dispute: "爭議帳款申請", renew_deposit: "定存轉期設定",
-  request_financing_consult: "週轉金諮詢", grant_consent: "開放銀行授權", revoke_consent: "取消開放銀行授權",
-  pay_supplier: "供應商付款", transfer_funds: "轉帳", freeze_card: "信用卡停用", report_lost_debit_card: "金融卡掛失",
-  pay_card_bill: "繳納信用卡帳款", terminate_deposit: "定存中途解約", start_securities_account_opening: "證券開戶申請",
-  confirm_securities_application: "證券開戶電子簽署", submit_risk_profile: "投資屬性問卷", choose_settlement_account: "交割帳戶設定",
-  draft_collection_reminder: "催收通知草稿", handoff_to_human: "轉接專人", securities_final_approval: "證券開戶最終核准",
-};
+
 // Human-readable summary for staff (was a Python-style dict repr).
 const FIELD_ZH: Record<string, string> = {
   block_email: "拒絕 Email 行銷", block_sms: "拒絕簡訊行銷", block_app_push: "拒絕 App 推播行銷", block_line: "拒絕 LINE 行銷",
   block_messenger: "拒絕 Messenger 行銷", block_cross_sell: "拒絕共同行銷資料共享", amount: "金額", payee: "收款人",
   purpose: "用途", deposit_id: "定存", term_months: "期數(月)", source: "資料來源", scopes: "範圍", txn_ids: "交易",
   description: "說明", card_no: "卡號", reason: "原因", to_bank_code: "銀行代碼", to_account: "收款帳號", memo: "附言", note: "備註",
+  changes: "變更", payee_account: "收款帳號", application_id: "申請編號", account_id: "帳號", answers: "問卷答案",
+  invoice_ids: "發票", tone: "語氣", customer_confirmed: "客戶已確認", mode: "方式", summary: "摘要",
 };
 const readable = (v: unknown): string =>
   v === true ? "是" : v === false ? "否" : Array.isArray(v) ? v.map(readable).join("、")
   : v && typeof v === "object" ? Object.entries(v as Record<string, unknown>).map(([k, x]) => `${FIELD_ZH[k] ?? k}：${readable(x)}`).join("；")
-  : typeof v === "number" ? v.toLocaleString("en-US") : String(v ?? "");
+  : typeof v === "number" ? (Number.isFinite(v) ? v.toLocaleString("en-US") : "（無效數字）") : String(v ?? "");
 const describe = (name: string, a: A) => `${ACTION_ZH[name] ?? name}｜${readable(a)}`;
 
 const STAFF_MESSAGE = "此項已送行員審核：審核通過後才會生效，結果會通知客戶。請向客戶說明。 " +
@@ -154,7 +150,7 @@ function preview(ctx: Ctx, s: bank.Session, name: string, a: A): { before: unkno
     return { before: null, after: { ticket: `週轉金諮詢 NT$${fmt0(amt)}`, queue: "SME Relationship Manager" } };
   }
   if (name === "grant_consent" || name === "revoke_consent") {
-    const src = pyStr(a.source);
+    const src = text(a.source);
     if (src !== sme.OTHER_BANK_A_SOURCE) return { error: "UNKNOWN_SOURCE", allowed: [sme.OTHER_BANK_A_SOURCE] };
     const active = all(ctx, "SELECT id, scopes, purpose, granted, expires FROM consents WHERE customer_id=? AND source=? AND revoked IS NULL", cid, src);
     if (name === "revoke_consent") return { before: active, after: [] };
@@ -195,7 +191,7 @@ export function execute(db: Db, sid: string, name: string, args: Record<string, 
     bank.audit(ctx, s.sid, s.customer_id, name, a, "BLOCKED_BY_POLICY");
   } else if (decision.decision === "review") {
     // High risk: nothing executes from the chat. A bank officer reviews it (policy_review change request).
-    const id = cr("policy_review", { summary: `${describe(name, a)} — gateway: ${decision.reasons.join("; ")}`, before: null, after: a });
+    const id = cr("policy_review", { summary: `${describe(name, a)}｜送審原因：${decision.reasons.join("；")}`, before: null, after: a });
     bank.audit(ctx, s.sid, s.customer_id, name, a, "PENDING_STAFF_REVIEW");
     output = { status: "PENDING_STAFF_REVIEW", change_request_id: id, reasons: decision.reasons, message: STAFF_MESSAGE };
   } else if (decision.decision === "step_up" && gw.APPROVAL_ACTIONS.has(name)) {
@@ -280,8 +276,8 @@ export function correctionStats(db: Db): Row[] {
   return rv.correctionStats(ctxOf(db));
 }
 
-const INTERNAL_EXECUTORS: Record<string, (ctx: Ctx, params: Row) => Row> = {
-  securities_final_approval: (ctx, p) => sec.finalApprove(ctx, p),
+const INTERNAL_EXECUTORS: Record<string, (ctx: Ctx, params: Row, customerId: string | null) => Row> = {
+  securities_final_approval: (ctx, p, cid) => sec.finalApprove(ctx, p, cid),
 };
 
 /**
@@ -293,6 +289,7 @@ const INTERNAL_EXECUTORS: Record<string, (ctx: Ctx, params: Row) => Row> = {
 export function decideChangeRequest(db: Db, id: number, accept: boolean, reviewer: string, note: string | null, now?: Date,
   edits?: Record<string, unknown> | null): Record<string, unknown> {
   const ctx = ctxOf(db, now);
+  if (!Number.isFinite(Number(id))) return { change_request_id: id, status: "not_found", result: null };
   const crq = rv.getChangeRequest(ctx, Number(id));
   if (!crq) return { change_request_id: id, status: "not_found", result: null };
   const who = reviewer && String(reviewer).trim() ? String(reviewer).trim() : "行員";
@@ -323,11 +320,22 @@ export function decideChangeRequest(db: Db, id: number, accept: boolean, reviewe
   const action = String(crq.action);
   let params = (crq.params ?? {}) as A;
   let gateway: unknown = undefined;
+  const internal = Object.prototype.hasOwnProperty.call(INTERNAL_EXECUTORS, action);
   if (hasEdits) {
+    // Only the action's own parameters may be corrected; internal steps (e.g. securities final approval) take none.
+    const t = Object.prototype.hasOwnProperty.call(TOOLS, action) ? TOOLS[action] : undefined;
+    const allowed = t && !internal ? [...t.required, ...t.optional] : [];
+    const bad = Object.keys(edits as A).filter((k) => !allowed.includes(k));
+    if (bad.length) return { change_request_id: id, status: "pending", error: "EDIT_NOT_ALLOWED", fields: bad };
     params = { ...params, ...(edits as A) };
+  }
+  if (!internal) {
+    // Always re-run the gateway on what will execute: neither an edit nor the passage of time can get past a block.
     const d = gw.evaluate(ctx, s, action, params);
     gateway = d;
-    if (d.decision === "block") return { change_request_id: id, status: "pending", error: "EDIT_BLOCKED", gateway: d };
+    if (d.decision === "block") {
+      return { change_request_id: id, status: "pending", error: hasEdits ? "EDIT_BLOCKED" : "BLOCKED_ON_REVIEW", gateway: d };
+    }
   }
   if (run(ctx, "UPDATE change_requests SET status='accepted' WHERE id=? AND status='pending'", id).changes === 0) {
     return { change_request_id: id, status: rv.getChangeRequest(ctx, id)?.status, result: null };
@@ -336,11 +344,11 @@ export function decideChangeRequest(db: Db, id: number, accept: boolean, reviewe
   const fin = (status: string, result: unknown, extra: Row = {}) => {
     rv.finishChangeRequest(ctx, id, { status, reviewer: who, note, outcome, result, edits: hasEdits ? edits : undefined });
     if (hasEdits) run(ctx, "UPDATE change_requests SET params=? WHERE id=?", pyDumps(params), id);
-    return { change_request_id: id, status, outcome, result, ...(gateway ? { gateway } : {}), ...extra };
+    return { change_request_id: id, status, outcome, result, ...(gateway && hasEdits ? { gateway } : {}), ...extra };
   };
   try {
     if (Object.prototype.hasOwnProperty.call(INTERNAL_EXECUTORS, action)) {
-      const r = INTERNAL_EXECUTORS[action](ctx, params);
+      const r = INTERNAL_EXECUTORS[action](ctx, params, (crq.customer_id as string | null) ?? null);
       return fin("error" in r ? "failed" : "executed", r);
     }
     if (crq.source === "policy_review" && gw.APPROVAL_ACTIONS.has(action)) {

@@ -1,3 +1,8 @@
+// A failed check is shown as what went wrong, not as its (positive) rule name with an ✗.
+const FAIL_ZH = { identity_verified: '身分未驗證', within_nonreg_limits: '超過非約定轉帳限額', payee_registered: '收款帳戶非約定轉入帳號',
+  payee_effective: '約定轉入帳號尚未生效', not_alert_account: '收款帳戶為警示帳戶', no_injection: '含第三方指令內容',
+  sufficient_balance: '餘額不足', consent_valid: '無有效資料授權', age_ok: '未滿 18 歲', under_internal_threshold: '超過內部大額覆核門檻' };
+const chkLabel = x => x.pass ? (x.label_zh || x.id) : (FAIL_ZH[x.id] || ('未符合：' + (x.label_zh || x.id)));
 /* /console : the bank admin panel, built for desktop and projectors. Needs common.js and qr.js. */
 
 // ---------- tenant: MCP card + scan-to-join card ----------
@@ -6,15 +11,40 @@
   if (!w) return;
   if (w.mcp_url) { $('mcpurl').textContent = w.mcp_url; $('mcpurl').title = w.mcp_url; $('mcpaudio').textContent = w.mcp_url + '/audio'; }
   const url = joinUrl(w);
-  if (url) { renderQR($('joinqr'), url); $('joinurl').textContent = url.replace(/^https?:\/\//, ''); $('joinurl').href = url; }
+  if (url) { renderQR($('joinqr'), url); $('joinurl').textContent = url.replace(/^https?:\/\//, ''); $('joinurl').href = url;
+    renderQR($('qrmini'), url); renderQR($('qrbig'), url); $('qrurl').textContent = url.replace(/^https?:\/\//, ''); $('qrurl').href = url; }
+  if (w.mcp_url) $('mcpurl2').textContent = w.mcp_url;
 })();
+try { $('themesel').value = localStorage.getItem('theme') || ''; } catch (e) {}
+$('themesel').onchange = () => { const v = $('themesel').value; if (v) document.documentElement.dataset.theme = v; else delete document.documentElement.dataset.theme; try { v ? localStorage.setItem('theme', v) : localStorage.removeItem('theme'); } catch (e) {} };
+$('qrcopy').onclick = () => { const u = joinUrl(WHO); if (u) copyText($('qrcopy'), u); };
+$('mcpcopy2').onclick = () => { const u = $('mcpurl2').textContent; if (u && u !== '—') copyText($('mcpcopy2'), u); };
+// small popovers in the top bar (QR, MCP)
+function togglePop(btn, pop, open) {
+  open = open ?? pop.hidden;
+  document.querySelectorAll('.pop').forEach(p => { if (p !== pop) { p.hidden = true; } });
+  document.querySelectorAll('[aria-haspopup="dialog"]').forEach(b => b.setAttribute('aria-expanded', 'false'));
+  pop.hidden = !open; btn.setAttribute('aria-expanded', String(open));
+  if (open) { const f = pop.querySelector('button, a'); f && f.focus(); }
+}
+$('qrbtn').onclick = e => { e.stopPropagation(); togglePop($('qrbtn'), $('qrpop')); };
+$('mcpbtn').onclick = e => { e.stopPropagation(); togglePop($('mcpbtn'), $('mcppop')); };
+document.addEventListener('click', e => { if (!e.target.closest('.popwrap')) document.querySelectorAll('.pop').forEach(p => { p.hidden = true; }); });
+// Work / System views
+document.querySelectorAll('nav.view button[data-v]').forEach(b => b.onclick = () => {
+  const v = b.dataset.v;
+  document.querySelectorAll('nav.view button[data-v]').forEach(x => { if (x === b) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
+  $('work').hidden = v !== 'work'; $('system').hidden = v !== 'system';
+  document.body.classList.toggle('view-work', v === 'work');
+  if (v === 'system') { refresh(); refreshForecast(); refreshStats(); refreshSessions(); }
+});
 $('copy').onclick = () => { const u = $('mcpurl').textContent; if (u && u !== '—') copyText($('copy'), u); };
 $('copyaudio').onclick = () => { const u = $('mcpaudio').textContent; if (u && u !== '—') copyText($('copyaudio'), u); };
 $('copyjoin').onclick = () => { const u = joinUrl(WHO); if (u) copyText($('copyjoin'), u); };
 $('reset').onclick = async () => {
   if (!confirm('重設示範銀行？所有交易與紀錄會清除。Reset the demo bank? All activity is cleared.')) return;
   try { await fetch('/api/reset', { method:'POST' }); } catch (e) {}
-  seen.clear(); first = true; refresh(); refreshForecast(); refreshCR();
+  seen.clear(); first = true; tlSeen.clear(); tlFirst = true; refresh(); refreshForecast(); refreshCR(); refreshTimeline();
 };
 
 // ---------- tables ----------
@@ -82,12 +112,15 @@ function feed(j) {
 }
 
 let busy = false;
+let lastConsole = null;
 async function refresh() {
   if (busy) return; busy = true;
   let j;
   try { const r = await fetch('/api/console', { cache:'no-store' }); j = await r.json(); } catch (e) { busy = false; return; }
   busy = false;
   if (!j || typeof j !== 'object') return;
+  lastConsole = j;
+  if ($('system').hidden) return;
   safe(() => kpis(j));
   safe(() => feed(j));
   safe(() => setTable('appr', ['#', 'payee', ['amount', 'num'], '經辦 → 放行', 'status', 'expires'],
@@ -196,7 +229,7 @@ async function refreshForecast() {
 
 
 refresh(); setInterval(refresh, 2500);
-refreshForecast(); setInterval(refreshForecast, 10000);
+setInterval(() => { if (!$('system').hidden) refreshForecast(); }, 10000);
 
 // ---------- 待審核變更 Change requests: fast lane / full review / done ----------
 const CR_STATUS = { pending:['warn', '待審核 pending'], accepted:['on', '已核准 accepted'], executed:['on', '已生效 executed'], rejected:['bad', '已退回 rejected'], failed:['bad', '執行失敗 failed'] };
@@ -213,11 +246,6 @@ const laneOf = q => q.lane === 'fast' ? 'fast' : 'full';
 const isOpen = q => q.status === 'pending' || (isQA(q) && !q.outcome && q.status === 'executed');
 let crTab = 'fast', crRows = [], crOpen = null, crAwait = [];
 
-document.querySelectorAll('#crq .seg button').forEach(b => b.onclick = () => {
-  crTab = b.dataset.f;
-  document.querySelectorAll('#crq .seg button').forEach(x => x.setAttribute('aria-selected', String(x === b)));
-  renderCR();
-});
 
 // ▶ evidence clip: plays the first 5 s of the customer's recording
 const player = new Audio(); let playBtn = null, playTimer = null;
@@ -235,7 +263,7 @@ const quoteHtml = ev => `<div class="ev-q"><span class="ev-f">${esc(FIELD[ev.fie
 function checksSummary(q) {
   const c = arr(q.checks); if (!c.length) return '';
   const ok = c.filter(x => x.pass).length, all = ok === c.length;
-  return `<span class="chk ${all ? 'ok' : 'bad'}" title="${esc(c.map(x => (x.pass ? '✓ ' : '✗ ') + (x.label_zh || x.id)).join('\n'))}">${icon(all ? 'check' : 'x')}${ok}/${c.length} ${all ? '檢核通過 checks passed' : '檢核未過 checks failed'}</span>`;
+  return `<span class="chk ${all ? 'ok' : 'bad'}" title="${esc(c.map(x => (x.pass ? '✓ ' : '✗ ') + chkLabel(x)).join('\n'))}">${icon(all ? 'check' : 'x')}${ok}/${c.length} ${all ? '檢核通過 checks passed' : '檢核未過 checks failed'}</span>`;
 }
 const qaMark = q => isQA(q) ? '<span class="pill qa">抽樣查核 QA sample</span>' : '';
 
@@ -263,25 +291,6 @@ function doneRow(q) {
   const [c, w] = OUTCOME[q.outcome] || CR_STATUS[q.status] || ['off', q.status];
   return `<tr class="click" data-id="${esc(q.id)}" tabindex="0"><td class="t">${esc(q.id)}</td><td><code class="act">${esc(q.action)}</code> ${qaMark(q)}</td><td>${esc(q.summary)}</td><td><span class="pill status ${c}"><i class="dot"></i>${esc(w)}</span></td><td>${esc(q.reviewer || '—')}</td><td class="t">${esc(tm(q.reviewed_at))}</td></tr>`;
 }
-function renderCR() {
-  const open = crRows.filter(isOpen), fast = open.filter(q => laneOf(q) === 'fast'), full = open.filter(q => laneOf(q) === 'full'), done = crRows.filter(q => !isOpen(q));
-  $('n-fast').textContent = fast.length; $('n-full').textContent = full.length; $('n-done').textContent = done.length;
-  const body = $('crq-body');
-  const awaitNote = crAwait.length ? `<p class="await">${icon('clock')}另有 ${crAwait.length} 筆付款待客戶在 App 放行 · ${crAwait.length} payment(s) awaiting the customer's 放行: ${crAwait.slice(0, 3).map(a => esc(a.summary || a.payee || '#' + a.id)).join('；')}</p>` : '';
-  if (crTab === 'fast') body.innerHTML = awaitNote + (fast.length ? `<div class="fgrid">${fast.map(fastCard).join('')}</div>` : '<p class="empty-q">沒有可快速核准的項目 Nothing in the fast lane</p>');
-  else if (crTab === 'full') body.innerHTML = full.length ? `<div class="flist">${full.map(fullRow).join('')}</div>` : '<p class="empty-q">沒有需要完整覆核的項目 Nothing needs a full review</p>';
-  else body.innerHTML = done.length ? `<div class="tw"><table><thead><tr><th>#</th><th>action</th><th>summary</th><th>outcome</th><th>reviewer</th><th>time</th></tr></thead><tbody>${done.map(doneRow).join('')}</tbody></table></div>` : '<p class="empty-q">尚無已處理項目 Nothing decided yet</p>';
-  body.querySelectorAll('[data-id]').forEach(el => {
-    const id = el.dataset.id;
-    el.addEventListener('click', e => {
-      const b = e.target.closest('button[data-act]');
-      if (b && b.dataset.act === 'accept') { e.stopPropagation(); quickAccept(id, el); return; }
-      if (e.target.closest('.clipbtn')) return;
-      openCR(id);
-    });
-    el.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target === el) openCR(id); });
-  });
-}
 let crSig = '';
 async function refreshCR() {
   try {
@@ -291,7 +300,7 @@ async function refreshCR() {
     crRows = arr(j && j.requests).slice().sort((a, b) => Number(b.id) - Number(a.id));
     crAwait = arr(j && j.approvals);
     const sig = JSON.stringify([crRows.map(q => [q.id, q.status, q.lane, q.outcome]), crAwait.length]);
-    if (sig !== crSig && !(playBtn && document.getElementById('crq-body').contains(playBtn))) { crSig = sig; renderCR(); }
+    if (sig !== crSig && !(playBtn && $('needs').contains(playBtn)) && !$('needs').contains(document.activeElement)) { crSig = sig; renderNeeds(); }
     if (crOpen) { const q = crRows.find(x => String(x.id) === crOpen); if (q && $('dr-status')) $('dr-status').innerHTML = crPill(q.status); }
   } catch (e) {}
 }
@@ -313,7 +322,7 @@ async function quickAccept(id, card) {
     res.innerHTML = icon(ok ? 'check' : 'x') + `<span>${esc(ok ? '已核准 Approved' : '未完成 Not done')} · ${esc(st)}${j.error ? ' · ' + esc(j.error) : ''}</span>`;
     if (!ok && b) b.disabled = false;
   } catch (e) { res.className = 'dr-result bad'; res.textContent = String(e); if (b) b.disabled = false; }
-  setTimeout(() => { refreshCR(); refresh(); refreshStats(); }, 600);
+  setTimeout(() => { crSig = ''; refreshCR(); refresh(); refreshStats(); refreshTimeline(); }, 600);
 }
 
 // ---------- drawer: one request in depth ----------
@@ -371,7 +380,7 @@ function fieldsHtml(q, editable) {
 }
 function checksHtml(q) {
   const c = arr(q.checks); if (!c.length) return '<p class="mut sm">—</p>';
-  return `<ul class="checks">${c.map(x => `<li class="${x.pass ? 'ok' : 'bad'}">${icon(x.pass ? 'check' : 'x')}<span>${esc(x.label_zh || x.id)} <span class="mut">${esc(x.label_en || '')}</span>${x.detail ? `<span class="det">${esc(x.detail)}</span>` : ''}</span></li>`).join('')}</ul>`;
+  return `<ul class="checks">${c.map(x => `<li class="${x.pass ? 'ok' : 'bad'}">${icon(x.pass ? 'check' : 'x')}<span>${esc(chkLabel(x))} <span class="mut">${esc(x.pass ? (x.label_en || '') : '')}</span>${x.detail ? `<span class="det">${esc(x.detail)}</span>` : ''}</span></li>`).join('')}</ul>`;
 }
 function openCR(id) {
   const q = crRows.find(x => String(x.id) === String(id)); if (!q) return;
@@ -571,6 +580,165 @@ $('to-form').onsubmit = async e => {
 };
 
 refreshCR(); setInterval(refreshCR, 2500);
-refreshStats(); setInterval(refreshStats, 10000);
-refreshSessions(); setInterval(refreshSessions, 3000);
+setInterval(() => { if (!$('system').hidden) refreshStats(); }, 10000);
+setInterval(() => { if (!$('system').hidden) refreshSessions(); }, 3000);
 setInterval(refreshTakeover, 2500);
+
+// =================== Work view: 需要你 Needs you ===================
+const amountOf = q => { const p = asObj(q.params) || {}; return p.amount != null ? ntd(p.amount) : ''; };
+function needCard(q, kind) {
+  const ev = arr(q.evidence).slice(0, 3), mm = arr(q.mismatches);
+  const c = arr(q.checks), ok = c.filter(x => x.pass).length;
+  const ask = kind === 'cust' ? `需客戶放行：${esc(actLabel(q.action))} ${amountOf(q)}` : kind === 'qa' ? `抽樣查核：${esc(actLabel(q.action))}（已執行）` : `需行員核准：${esc(actLabel(q.action))} ${amountOf(q)}`;
+  const params = asObj(q.params) || {};
+  const editKeys = [...new Set(mm.map(m => m.field))].filter(k => k in params && typeof params[k] !== 'object');
+  const edits = kind === 'staff' && editKeys.length ? `<div class="nedit">${editKeys.map(k => `<label>${esc(FIELD[k] || k)}<input class="fin" data-k="${esc(k)}" data-num="${typeof params[k] === 'number' ? 1 : 0}" data-orig="${esc(params[k])}" value="${esc(params[k])}" inputmode="${typeof params[k] === 'number' ? 'numeric' : 'text'}"></label>`).join('')}</div>` : '';
+  return `<article class="need ${kind}${q.lane === 'full' ? ' full' : ''}" data-id="${esc(q.id)}" data-kind="${kind}">
+    <div class="n-ask"><span class="actor ${kind === 'cust' ? 'cust' : 'staff'}">${kind === 'cust' ? '客戶本人' : '行員'}</span><b>${ask}</b><span class="sp"></span>${kind !== 'cust' ? `<button type="button" class="linkbtn" data-act="open">詳情</button>` : ''}</div>
+    <p class="n-sum">${esc(q.summary || '')}</p>
+    ${mm.map(m => `<p class="n-mm">${icon('x')}說法與動作不符：客戶說 <b>${esc(m.said)}</b>，動作為 <b>${esc(fmtField(m.field, m.action))}</b></p>`).join('')}
+    ${ev.length ? `<div class="fc-ev">${ev.map(quoteHtml).join('')}</div>` : ''}
+    ${edits}
+    <div class="n-f">${c.length && kind !== 'cust' ? `<span class="chk ${ok === c.length ? 'ok' : 'bad'}" title="${esc(c.map(x => (x.pass ? '✓ ' : '✗ ') + chkLabel(x)).join('\n'))}">${icon(ok === c.length ? 'check' : 'x')}${ok}/${c.length}</span>` : ''}${kind === 'qa' ? '<span class="pill qa">抽樣 QA</span>' : ''}<span class="sp"></span>
+      ${kind === 'cust' ? '<span class="mut sm">只有客戶本人能放行 · only the customer can release it</span>'
+        : `<button type="button" class="btn secondary sm-btn" data-act="reject">${icon('x')}退回</button><button type="button" class="btn primary sm-btn" data-act="accept">${icon('check')}核准</button>`}</div>
+    <div class="dr-result" role="status"></div>
+  </article>`;
+}
+function renderNeeds() {
+  const staff = crRows.filter(q => q.status === 'pending').sort((a, b) => (a.lane === 'full') - (b.lane === 'full') || Number(a.id) - Number(b.id));
+  const qa = crRows.filter(q => isQA(q) && q.status === 'executed' && !q.outcome);
+  const cust = crAwait;
+  const n = staff.length + qa.length;
+  $('n-needs').textContent = n ? String(n) : '';
+  const html = staff.map(q => needCard(q, 'staff')).join('') + qa.map(q => needCard(q, 'qa')).join('') + cust.map(q => needCard(q, 'cust')).join('');
+  $('needs').innerHTML = html || '<div class="calm"><svg class="i" aria-hidden="true"><use href="#i-check"/></svg><p>目前沒有需要你處理的項目</p><p class="mut sm">Nothing needs you right now. AI 經辦 can only prepare; anything it cannot do on its own lands here.</p></div>';
+  $('needs').querySelectorAll('.need').forEach(card => {
+    const id = card.dataset.id;
+    card.querySelectorAll('.fin').forEach(i => i.addEventListener('input', () => {
+      i.classList.toggle('edited', i.value !== i.dataset.orig);
+      const b = card.querySelector('[data-act="accept"]'); const n = [...card.querySelectorAll('.fin')].filter(x => x.value !== x.dataset.orig).length;
+      if (b) b.lastChild.textContent = n ? `核准（修正 ${n} 項）` : '核准';
+    }));
+    card.addEventListener('click', async e => {
+      const b = e.target.closest('[data-act]'); if (!b) return;
+      if (b.dataset.act === 'open') { openCR(id); return; }
+      const accept = b.dataset.act === 'accept';
+      const edits = {}; card.querySelectorAll('.fin').forEach(i => { if (i.value !== i.dataset.orig) { const raw = i.value.trim().replace(/,/g, ''); edits[i.dataset.k] = i.dataset.num === '1' && raw !== '' && isFinite(Number(raw)) ? Number(raw) : i.value.trim(); } });
+      card.querySelectorAll('button[data-act]').forEach(x => { x.disabled = true; });
+      const res = card.querySelector('.dr-result');
+      try {
+        const { ok, st, j } = await postDecision(id, accept, accept ? edits : null, '行員 A');
+        res.className = 'dr-result ' + (ok ? (accept ? 'good' : 'neutral') : 'bad');
+        res.innerHTML = icon(ok ? 'check' : 'x') + `<span>${esc(ok ? (accept ? (Object.keys(edits).length ? '已核准（含修正）' : '已核准') : '已退回') : '未完成')} · ${esc(st)}${j.error === 'EDIT_BLOCKED' && j.gateway ? ' · ' + esc(list(j.gateway.reasons)) : ''}</span>`;
+        if (!ok) card.querySelectorAll('button[data-act]').forEach(x => { x.disabled = false; });
+        else setTimeout(() => { crSig = ''; refreshCR(); refreshTimeline(); }, 1400);
+      } catch (err) { res.className = 'dr-result bad'; res.textContent = String(err); card.querySelectorAll('button[data-act]').forEach(x => { x.disabled = false; }); }
+    });
+  });
+}
+
+// =================== Work view: AI 行員 正在做什麼 · Agent at work ===================
+const READS = /^(get_|list_|search_|verify_identity|confirm_otp|draft_collection_reminder|log_transcript|suggest_action)/;
+const DEC_WORD = { allow:['ok', '允許'], step_up:['warn', '加強驗證'], review:['warn', '轉人工覆核'], block:['bad', '阻擋'] };
+const ACTOR = { ai:'AI 經辦', gw:'風控閘道', cust:'客戶本人', staff:'行員', mcp:'外部代理 MCP' };
+let tlSid = null, tlSeen = new Set(), tlFirst = true, tlSessions = [];
+const short = (t, n = 90) => { t = String(t ?? '').replace(/\*\*/g, ''); return t.length > n ? t.slice(0, n) + '…' : t; };
+function ruleLine(g, q) {
+  const out = [];
+  if (q && arr(q.mismatches).length) arr(q.mismatches).slice(0, 1).forEach(m => out.push([false, `說法與動作不符（客戶說 ${m.said}）`]));
+  const c = arr(g && g.checks);
+  c.filter(x => !x.pass).forEach(x => out.push([false, chkLabel(x)]));
+  if (!out.length) c.filter(x => x.pass).forEach(x => out.push([true, x.label_zh || x.id]));
+  if (!out.length) arr(g && g.reasons).filter(r => !/^policy allows/.test(r)).forEach(r => out.push([g.decision === 'allow', r]));
+  return out.slice(0, 2);
+}
+function paramsText(input) {
+  const p = input || {}; const bits = [];
+  if (p.amount != null) bits.push(ntd(p.amount));
+  const who = p.payee || (p.to_bank_code ? `${p.to_bank_code} ${mask(p.to_account)}` : '') || p.card_no || p.deposit_id || p.source;
+  if (who) bits.push(String(who));
+  if (p.changes && typeof p.changes === 'object') bits.push(Object.keys(p.changes).map(k => FIELD[k] || k).join('、'));
+  return bits.join(' · ');
+}
+function stepsFor(lines) {
+  const crById = new Map(crRows.map(q => [String(q.id), q]));
+  const apprById = new Map(arr(lastConsole && lastConsole.approvals).map(a => [String(a.id ?? a.approval_id), a]));
+  const turns = []; let cur = null;
+  lines.forEach(l => {
+    if (l.role === 'customer' || !cur) { cur = { steps: [], ts: l.ts }; turns.push(cur); }
+    const viaMcp = l.channel === 'mcp';
+    const S = (k, actor, verb, html, extra) => cur.steps.push({ key: l.id + ':' + k, actor: actor === 'ai' && viaMcp ? 'mcp' : actor, verb, html, ts: l.ts, ...extra });
+    if (l.role === 'customer') S('h', 'cust', '聽到', `「${esc(short(l.text, 120))}」${l.audio_id != null ? clipBtn(l.audio_id) : ''}`, { cls: 'heard' });
+    else if (l.role === 'agent') S('r', 'ai', '回覆', esc(short(l.text)), { cls: 'reply' });
+    else if (l.role === 'clerk') S('c', 'staff', '行員回覆', esc(short(l.text)), { cls: 'reply' });
+    else if (l.role === 'system') { if (/change request|accepted|rejected|核准|退回/i.test(String(l.text))) return; S('s', 'staff', '系統', esc(short(l.text, 60)), { cls: 'sys' }); }
+    else if (l.role === 'tool') {
+      const m = l.meta || {}; const name = (String(l.text).match(/^([a-z_]+)/) || [])[1] || 'tool';
+      if (name === 'log_transcript') return;
+      const g = m.gateway || {}, out = m.output || {}, input = m.input || {};
+      const dec = DEC_WORD[g.decision] || ['', g.decision || ''];
+      if (READS.test(name) && g.decision !== 'block') { S('q', 'ai', '查詢', `${esc(actLabel(name))}${name === 'suggest_action' && input.name ? '：' + esc(actLabel(input.name)) : ''} <span class="gwmini ${dec[0]}">閘道 ${esc(dec[1])}</span>`, { cls: 'read' }); return; }
+      S('p', 'ai', '準備', `${esc(actLabel(name))}${paramsText(input) ? ' · ' + esc(paramsText(input)) : ''}`, { cls: 'prep' });
+      const crq = out.change_request_id != null ? crById.get(String(out.change_request_id)) : null;
+      const rules = ruleLine(g, crq);
+      const blocked = g.decision === 'block' || out.error === 'BLOCKED_BY_POLICY';
+      S('g', 'gw', '風控閘道', `<b class="dword ${blocked ? 'bad' : dec[0]}">${esc(blocked ? '阻擋' : dec[1])}</b>${rules.map(([pass, t]) => `<span class="rule ${pass ? 'ok' : 'bad'}">${pass ? '✓' : '✗'} ${esc(t)}</span>`).join('')}${blocked ? '<span class="override">AI 無法推翻此規則 · The AI cannot override this rule.</span>' : ''}`, { cls: 'gate' + (blocked ? ' blocked' : '') });
+      if (blocked) return;
+      if (out.status === 'PENDING_STAFF_REVIEW') {
+        const st = crq ? crq.status : 'pending';
+        if (st === 'pending') S('w', 'staff', '等待行員核准', crq && arr(crq.mismatches).length ? '<span class="rule bad">說法與動作不符，需修正後核准</span>' : '', { cls: 'wait' });
+        else if (st === 'rejected') S('w', 'staff', '行員已退回', '', { cls: 'stop' });
+        else S('w', 'staff', '行員已核准', crq && crq.outcome === 'accepted_with_edits' ? '（含修正）' : '', { cls: 'done' });
+      } else if (out.approval_id != null || /CUSTOMER_APPROVAL|PENDING_APPROVAL/i.test(String(out.status || ''))) {
+        const a = apprById.get(String(out.approval_id)); const st = a ? String(a.status) : 'pending';
+        if (st === 'pending') S('w', 'cust', '等待客戶放行', '', { cls: 'wait' });
+        else if (st === 'approved') S('d', 'cust', '完成', '客戶已放行並完成', { cls: 'done' });
+        else S('w', 'cust', '未完成', esc(a && (a.status_zh || a.status)), { cls: 'stop' });
+      } else if (out.error) S('d', 'ai', '未完成', esc(short(out.message || out.error)), { cls: 'stop' });
+      else S('d', 'ai', '完成', esc(short(out.staff_review || out.message || out.status || '')), { cls: 'done' });
+    }
+  });
+  return turns;
+}
+function stepHtml(st, isNew) {
+  return `<li class="step ${st.cls || ''}${isNew ? ' new' : ''}" data-actor="${st.actor}"><span class="dot" aria-hidden="true"></span>
+    <div class="s-body"><div class="s-line"><b class="verb">${esc(st.verb)}</b><span class="s-txt">${st.html}</span></div></div>
+    <span class="actor ${st.actor}">${ACTOR[st.actor]}</span><span class="t">${esc(tm(st.ts))}</span></li>`;
+}
+let tlSig = '';
+async function refreshTimeline() {
+  try {
+    const sr = await fetch('/api/sessions', { cache:'no-store' }); if (!sr.ok) return;
+    const sj = await sr.json(); tlSessions = (Array.isArray(sj) ? sj : arr(sj && sj.sessions)).filter(s => Number(s.lines) !== 0);
+    tlSessions.sort((a, b) => Number((b.last || {}).id || 0) - Number((a.last || {}).id || 0));
+    if (!tlSid || !tlSessions.some(s => s.sid === tlSid) || tlAuto) tlSid = tlSessions[0] ? tlSessions[0].sid : null;
+    if (!tlSid) { $('steps').innerHTML = '<li class="calm"><p>等待客戶開始對話…</p><p class="mut sm">Waiting for a customer. Scan the QR to chat on your phone.</p></li>'; $('older').innerHTML = ''; $('aw-who').textContent = ''; return; }
+    const ir = await fetch(`/api/interactions?sid=${encodeURIComponent(tlSid)}`, { cache:'no-store' }); if (!ir.ok) return;
+    const lj = await ir.json(); const lines = Array.isArray(lj) ? lj : arr(lj && (lj.interactions || lj.lines));
+    const turns = stepsFor(lines);
+    const sig = JSON.stringify([tlSid, turns.map(t => t.steps.map(s => s.key + s.verb + s.html.length)), tlSessions.map(s => s.sid + (s.last || {}).id)]);
+    if (sig === tlSig) return; tlSig = sig;
+    const me = tlSessions.find(s => s.sid === tlSid) || {};
+    $('aw-who').textContent = `${me.customer_name || me.customer_id || '未驗證客戶 unverified'}${me.mode === 'clerk' ? ' · 行員主導' : ''}`;
+    const keep = 3, older = turns.slice(0, Math.max(0, turns.length - keep)), recent = turns.slice(-keep);
+    let latestActor = null;
+    const html = older.map(t => { const h = t.steps.find(s => s.cls === 'heard'); return `<li class="turn-collapsed"><span class="t">${esc(tm(t.ts))}</span>${h ? h.html.replace(/<button[\s\S]*?<\/button>/g, '') : esc(t.steps[0] ? t.steps[0].verb : '')}<span class="mut sm">· ${t.steps.length} 步</span></li>`; }).join('')
+      + recent.map((t, i) => `<li class="turn${i === recent.length - 1 ? ' latest' : ''}"><ol>${t.steps.map(st => { const isNew = !tlFirst && !tlSeen.has(st.key); if (isNew) latestActor = st.actor; return stepHtml(st, isNew); }).join('')}</ol></li>`).join('');
+    turns.forEach(t => t.steps.forEach(st => tlSeen.add(st.key)));
+    const wrap = $('tlwrap'); const atEnd = wrap.scrollTop + wrap.clientHeight >= wrap.scrollHeight - 40;
+    if (!(playBtn && $('steps').contains(playBtn))) $('steps').innerHTML = html;
+    if (atEnd || tlFirst) wrap.scrollTop = wrap.scrollHeight;
+    if (!latestActor && tlFirst) { const ls = recent.length ? recent[recent.length - 1].steps : []; latestActor = ls.length ? ls[ls.length - 1].actor : null; }
+    if (latestActor) lightActor(latestActor);
+    tlFirst = false;
+    const others = tlSessions.filter(s => s.sid !== tlSid).slice(0, 4);
+    $('older').innerHTML = others.length ? `<span class="mut sm">其他對話 Other conversations</span>${others.map(s => `<button type="button" class="oconv" data-sid="${esc(s.sid)}"><b>${esc(s.customer_name || s.customer_id || '未驗證')}</b><span>${esc(short((s.last || {}).text, 40))}</span></button>`).join('')}` : '';
+    $('older').querySelectorAll('.oconv').forEach(b => b.onclick = () => { tlSid = b.dataset.sid; tlAuto = false; tlSig = ''; tlFirst = true; refreshTimeline(); });
+  } catch (e) {}
+}
+let tlAuto = true;
+function lightActor(a) {
+  document.querySelectorAll('#perms li').forEach(li => li.classList.toggle('on', li.dataset.actor === a));
+}
+refreshTimeline(); setInterval(refreshTimeline, 2500);

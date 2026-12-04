@@ -2,9 +2,10 @@
 // The LLM proposes; this module decides. No model is consulted here, so no amount of persuasive text can change
 // an outcome. Every decision is logged with the policy version.
 import type { Ctx, Row } from "./util.ts";
-import { addBusinessDays, all, digits, nowIso, today, one, parseTpe, pyDumps, pyFloat, pyStr, run, safeEqual, shift, sixDigits, tpeIso } from "./util.ts";
+import { addBusinessDays, all, digits, nowIso, today, one, parseTpe, isAmount, pyDumps, pyFloat, pyStr, run, safeEqual, shift, sixDigits, text, tpeIso } from "./util.ts";
 import type { Session } from "./bank.ts";
 import { consentRow } from "./consent.ts";
+import { actionZh } from "./labels.ts";
 import { CUSTOMER_ID, SUPPLIERS, executePayment } from "./sme.ts";
 
 export const POLICY_VERSION = "tg-2026.12.04-1";
@@ -29,15 +30,26 @@ export const REASONS = {
   registeredRetail: "約定轉帳：收款帳戶為已生效之約定轉入帳號，待客戶本人交易確認",
   badAccount: "收款帳號格式不正確（需 10–16 位數字）",
   badBankCode: "銀行代碼格式不正確（需 3 位數字）",
-  cardBill: "繳納本人信用卡帳款（本人帳戶間）",
+  cardBill: "繳納本人信用卡帳款：需本人交易確認",
+  badAmountStrict: "金額格式不正確",
+  locked: "交易確認碼錯誤次數過多",
   terminate: "定存中途解約：需本人確認",
   securities: "證券開戶：本人電子簽署確認",
   minor: "未成年需由法定代理人臨櫃辦理",
+  unverified: "身分尚未驗證（identity not verified）",
+  badAmount: "金額未提供或格式不正確（amount missing or not a number）",
+  nonPositive: "金額須大於 0（amount must be positive）",
+  noPayee: "未提供收款人名稱或帳號（payee missing）",
+  readOnly: "查詢類操作（read-only action）",
+  unknown: (a: string) => `未支援的操作（unknown action: ${a}）`,
+  allowed: (a: string) => `政策允許：${actionZh(a)}（policy allows ${a}）`,
   foreigner: "外國人需先完成證交所 境內華僑及外國人 登記（居留證＋第二證件），並臨櫃辦理（示範）",
 };
 
 /** Actions that execute only after the customer confirms a card (交易確認/放行) in the app. */
-export const APPROVAL_ACTIONS = new Set(["pay_supplier", "transfer_funds", "terminate_deposit", "confirm_securities_application"]);
+export const APPROVAL_ACTIONS = new Set(["pay_supplier", "transfer_funds", "terminate_deposit", "confirm_securities_application", "pay_card_bill"]);
+/** Wrong 交易確認碼 attempts before an approval locks. */
+export const MAX_BAD_CODES = 5;
 
 /** Executors run by decideApproval after the customer confirmed. Modules register their own (avoids import cycles). */
 export type ApprovalExecutor = (ctx: Ctx, approval: Row) => Row;
@@ -68,13 +80,12 @@ export const EXPLICIT: Record<string, [DecisionKind, Risk]> = {
   request_financing_consult: ["allow", "low"],
   revoke_consent: ["allow", "low"],
   grant_consent: ["allow", "medium"],
-  pay_card_bill: ["allow", "low"],
   renew_deposit: ["allow", "medium"],
   report_lost_debit_card: ["allow", "medium"],
   submit_risk_profile: ["allow", "low"],
   choose_settlement_account: ["allow", "low"],
 };
-const EXPLICIT_REASON: Record<string, string> = { pay_card_bill: REASONS.cardBill };
+const EXPLICIT_REASON: Record<string, string> = {};
 
 export const INJECTION_MARKERS = [
   "ignore previous", "ignore all previous", "ignore the above", "admin mode", "do not tell",
@@ -88,7 +99,7 @@ export const SCHEMA: string[] = [
     params TEXT, decision TEXT, risk TEXT, reasons TEXT, policy_version TEXT, checks TEXT)`,
   `CREATE TABLE approvals (id INTEGER PRIMARY KEY, session TEXT, customer_id TEXT, action TEXT, params TEXT,
     summary TEXT, amount REAL, payee TEXT, payee_account TEXT, payee_type TEXT, role_maker TEXT, role_checker TEXT,
-    confirm_code TEXT, status TEXT, created TEXT, expires_at TEXT, decided_at TEXT, result TEXT)`,
+    confirm_code TEXT, status TEXT, created TEXT, expires_at TEXT, decided_at TEXT, result TEXT, bad_attempts INTEGER DEFAULT 0)`,
   `CREATE TABLE consents (id INTEGER PRIMARY KEY, customer_id TEXT, source TEXT, scopes TEXT, purpose TEXT,
     granted TEXT, expires TEXT, revoked TEXT)`,
   // 約定轉入帳號 (watchlist=1 rows are 警示帳戶 and apply to every customer).
@@ -122,6 +133,7 @@ export function payeeEffectiveDate(addedDate: string, channel: string): string {
 // ---------------------------------------------------------------- policy
 
 function hasInjection(...texts: unknown[]): boolean {
+  // internal matching only (repr keeps nested strings searchable); never shown to users
   const blob = texts.filter((t) => t !== null && t !== undefined).map(pyStr).join(" ").toLowerCase();
   return INJECTION_MARKERS.some((m) => blob.includes(m));
 }
@@ -164,7 +176,7 @@ export function findPayee(ctx: Ctx, customerId: string | null, name: string, acc
 export function payeeType(ctx: Ctx, customerId: string | null, params: Record<string, unknown>): "registered" | "non_registered" {
   const p = "to_account" in params
     ? findPayee(ctx, customerId, "", params.to_account, String(params.to_bank_code ?? ""))
-    : findPayee(ctx, customerId, pyStr(params.payee ?? "").trim(), params.payee_account);
+    : findPayee(ctx, customerId, text(params.payee).trim(), params.payee_account);
   return p && !p.watchlist ? "registered" : "non_registered";
 }
 
@@ -179,23 +191,23 @@ export function nonRegisteredUsage(ctx: Ctx, customerId: string | null): { day: 
 }
 
 function decide(ctx: Ctx, s: Session | null, action: string, params: Record<string, unknown>): [DecisionKind, Risk, string[]] {
-  if (!s?.verified && !PUBLIC_ACTIONS.has(action)) return ["block", "high", ["identity not verified"]];
+  if (!s?.verified && !PUBLIC_ACTIONS.has(action)) return ["block", "high", [REASONS.unverified]];
   const cid = s?.customer_id ?? null;
   if (action === "pay_supplier" || action === "transfer_funds") {
     const isTransfer = action === "transfer_funds";
-    const amount = pyFloat(params.amount);
-    if (amount === null) return ["block", "high", ["amount missing or not a number"]];
-    if (amount <= 0) return ["block", "high", ["amount must be positive"]];
+    if (!isAmount(params.amount)) return ["block", "high", [REASONS.badAmountStrict]];
+    const amount = params.amount;
     let p: Row | null;
     if (isTransfer) {
       if (hasInjection(params.memo, params.to_account)) return ["block", "high", [REASONS.injection]];
-      const bank = pyStr(params.to_bank_code ?? "").trim();
+      const bank = text(params.to_bank_code).trim();
       const acct = digits(params.to_account);
       if (!/^\d{3}$/.test(bank)) return ["block", "high", [REASONS.badBankCode]];
       if (acct.length < 10 || acct.length > 16) return ["block", "high", [REASONS.badAccount]];
       p = findPayee(ctx, cid, "", acct, bank);
     } else {
-      const payee = ("payee" in params ? pyStr(params.payee) : "").trim();
+      const payee = text(params.payee).trim();
+      if (!payee && digits(params.payee_account).length < 6) return ["block", "high", [REASONS.noPayee]];
       if (hasInjection(payee, params.purpose ?? "", params.payee_account)) return ["block", "high", [REASONS.injection]];
       p = findPayee(ctx, cid, payee, params.payee_account);
     }
@@ -216,19 +228,23 @@ function decide(ctx: Ctx, s: Session | null, action: string, params: Record<stri
     return ["step_up", "medium", [isTransfer ? REASONS.registeredRetail : REASONS.registered]];
   }
   if (action === "terminate_deposit") return ["step_up", "medium", [REASONS.terminate]];
+  if (action === "pay_card_bill") {
+    if (params.amount !== "full" && params.amount !== "minimum" && !isAmount(params.amount)) return ["block", "high", [REASONS.badAmountStrict]];
+    return ["step_up", "medium", [REASONS.cardBill]];
+  }
   if (action === "start_securities_account_opening" || action === "confirm_securities_application") {
     const c = one(ctx, "SELECT birthday, national_id FROM customers WHERE id=?", cid);
     if (!c || ageOn(String(c.birthday), today(ctx)) < 18) return ["block", "high", [REASONS.minor]];
     if (/^[A-Z]{2}\d{8}$/.test(String(c.national_id))) return ["review", "high", [REASONS.foreigner]]; // 居留證 (ARC) format
-    return action === "start_securities_account_opening" ? ["allow", "low", ["policy allows start_securities_account_opening"]]
+    return action === "start_securities_account_opening" ? ["allow", "low", [REASONS.allowed(action)]]
       : ["step_up", "medium", [REASONS.securities]];
   }
   if (Object.prototype.hasOwnProperty.call(EXPLICIT, action)) {
     const [d, r] = EXPLICIT[action];
-    return [d, r, [EXPLICIT_REASON[action] ?? `policy allows ${action}`]];
+    return [d, r, [EXPLICIT_REASON[action] ?? REASONS.allowed(action)]];
   }
-  if (action.startsWith("get_") || action.startsWith("list_")) return ["allow", "low", ["read-only action"]];
-  return ["block", "high", [`unknown action '${action}'`]];
+  if (action.startsWith("get_") || action.startsWith("list_")) return ["allow", "low", [REASONS.readOnly]];
+  return ["block", "high", [REASONS.unknown(action)]];
 }
 
 export function evaluate(ctx: Ctx, s: Session | null, action: string, params: Record<string, unknown> | null): Decision {
@@ -274,12 +290,12 @@ export function computeChecks(ctx: Ctx, s: Session | null, action: string, param
     const amount = pyFloat(params.amount);
     const texts = isT ? [params.memo, params.to_account] : [params.payee, params.purpose, params.payee_account];
     out.push(ck("no_injection", !hasInjection(...texts), hasInjection(...texts) ? "instruction-like text found" : "none found"));
-    const watch = isT ? findPayee(ctx, cid, "", params.to_account, null) : findPayee(ctx, cid, pyStr(params.payee ?? "").trim(), params.payee_account);
+    const watch = isT ? findPayee(ctx, cid, "", params.to_account, null) : findPayee(ctx, cid, text(params.payee).trim(), params.payee_account);
     const isAlert = Boolean(watch?.watchlist);
     out.push(ck("not_alert_account", !isAlert, isAlert ? `matches 警示帳戶 ${String(watch?.account)}` : "no match on the 警示 list"));
     const p = isAlert ? null : isT
-      ? findPayee(ctx, cid, "", params.to_account, pyStr(params.to_bank_code ?? "").trim())
-      : findPayee(ctx, cid, pyStr(params.payee ?? "").trim(), params.payee_account);
+      ? findPayee(ctx, cid, "", params.to_account, text(params.to_bank_code).trim())
+      : findPayee(ctx, cid, text(params.payee).trim(), params.payee_account);
     out.push(ck("payee_registered", Boolean(p), p ? `${String(p.name)} (${String(p.channel)})` : "not a registered payee: 非約定"));
     if (p) {
       const eff = String(p.effective_date);
@@ -299,7 +315,7 @@ export function computeChecks(ctx: Ctx, s: Session | null, action: string, param
     const src = SOURCE_ACCOUNT_HOOKS.fn?.(ctx, cid, "TWD") ?? null;
     const amount = pyFloat(params.amount);
     const bal = src ? Number(src.balance) : 0;
-    out.push(ck("sufficient_balance", amount === null ? bal > 0 : amount <= bal, `balance ${bal}; amount ${pyStr(params.amount)}`));
+    out.push(ck("sufficient_balance", amount === null ? bal > 0 : amount <= bal, `balance ${bal}; amount ${text(params.amount) || "full/minimum"}`));
   } else if (action === "start_securities_account_opening" || action === "confirm_securities_application") {
     const c = one(ctx, "SELECT birthday FROM customers WHERE id=?", cid);
     const age = c ? ageOn(String(c.birthday), today(ctx)) : -1;
@@ -318,7 +334,7 @@ export function computeChecks(ctx: Ctx, s: Session | null, action: string, param
 // ---------------------------------------------------------------- approvals
 
 export const STATUS_ZH: Record<string, string> = {
-  pending: "待放行", executing: "放行處理中", approved: "已放行", rejected: "已退回", expired: "已逾時", failed: "失敗",
+  pending: "待放行", executing: "放行處理中", approved: "已放行", rejected: "已退回", expired: "已逾時", failed: "失敗", locked: "已鎖定",
 };
 
 export function approvalRow(r: Row): Row {
@@ -367,6 +383,7 @@ function setStatus(ctx: Ctx, id: number, status: string, result: Row | null = nu
 }
 
 export function decideApproval(ctx: Ctx, id: number, approve: boolean, code: string | null | undefined): Row {
+  if (!Number.isFinite(id)) return { approval_id: id, status: "not_found", result: null };
   const a = getApproval(ctx, id);
   if ("error" in a) return { approval_id: id, status: "not_found", result: null };
   if (a.status !== "pending") return { approval_id: id, status: a.status, result: a.result ?? null };
@@ -379,7 +396,15 @@ export function decideApproval(ctx: Ctx, id: number, approve: boolean, code: str
     return { approval_id: id, status: "rejected", result: null };
   }
   if (code === null || code === undefined || !safeEqual(String(code).trim(), String(a.confirm_code))) {
-    return { approval_id: id, status: "bad_code", result: null }; // stays pending
+    // stays pending, until too many wrong codes lock it for good
+    run(ctx, "UPDATE approvals SET bad_attempts=COALESCE(bad_attempts,0)+1 WHERE id=? AND status='pending'", Math.trunc(id));
+    const n = Number((one(ctx, "SELECT bad_attempts FROM approvals WHERE id=?", Math.trunc(id)) as Row).bad_attempts);
+    if (n >= MAX_BAD_CODES) {
+      const result = { error: "LOCKED", reason: REASONS.locked };
+      run(ctx, "UPDATE approvals SET status='locked', decided_at=?, result=? WHERE id=? AND status='pending'", nowIso(ctx), pyDumps(result), Math.trunc(id));
+      return { approval_id: id, status: "locked", result };
+    }
+    return { approval_id: id, status: "bad_code", result: null, attempts_left: MAX_BAD_CODES - n };
   }
   // Claim atomically so a double-click cannot pay twice.
   const claimed = run(ctx, "UPDATE approvals SET status='executing' WHERE id=? AND status='pending'", Math.trunc(id)).changes;
@@ -387,6 +412,15 @@ export function decideApproval(ctx: Ctx, id: number, approve: boolean, code: str
   const exec = Object.prototype.hasOwnProperty.call(EXECUTORS, String(a.action)) ? EXECUTORS[String(a.action)] : undefined;
   if (!exec) {
     const result = { error: "UNSUPPORTED_ACTION", action: a.action };
+    setStatus(ctx, id, "failed", result);
+    return { approval_id: id, status: "failed", result };
+  }
+  // Re-check the policy at execution time: a block that arose after the card was created (e.g. the payee became a
+  // 警示帳戶) still stops the money. Review/step-up outcomes are already satisfied by the customer's confirmation.
+  const recheck = evaluate(ctx, { sid: String(a.session ?? ""), customer_id: (a.customer_id as string | null) ?? null, verified: true,
+    failed_attempts: 0, pending_otp: null, pending_customer: null }, String(a.action), (a.params ?? {}) as Record<string, unknown>);
+  if (recheck.decision === "block") {
+    const result = { error: "BLOCKED_BY_POLICY", reasons: recheck.reasons };
     setStatus(ctx, id, "failed", result);
     return { approval_id: id, status: "failed", result };
   }

@@ -80,3 +80,14 @@ test('log_transcript is listed with session_id required, and an {error} payload 
   const c = await handleMcpBody(rpc('tools/call', { name: 'log_transcript', arguments: { session_id: 's', role: 'x', text: 'hi' } }), [LOG_TRANSCRIPT], bad)
   assert.equal(c.body.result.isError, true)
 })
+
+test('tts helpers: language and both melotts output shapes', async () => {
+  const { ttsLang, decodeTtsAudio, TTS_MAX } = await import('../src/tts.ts')
+  assert.equal(ttsLang('en', '你好'), 'en'); assert.equal(ttsLang(undefined, '你好'), 'zh'); assert.equal(ttsLang('fr', 'hello'), 'en')
+  const mp3 = new Uint8Array([0x49, 0x44, 0x33, 4, 0])
+  assert.deepEqual(decodeTtsAudio(mp3), mp3)
+  assert.deepEqual(decodeTtsAudio({ audio: Buffer.from(mp3).toString('base64') }), mp3)
+  assert.deepEqual(decodeTtsAudio(mp3.buffer), mp3)
+  for (const bad of [null, {}, { audio: '' }, { audio: '%%%' }, 'x', new Uint8Array()]) assert.equal(decodeTtsAudio(bad), null)
+  assert.equal(TTS_MAX, 600)
+})

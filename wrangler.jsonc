@@ -19,6 +19,9 @@
 			{ "name": "LIMITER", "class_name": "LimiterDO" }
 		]
 	},
+	// Workers AI, for POST /api/tts (server text-to-speech, @cf/myshell-ai/melotts). Always runs on Cloudflare,
+	// also under `wrangler dev`, so local TTS calls use the account's Workers AI allocation.
+	"ai": { "binding": "AI" },
 	"migrations": [{ "tag": "v1", "new_sqlite_classes": ["BankDO", "LimiterDO"] }],
 	"vars": {
 		"AGENT_MODEL": "claude-opus-5-5",

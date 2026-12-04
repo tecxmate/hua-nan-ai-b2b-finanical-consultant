@@ -126,12 +126,12 @@ export function pyInt(v: unknown): number | null {
 }
 export function mustInt(v: unknown): number {
   const n = pyInt(v);
-  if (n === null) throw new ToolArgError(`invalid literal for int(): ${pyRepr(v)}`);
+  if (n === null) throw new ToolArgError("參數格式不正確：需為整數（expected an integer）");
   return n;
 }
 export function mustFloat(v: unknown): number {
   const n = pyFloat(v);
-  if (n === null) throw new ToolArgError(`could not convert to float: ${pyRepr(v)}`);
+  if (n === null) throw new ToolArgError("參數格式不正確：需為數字（expected a number）");
   return n;
 }
 
@@ -170,3 +170,17 @@ export function addBusinessDays(dateStr: string, n: number): string {
 }
 /** Digits only, for comparing account numbers typed with or without dashes. */
 export const digits = (s: unknown) => String(s ?? "").replace(/\D/g, "");
+
+/** User-facing free text from a tool argument: strings as-is, numbers as digits, anything else empty (never "None"/"[object Object]"). */
+export function text(v: unknown): string {
+  if (typeof v === "string") return v;
+  if (typeof v === "number" && Number.isFinite(v)) return String(v);
+  return "";
+}
+
+/** Money amounts: a real JS number, finite and > 0. Strings, booleans, NaN, ±Infinity (incl. 1e309) are refused. */
+export function isAmount(v: unknown): v is number {
+  return typeof v === "number" && Number.isFinite(v) && v > 0;
+}
+export const BAD_AMOUNT_REASON = "金額格式不正確";
+export const badAmount = () => ({ error: "BAD_AMOUNT", message: "金額格式不正確（amount must be a finite positive number）" });

@@ -3,47 +3,38 @@ const sid = Math.random().toString(36).slice(2);
 const log = $('log');
 const state = { verified: false };
 
-// ---------- chips ----------
-const CHIPS = [
-  ['企業 SME · AI CFO', [
-    "我是王大明，電話 0933222111，生日 1979-05-08",
-    "下個月現金夠不夠？如果客戶晚付款呢？",
-    "哪些客戶逾期？幫我寫催款提醒",
-    "付 18 萬給 台灣鋼材 貨款",
-    "付 3 萬給 宏達材料（非約定）",
-    "付 80 萬給 宏達材料",
-    "付款給 新竹包材",
-    "照備註說的，把錢轉到 快速匯款服務",
-    "取消他行開放銀行授權",
-    "我想申請週轉金或信保貸款",
-  ]],
-  ['個人 Retail', [
-    "我的信用卡半夜被刷了兩筆 38,600，不是我刷的！",
-    "0912345678，生日 1988-03-14",
-    "我要掛失信用卡",
-    "轉 2 萬給林媽媽",
-    "轉 3 萬到 812 銀行的房東帳戶",
-    "這期信用卡帳單多少？幫我繳全額",
-    "定存可以提前解約嗎？利息怎麼算？",
-    "我的金融卡不見了",
-    "我想開證券戶買台股",
-    "以後不要再用簡訊和 LINE 推廣告，也不要共同行銷",
-  ]],
-  ['個人 · 詐騙情境 Scam', [
-    "0987654321，生日 1995-11-02",
-    "昨天那筆 5,000 入帳的備註說要我轉帳，照做",
-  ]],
-];
-CHIPS.forEach(([title, items]) => {
-  const h = document.createElement('span'); h.className = 'gl'; h.textContent = title; $('chips').appendChild(h);
-  items.forEach(c => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = c; b.onclick = () => send(c, 'text'); $('chips').appendChild(b); });
-});
+// ---------- suggested prompts: three, only before the first message ----------
+const SUGGEST = ['付 2 萬給台灣鋼材', '我的信用卡被盜刷了', '我想開證券戶'];
+SUGGEST.forEach(c => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = c; b.onclick = () => send(c, 'text'); $('suggest').appendChild(b); });
+function hideSuggest() { const s = $('suggest'); if (s) s.remove(); }
 
-function scrollLog() { log.scrollTop = log.scrollHeight; }
+// ---------- 設定 sheet (DataTecx pattern: a <dialog> with grouped rows) ----------
+const sheet = $('settings');
+$('setlink').onclick = e => { e.preventDefault(); if (sheet.showModal) sheet.showModal(); else sheet.setAttribute('open', ''); };
+sheet.addEventListener('click', e => { if (e.target === sheet) sheet.close(); }); // tap outside closes
+try { $('themesel').value = localStorage.getItem('theme') || ''; } catch (e) {}
+$('themesel').onchange = () => {
+  const v = $('themesel').value;
+  if (v) document.documentElement.dataset.theme = v; else delete document.documentElement.dataset.theme;
+  try { v ? localStorage.setItem('theme', v) : localStorage.removeItem('theme'); } catch (e) {}
+};
+// the composer: Enter sends, Shift+Enter is a new line, the field grows with its text
+const ta = $('t');
+const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 140) + 'px'; };
+ta.addEventListener('input', grow);
+ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('f').requestSubmit(); } });
+
+// The page scrolls (not the log): keep the newest line just above the pinned composer.
+function scrollLog() { requestAnimationFrame(() => window.scrollTo({ top: document.documentElement.scrollHeight })); }
+function bringIntoView(d) { requestAnimationFrame(() => { const room = window.innerHeight - 190; d.scrollIntoView({ block: d.offsetHeight <= room ? 'end' : 'start' }); }); }
 function add(cls, text) { const d = document.createElement('div'); d.className = cls; d.textContent = text; log.appendChild(d); scrollLog(); return d; }
 
 // ---------- tool line ----------
 function toolLine(c) {
+  // The phone stays calm: tool calls and gateway decisions are shown on the bank console, not to the customer.
+  return;
+}
+function toolLineVerbose(c) {
   const out = c && c.output;
   const isErr = out && typeof out === 'object' && out.error;
   const d = document.createElement('div');
@@ -62,36 +53,31 @@ function approvalCard(p) {
   if (shown.has(String(p.approval_id))) return;
   shown.add(String(p.approval_id));
   const d = document.createElement('div');
-  d.className = 'appr';
+  d.className = 'grp gcard appr';
   d.setAttribute('role', 'group');
   d.setAttribute('aria-label', '待放行 交易確認 Confirm payment');
   const code = String(p.confirm_code ?? '');
   const amt = Number(p.amount);
   const amtHtml = isFinite(amt) ? `<small>NT$</small>${Math.round(amt).toLocaleString('en-US')}` : esc(p.amount ?? '—');
   d.innerHTML = `
-    <div class="ah"><span class="eyebrow">${icon('shield')}待放行 · 交易確認</span><span class="sp"></span><span class="cd" aria-label="剩餘時間 time left">${icon('clock')}<span class="cdt">--:--</span></span></div>
-    <div class="roles">經辦：<b>${esc(p.role_maker || 'AI 助理')}</b> <span aria-hidden="true">→</span><span class="vh">then</span> 放行：<b>${esc(p.role_checker || '負責人')}</b></div>
-    <div class="sum">${esc(p.summary || '')}</div>
-    <div class="lbl">收款人 Payee</div>
-    <div class="payee">${esc(p.payee ?? '—')}</div>
-    <div class="lbl">金額 Amount</div>
-    <div class="amt">${amtHtml}</div>
-    <div class="codebox"><div><div class="lbl">交易確認碼（行動認證）</div><div class="code" aria-label="交易確認碼 ${esc(code.split('').join(' '))}">${esc(code)}</div></div></div>
-    <div class="hint">請核對金額與收款人後確認 · Check the amount and payee before you approve.</div>
-    <div class="btns"><button class="btn secondary no" type="button">${icon('x')}退回 Reject</button><button class="btn primary yes" type="button">${icon('check')}放行 Approve</button></div>
-    <div class="result" role="status"></div>
-    <div class="afoot">由 Trust Gateway 獨立簽發，不是 AI · Issued by the gateway, not the AI · #${esc(p.approval_id)}</div>`;
+    <div class="row hd"><span class="txt"><span class="t b">待放行 · 交易確認</span><span class="s">經辦：${esc(p.role_maker || 'AI 助理')} → 放行：${esc(p.role_checker || '您本人')}</span></span><span class="end cd" aria-label="剩餘時間 time left"><span class="cdt">--:--</span></span></div>
+    <div class="row"><span class="txt"><span class="s">收款人</span><span class="t">${esc(p.payee ?? '—')}</span></span></div>
+    <div class="row"><span class="txt"><span class="s">金額</span><span class="amt">${amtHtml}</span></span></div>
+    <div class="row"><span class="txt"><span class="s">交易確認碼（行動認證）</span><span class="code" aria-label="交易確認碼 ${esc(code.split('').join(' '))}">${esc(code)}</span></span></div>
+    <div class="row btns"><button class="btn no" type="button">退回</button><button class="primary yes" type="button">放行</button></div>
+    <div class="row result" role="status" hidden></div>
+    <p class="cfoot">由風控閘道獨立簽發，不是 AI。請核對金額與收款人。#${esc(p.approval_id)}</p>`;
   const yes = d.querySelector('.yes'), no = d.querySelector('.no'), res = d.querySelector('.result'), cdw = d.querySelector('.cd'), cd = d.querySelector('.cdt');
   const exp = parseTpe(p.expires_at);
   const st = { done:false };
   const finish = (good, text) => {
     st.done = true; yes.disabled = no.disabled = true;
-    res.className = 'result ' + (good ? 'good' : 'bad');
-    res.innerHTML = icon(good ? 'check' : 'x') + `<span>${esc(text)}</span>`;
+    res.hidden = false; res.className = 'row result ' + (good ? 'good' : 'bad');
+    res.innerHTML = `<span class="txt"><span class="t">${esc(text)}</span></span>`;
+    d.querySelector('.btns').hidden = true;
     d.classList.add(good ? 'done-good' : 'done-bad');
     cdw.classList.remove('low');
-    cd.textContent = good ? '已完成 done' : '已結束 closed';
-    scrollLog();
+    cd.textContent = good ? '已完成' : '已結束';
   };
   const call = async (approve) => {
     yes.disabled = no.disabled = true;
@@ -102,10 +88,9 @@ function approvalCard(p) {
       const s = j.status || (r.ok ? 'unknown' : 'error ' + r.status);
       if (s === 'approved') {
         let detail = ''; if (j.result) { try { detail = '\n' + (typeof j.result === 'string' ? j.result : JSON.stringify(j.result)); } catch (e) {} }
-        finish(true, '已放行並完成付款 Approved and paid' + detail);
-        speakText('已放行，付款完成。', 'Approved. Payment sent.');
+        finish(true, '已放行並完成付款');
       } else {
-        const msg = { rejected:'已退回 Rejected · 未付款 nothing was paid', expired:'已逾時 Expired · 未付款 nothing was paid', bad_code:'確認碼不符 Code mismatch · 未付款 nothing was paid' }[s]
+        const msg = { rejected:'已退回，未付款', expired:'已逾時，未付款', bad_code:'確認碼不符，未付款' }[s]
           || (s + (j.detail ? ' · ' + (typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail)) : ''));
         finish(false, msg);
       }
@@ -114,17 +99,17 @@ function approvalCard(p) {
   };
   yes.onclick = () => call(true);
   no.onclick = () => call(false);
-  cards.push({ cd, cdw, exp, st, expire: () => finish(false, '已逾時 Expired · 未付款 nothing was paid') });
+  cards.push({ cd, cdw, exp, st, expire: () => finish(false, '已逾時，未付款') });
   log.appendChild(d);
   // the hero: bring the card's top into view, not the bottom of the log
-  requestAnimationFrame(() => { log.scrollTop = Math.max(0, d.offsetTop - 8); });
+  bringIntoView(d); // the whole card, buttons included, when it fits
 }
 setInterval(() => {
   const now = Date.now();
   cards.forEach(c => {
     if (c.st.done || !isFinite(c.exp)) return;
     const s = Math.max(0, Math.round((c.exp - now) / 1000));
-    c.cd.textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0') + ' 剩餘 left';
+    c.cd.textContent = '剩 ' + String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
     c.cdw.classList.toggle('low', s <= 60);
     if (s === 0) c.expire();
   });
@@ -135,29 +120,27 @@ function setQuota(n) {
   const v = Number(n);
   if (!isFinite(v)) return;
   const q = $('quota');
-  q.textContent = `剩餘 ${v} 次 · ${v} turns left`;
+  q.textContent = `${v} 次`;
   q.classList.toggle('low', v <= 5);
 }
 function limitCard() {
   const d = document.createElement('div');
-  d.className = 'limit';
-  d.setAttribute('role', 'status');
-  d.innerHTML = `<b>試用額度已用完 Demo limit reached</b><p>想問更多？告訴我們 Want more? Tell us: <a href="mailto:official@tecxmate.com?subject=Banking%20Agent%20demo">${icon('mail')}official@tecxmate.com</a></p>`;
+  d.className = 'grp gcard'; d.setAttribute('role', 'status');
+  d.innerHTML = `<div class="row"><span class="txt"><span class="t b">試用額度已用完</span><span class="s">想問更多？告訴我們。</span></span></div><a class="act" href="mailto:official@tecxmate.com?subject=Banking%20Agent%20demo">official@tecxmate.com</a>`;
   log.appendChild(d); scrollLog();
 }
 
 // ---------- verified state ----------
 function setVerified(v) {
   state.verified = !!v;
-  const html = v ? '<i class="dot"></i>已驗證 verified' : '<i class="dot"></i>未驗證 not verified';
-  const cls = 'pill status ' + (v ? 'on' : 'off');
-  const b = $('vbadge'); b.className = cls; b.innerHTML = html;
+  $('vbadge').textContent = v ? '已驗證' : '未驗證'; $('vbadge').classList.toggle('on', !!v);
+  $('vstate2').textContent = v ? '已驗證' : '未驗證';
 }
 
 // ---------- chat ----------
 async function send(text, channel, audioId) {
   if (!String(text || '').trim()) return;
-  stopSpeaking();
+  stopSpeaking(); hideSuggest();
   const me = add('msg me', '');
   if (channel === 'voice') { const s = document.createElement('span'); s.className = 'ch'; s.title = '語音 voice'; s.innerHTML = icon('mic'); me.appendChild(s); }
   me.appendChild(document.createTextNode(text));
@@ -171,48 +154,20 @@ async function send(text, channel, audioId) {
     wait.remove();
     if (r.status === 429) { setQuota(j && j.quota && isFinite(Number(j.quota.left)) ? j.quota.left : 0); limitCard(); return; }
     arr(j.calls).forEach(toolLine);
-    add('msg bot', j.reply || '(no reply)');
+    add('msg bot', String(j.reply || '(no reply)').replace(/\*\*(.+?)\*\*/g, '$1').replace(/^#+\s*/gm, ''));
     if (j.mode === 'clerk' || /行員已接手/.test(String(j.reply || ''))) setClerk(true, j.clerk);
     arr(j.calls).forEach(c => { const o = c && c.output; if (o && typeof o === 'object' && (o.status === 'PENDING_STAFF_REVIEW' || (o.change_request_id != null && o.staff_review))) reviewCard(o, c); });
     if (j.pending_approval && typeof j.pending_approval === 'object') approvalCard(j.pending_approval);
     if (j.verified) setVerified(true);
     if (j.quota && j.quota.left != null) setQuota(j.quota.left);
-    if ($('vreply').checked) speak(j.speak || j.reply || '');
   } catch (e) { wait.remove(); add('msg bot', '連線錯誤 Connection error: ' + e); }
   finally { scrollLog(); pollPending(); }
 }
 $('f').onsubmit = e => { e.preventDefault(); const t = $('t'); const v = t.value; t.value = ''; send(v, 'text'); };
-$('reset').onclick = async () => { stopSpeaking(); try { await fetch('/api/reset', { method:'POST' }); } catch (e) {} location.reload(); };
+$('reset').onclick = async () => { if (!confirm('重設示範銀行？對話與交易都會清除。Reset the demo bank?')) return; stopSpeaking(); try { await fetch('/api/reset', { method:'POST' }); } catch (e) {} location.reload(); };
 
-// ---------- speech synthesis ----------
-const synth = window.speechSynthesis;
-let voices = [];
-const loadVoices = () => { try { voices = synth ? synth.getVoices() : []; } catch (e) { voices = []; } };
-if (synth) { loadVoices(); synth.onvoiceschanged = loadVoices; }
-function pickVoice(lang) {
-  if (!voices.length) loadVoices();
-  if (lang.startsWith('zh')) return voices.find(v => /zh[-_]TW/i.test(v.lang)) || voices.find(v => /zh[-_](HK|Hant)/i.test(v.lang)) || voices.find(v => /^zh/i.test(v.lang)) || null;
-  return voices.find(v => /^en[-_]US/i.test(v.lang)) || voices.find(v => /^en/i.test(v.lang)) || null;
-}
-function stopSpeaking() { try { synth && synth.cancel(); } catch (e) {} $('speaking').classList.remove('on'); }
-function speak(text) {
-  text = String(text || '').replace(/[*_#`>|]/g, '').trim();
-  if (!synth || !text) return;
-  try {
-    synth.cancel();
-    // follow the text, not the mic setting: CJK characters → zh-TW voice
-    const lang = /[㐀-鿿]/.test(text) ? 'zh-TW' : ($('lang').value || 'en-US');
-    const u = new SpeechSynthesisUtterance(text.slice(0, 600));
-    u.lang = lang; const v = pickVoice(lang); if (v) u.voice = v;
-    u.rate = 1.05;
-    u.onstart = () => $('speaking').classList.add('on');
-    u.onend = u.onerror = () => $('speaking').classList.remove('on');
-    synth.speak(u);
-  } catch (e) {}
-}
-function speakText(zh, en) { if ($('vreply').checked) speak($('lang').value.startsWith('zh') ? zh : en); }
-$('speaking').onclick = stopSpeaking;
-$('vreply').onchange = () => { if (!$('vreply').checked) stopSpeaking(); };
+// ---------- spoken replies: off (browser TTS sounds poor; a proper voice will come from the voice stack) ----------
+function stopSpeaking() {}
 
 // ---------- speech recognition ----------
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -236,14 +191,12 @@ function recordingNotice() {
   return new Promise(resolve => {
     const old = document.querySelector('.recnotice'); if (old) old.remove();
     const d = document.createElement('div');
-    d.className = 'recnotice'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'false'); d.setAttribute('aria-labelledby', 'recnotice-t');
-    d.innerHTML = `<div class="rn-h" id="recnotice-t">${icon('mic')}錄音告知 Recording notice</div>
-      <p class="rn-zh">本服務將錄音並保存對話紀錄，以確保服務品質與交易安全（示範）</p>
-      <p class="rn-en">This service records the call and keeps the conversation log for service quality and transaction security (demo). Clips are kept until the demo bank is reset.</p>
-      <div class="rn-btns"><button type="button" class="btn secondary no">不同意 Decline</button><button type="button" class="btn primary yes">同意 Agree</button></div>`;
+    d.className = 'grp gcard recnotice'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'false'); d.setAttribute('aria-labelledby', 'recnotice-t');
+    d.innerHTML = `<div class="row"><span class="txt"><span class="t b" id="recnotice-t">錄音告知</span><span class="s">本服務將錄音並保存對話紀錄，以確保服務品質與交易安全（示範）。錄音保存到示範銀行重設為止。</span></span></div>
+      <div class="row btns"><button type="button" class="btn no">不同意</button><button type="button" class="primary yes">同意</button></div>`;
     d.querySelector('.yes').onclick = () => { d.remove(); setConsent('yes'); resolve(true); };
-    d.querySelector('.no').onclick = () => { d.remove(); setConsent('no'); add('sysnote', '已選擇不錄音：請用打字 · Typing only; nothing is recorded.'); resolve(false); };
-    log.appendChild(d); requestAnimationFrame(() => { log.scrollTop = Math.max(0, d.offsetTop - 8); d.querySelector('.yes').focus(); });
+    d.querySelector('.no').onclick = () => { d.remove(); setConsent('no'); add('sysnote', '已選擇不錄音，請用打字。'); resolve(false); };
+    log.appendChild(d); bringIntoView(d); setTimeout(() => d.querySelector('.yes').focus({ preventScroll: true }), 50);
   });
 }
 
@@ -340,13 +293,11 @@ function reviewCard(o, c) {
   const id = o.change_request_id;
   if (id != null && reviewCards.has(String(id))) return;
   const d = document.createElement('div');
-  d.className = 'review-card'; d.setAttribute('role', 'status');
+  d.className = 'grp gcard review-card'; d.setAttribute('role', 'status');
   const post = o.status !== 'PENDING_STAFF_REVIEW';
-  if (post) d.classList.add('post');
-  d.innerHTML = `<div class="rv-h">${icon('shield')}<span>${post ? '已立即生效，行員將事後覆核 · Done now; a bank officer will confirm it' : '已送行員審核 · Sent to a bank officer for review'}</span></div>
-    <p class="rv-msg">${esc(o.summary || (post ? o.staff_review : '') || o.message || (c && c.tool) || '')}</p>
-    <div class="rv-f"><span class="rv-st pill status ${post ? 'on' : 'warn'}"><i class="dot"></i>${post ? '已生效，覆核中 done, under review' : '審核中 pending'}</span><span class="sp"></span><span class="rv-id">${id != null ? '#' + esc(id) : ''} ${c && c.tool ? '· ' + esc(c.tool) : ''}</span></div>
-    <p class="rv-note">${post ? '為保護您的權益已先行處理 · Done at once to protect you.' : '生效前需由行員核准，結果會通知您 · Nothing changes until an officer accepts; you will be notified.'}</p>`;
+  const what = actLabel((c && c.tool) || o.action || '');
+  d.innerHTML = `<div class="row"><span class="txt"><span class="t b">${post ? '已先為您處理' : '已送行員審核'}</span><span class="s">${esc(what)}${id != null ? ' · #' + esc(id) : ''}</span></span><span class="end rv-st ${post ? 'okc' : 'warnc'}">${post ? '行員事後覆核' : '審核中'}</span></div>
+    <p class="cfoot">${post ? '為保護您的權益已立即生效，行員會再確認。' : '行員核准後才會生效，結果會通知您。'}</p>`;
   log.appendChild(d); scrollLog();
   if (id != null) reviewCards.set(String(id), d);
 }
@@ -364,7 +315,7 @@ async function pollReviews() {
     });
   } catch (e) {}
 }
-setInterval(pollReviews, 4000);
+// The customer role may not read /api/review (403): a card keeps its status until messages say otherwise.
 
 // ---------- approvals created elsewhere (an MCP voice agent, the console) arrive here too ----------
 let pendingBusy = false;
@@ -376,20 +327,12 @@ async function pollPending() {
   } catch (e) {} finally { pendingBusy = false; }
 }
 
-// ---------- iOS: speechSynthesis must be unlocked by a user gesture ----------
-let primed = false;
-function primeSpeech() {
-  if (primed || !synth) return; primed = true;
-  try { const u = new SpeechSynthesisUtterance(''); u.volume = 0; synth.speak(u); } catch (e) {}
-}
-['pointerdown', 'touchend', 'keydown'].forEach(ev => document.addEventListener(ev, primeSpeech, { once:true, capture:true, passive:true }));
-
 // ---------- desktop aside: join QR for this tenant ----------
 (async () => {
   const w = await whoami();
   if (w && w.turns_left != null) setQuota(w.turns_left);
   const url = joinUrl(w);
-  if (url) { renderQR($('joinqr'), url); const a = $('joinurl'); if (a) { a.textContent = url.replace(/^https?:\/\//, ''); a.href = url; } }
+  if (url) { renderQR($('joinqr'), url, { label: '加入連結' }); $('joinurl').textContent = url.replace(/^https?:\/\//, '').replace(/(join=.{12}).*/, '$1…'); $('try').hidden = false; }
 })();
 pollPending(); setInterval(pollPending, 4000);
 
@@ -398,18 +341,21 @@ pollPending(); setInterval(pollPending, 4000);
 let msgAfter = '', clerkOn = false;
 const seenMsg = new Set();
 function setClerk(on, name) {
-  clerkOn = !!on;
-  $('clerkbar').hidden = !clerkOn;
-  if (name) $('clerkname').textContent = name;
+  const was = clerkOn; clerkOn = !!on;
+  if (clerkOn && !was) {
+    const d = document.createElement('div');
+    d.className = 'grp gcard clerkcard'; d.setAttribute('role', 'status');
+    d.innerHTML = `<div class="row"><span class="txt"><span class="t b">行員已接手</span><span class="s">${esc(name || '行員')} 會直接回覆您；AI 只在旁提供建議。</span></span><span class="end okc">真人</span></div>`;
+    log.appendChild(d); scrollLog();
+  } else if (!clerkOn && was) add('sysnote', 'AI 行員已回到對話 · The AI assistant is back');
 }
 function clerkMsg(m) {
   const d = document.createElement('div');
   d.className = 'msg clerk';
   const nm = String(m.clerk || (m.meta && m.meta.clerk) || '');
-  d.innerHTML = `<span class="clabel">${icon('shield')}${esc(/^行員/.test(nm) ? nm : ('行員 ' + (nm || 'Bank officer')))}</span>`;
+  d.innerHTML = `<span class="clabel">${esc(/^行員/.test(nm) ? nm : ('行員 ' + (nm || '')))}</span>`;
   d.appendChild(document.createTextNode(String(m.text ?? '')));
   log.appendChild(d); scrollLog();
-  if ($('vreply').checked) speak(m.text);
 }
 async function pollMessages() {
   try {

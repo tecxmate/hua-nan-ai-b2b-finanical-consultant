@@ -22,7 +22,7 @@ export const STAFF_REQUIRED = new Set(["update_contact_preferences", "open_dispu
 /** Protective: run at once (limits liability), then staff confirm afterwards. */
 export const PROTECTIVE = new Set(["freeze_card", "report_lost_debit_card"]);
 /** Other writes that run on an allow decision; a deterministic sample goes to QA. */
-export const QA_WRITE_ACTIONS = new Set(["pay_card_bill", "draft_collection_reminder", "start_securities_account_opening",
+export const QA_WRITE_ACTIONS = new Set(["draft_collection_reminder", "start_securities_account_opening",
   "submit_risk_profile", "choose_settlement_account", "handoff_to_human"]);
 /** Share of auto-executed writes sampled for QA (示範). */
 export const QA_SAMPLE_RATE = 0.2;
@@ -30,7 +30,7 @@ export const QA_SAMPLE_RATE = 0.2;
 export type Autonomy = "auto" | "one_click" | "human_led";
 /** Autonomy tier per action type (policy table). */
 export const AUTONOMY: Record<string, Autonomy> = {
-  freeze_card: "auto", report_lost_debit_card: "auto", pay_card_bill: "auto", draft_collection_reminder: "auto",
+  freeze_card: "auto", report_lost_debit_card: "auto", pay_card_bill: "one_click", draft_collection_reminder: "auto",
   start_securities_account_opening: "auto", submit_risk_profile: "auto", choose_settlement_account: "auto", handoff_to_human: "auto",
   update_contact_preferences: "one_click", renew_deposit: "one_click", grant_consent: "one_click", revoke_consent: "one_click",
   request_financing_consult: "one_click", transfer_funds: "one_click", pay_supplier: "one_click", terminate_deposit: "one_click",

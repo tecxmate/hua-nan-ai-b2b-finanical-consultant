@@ -2,7 +2,7 @@
 // Numbers are computed by deterministic rules, never by the LLM.
 // Money only moves through executePayment, which only gateway.decideApproval calls.
 import type { Ctx, Row } from "./util.ts";
-import { addDays, all, daysBetween, fmt0, fmtInt, mustFloat, mustInt, nowIso, one, pyDumps, pyFloat, pyStr, run, today, truthy } from "./util.ts";
+import { addDays, all, daysBetween, fmt0, fmtInt, mustFloat, mustInt, nowIso, one, pyDumps, isAmount, badAmount, run, text, today } from "./util.ts";
 import type { Session, Tool } from "./bank.ts";
 import { isExternal, maskAcct, needVerified } from "./bank.ts";
 import { consentValid, grantConsent, listConsents, revokeConsent } from "./consent.ts";
@@ -208,19 +208,19 @@ function draftCollectionReminder(ctx: Ctx, s: Session, a: A): Row {
 function paySupplier(ctx: Ctx, s: Session, a: A): Row {
   const e = needSme(ctx, s);
   if (e) return e;
-  const amt = pyFloat(a.amount);
-  if (amt === null) return { error: "BAD_AMOUNT" };
-  const purpose = truthy(a.purpose) ? pyStr(a.purpose) : "";
-  const params: Record<string, unknown> = { payee: pyStr(a.payee).trim(), amount: amt, purpose: purpose.trim() };
-  if (truthy(a.payee_account)) params.payee_account = pyStr(a.payee_account).trim();
+  if (!isAmount(a.amount)) return badAmount();
+  const amt = a.amount;
+  const params: Record<string, unknown> = { payee: text(a.payee).trim(), amount: amt, purpose: text(a.purpose).trim() };
+  if (text(a.payee_account).trim()) params.payee_account = text(a.payee_account).trim();
+  if (!params.payee && !params.payee_account) return { error: "BAD_PAYEE", message: "請提供收款人名稱或帳號。 Payee name or account is required." };
   return { needs: "gateway", action: "pay_supplier", ...params, params };
 }
 
 /** Moves money. Called ONLY by gateway.decideApproval after the customer confirmed. */
 export function executePayment(ctx: Ctx, customerId: string | null, payee: unknown, amountIn: unknown, purpose: unknown,
   opts: { payeeAccount?: unknown; payeeType?: unknown; maker?: unknown; checker?: unknown } = {}): Row {
-  const amount = mustFloat(amountIn);
-  if (!(amount > 0)) return { error: "BAD_AMOUNT" };
+  if (!isAmount(amountIn)) return badAmount();
+  const amount = amountIn;
   const p = one(ctx, "SELECT * FROM payees WHERE customer_id=? AND name=?", customerId, payee as string);
   const acct = one(ctx, "SELECT * FROM accounts WHERE no=? AND customer_id=?", OWN_ACCOUNT, customerId);
   if (!acct) return { error: "NO_OPERATING_ACCOUNT" };

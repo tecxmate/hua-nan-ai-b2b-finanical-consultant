@@ -1,7 +1,7 @@
 // 證券開戶 at the 金控's sister securities firm 「Formosa Demo 證券（示範）」. Fictional; uncertain details marked 示範.
 // The bank only collects the application; the assistant never recommends stocks or products.
 import type { Ctx, Row } from "./util.ts";
-import { addDays, all, digits, nowIso, one, pyDumps, pyStr, run, sixDigits, today } from "./util.ts";
+import { addDays, all, digits, nowIso, one, pyDumps, run, sixDigits, text, today } from "./util.ts";
 import type { Session, Tool } from "./bank.ts";
 import { isExternal, maskAcct, needVerified } from "./bank.ts";
 import { registerExecutor } from "./gateway.ts";
@@ -78,9 +78,11 @@ function start(ctx: Ctx, s: Session, a: A): Row {
   const e = needVerified(s);
   if (e) return e;
   if (crossSellBlocked(ctx, s.customer_id)) return NEEDS_CONSENT();
+  const opened = one(ctx, "SELECT * FROM securities_applications WHERE customer_id=? AND status='opened' LIMIT 1", s.customer_id);
+  if (opened) return { error: "ALREADY_OPENED", application: appView(opened), message: "客戶已於本證券商開戶完成，無需重複申請。" };
   let app = openApp(ctx, s.customer_id);
   if (!app) {
-    const purpose = a.purpose === undefined || a.purpose === null ? null : pyStr(a.purpose);
+    const purpose = text(a.purpose) || null;
     const { lastId } = run(ctx,
       "INSERT INTO securities_applications (customer_id, session, firm, purpose, status, identity_method, trading_limit, created, updated) VALUES (?,?,?,?,?,?,?,?,?)",
       s.customer_id, s.sid, FIRM, purpose, "draft", "交割銀行確認", TRADING_LIMIT, nowIso(ctx), nowIso(ctx));
@@ -184,8 +186,8 @@ function executeEsign(ctx: Ctx, a: Row): Row {
 }
 
 /** Staff final approval: 開戶完成, with a (masked) demo securities account number. */
-export function finalApprove(ctx: Ctx, params: Row): Row {
-  const app = one(ctx, "SELECT * FROM securities_applications WHERE id=?", Number(params.application_id));
+export function finalApprove(ctx: Ctx, params: Row, customerId: string | null): Row {
+  const app = one(ctx, "SELECT * FROM securities_applications WHERE id=? AND customer_id=?", Number(params.application_id), customerId);
   if (!app || app.status !== "under_review") return { error: "APPLICATION_NOT_UNDER_REVIEW" };
   const acct = `9800-${sixDigits()}${String(Number(app.id) % 10)}`;
   run(ctx, "UPDATE securities_applications SET status='opened', securities_account=?, updated=? WHERE id=?", acct, nowIso(ctx), app.id);

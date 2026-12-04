@@ -6,86 +6,78 @@
 <title>Banking Agent · tecxmate</title>
 <meta name="description" content="The customer app of a fictional bank: a voice banking agent that acts through an independent Trust Gateway.">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0f1014" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1c1c1e" media="(prefers-color-scheme: dark)">
 <link rel="icon" type="image/svg+xml" href="brand/tecxmate-mark-purple.svg">
 <link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="grouped.css">
 <script>
   try { const t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}
 </script>
 </head>
-<body class="page-cust">
-<header class="top">
-  <a class="lockup" href="https://tecxmate.com" target="_blank" rel="noopener" aria-label="tecxmate">
-    <img class="wm" src="brand/tecxmate-wordmark-purple.svg" alt="tecxmate" width="132" height="20">
-  </a>
-  <span class="divider" aria-hidden="true"></span>
-  <span class="product">客戶 App<span class="wide"> · Banking Agent</span></span>
-  <span class="sp"></span>
-  <button type="button" class="ctl icon" id="theme" aria-label="切換主題 Toggle theme" title="切換主題 Toggle theme">
-    <svg class="i only-light" aria-hidden="true"><use href="#i-moon"/></svg>
-    <svg class="i only-dark" aria-hidden="true"><use href="#i-sun"/></svg>
-  </button>
-  <a class="ctl link" href="/console" target="_blank" rel="noopener">行員後台<span class="wide"> Console</span><svg class="i" aria-hidden="true"><use href="#i-external"/></svg></a>
+<body class="g page-chat">
+<header class="gtop">
+  <div>
+    <a class="brand" href="https://tecxmate.com" target="_blank" rel="noopener" aria-label="tecxmate"><img class="wm" src="brand/tecxmate-wordmark-purple.svg" alt="tecxmate" width="119" height="18"></a>
+    <nav aria-label="主選單 Main">
+      <a href="/" aria-current="page">對話</a>
+      <a href="#settings" id="setlink">設定</a>
+      <a href="/console" target="_blank" rel="noopener" class="wide">行員後台</a>
+    </nav>
+  </div>
 </header>
 
-<main class="cust">
-  <section class="chat phone" aria-label="客戶 App Customer">
-    <div class="phead">
-      <div class="ptitle">
-        <span class="bank">Formosa Demo Bank</span>
-        <span id="vbadge" class="pill status off"><i class="dot"></i>未驗證 not verified</span>
-      </div>
-      <span class="sp"></span>
-      <label class="ctl sel" title="語音辨識語言 Speech language">
-        <svg class="i" aria-hidden="true"><use href="#i-globe"/></svg>
-        <span class="vh">語音辨識語言 Speech language</span>
-        <select id="lang"><option value="zh-TW">中文</option><option value="en-US">EN</option></select>
-      </label>
-      <label class="ctl switch" title="朗讀回覆 Speak replies aloud">
-        <input type="checkbox" id="vreply" checked role="switch" aria-label="語音回覆 Voice replies">
-        <svg class="i" aria-hidden="true"><use href="#i-volume"/></svg>
-        <span class="track" aria-hidden="true"><span class="knob"></span></span>
-      </label>
-      <button type="button" class="ctl icon" id="reset" aria-label="重設示範 Reset demo" title="重設示範 Reset demo"><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg></button>
+<div class="gpage">
+  <main class="gmain">
+    <h1 class="title">AI 行員</h1>
+    <p class="sub"><span>Formosa Demo Bank</span> · <span id="vbadge" class="vstate">未驗證</span></p>
+
+    <div id="log" class="chatlog" aria-live="polite">
+      <div class="msg bot">您好，我是 Formosa Demo Bank 的 AI 行員，可以用說的。請問今天可以怎麼幫您？</div>
+      <div class="suggest" id="suggest" role="group" aria-label="試試看 Try"></div>
     </div>
 
-    <div class="clerkbar" id="clerkbar" hidden role="status"><svg class="i" aria-hidden="true"><use href="#i-shield"/></svg><span>行員已接手 · A bank officer has taken over</span><span class="sp"></span><span class="who" id="clerkname"></span></div>
-    <button type="button" id="speaking" class="speaking" aria-label="停止朗讀 Stop speaking"><svg class="i" aria-hidden="true"><use href="#i-volume"/></svg>朗讀中 speaking · 點此停止 tap to stop</button>
+    <p class="gfoot note" id="typingonly" hidden>已選擇不錄音，只能打字。<button type="button" class="linkbtn" id="typingonly-change">改為同意錄音</button></p>
+    <p class="gfoot note" id="nomic">此瀏覽器不支援語音辨識，請直接打字。</p>
 
-    <div id="log" aria-live="polite">
-      <div class="msg bot">您好，我是 Formosa Demo Bank 的 AI 行員，可以用說的。請問今天可以怎麼幫您？
-Hi, I'm the bank's AI assistant. You can talk to me. How can I help?</div>
-    </div>
-
-    <div class="note typingonly" id="typingonly" hidden>已選擇不錄音：只能打字。Typing only, nothing is recorded. <button type="button" class="linkbtn" id="typingonly-change">改為同意錄音 Allow recording</button></div>
-    <div class="note" id="nomic">此瀏覽器不支援語音辨識，請直接打字。This browser has no speech recognition; please type.</div>
-
-    <div class="dock">
-      <div class="chips" id="chips" role="group" aria-label="示範問題 Demo prompts"></div>
-      <form id="f" class="composer">
-        <input id="t" autocomplete="off" enterkeyhint="send" aria-label="訊息 Message" placeholder="輸入，或按麥克風說話">
-        <button type="button" id="mic" class="ibtn" aria-label="按一下開始說話 Tap to talk" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-mic"/></svg></button>
-        <button type="submit" class="ibtn primary send" aria-label="送出 Send"><svg class="i" aria-hidden="true"><use href="#i-send"/></svg></button>
+    <div class="composer-wrap">
+      <form id="f" class="grp composer">
+        <div class="row">
+          <textarea id="t" class="field" rows="1" enterkeyhint="send" aria-label="訊息 Message" placeholder="輸入，或按麥克風說話"></textarea>
+          <button type="button" id="mic" class="iconbtn" aria-label="按一下開始說話 Tap to talk" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-mic"/></svg></button>
+          <button type="submit" class="primary send">送出</button>
+        </div>
       </form>
-      <div class="cmeta"><span>示範銀行代碼 999 · 非真實銀行</span><span class="sp"></span><span id="quota"></span></div>
     </div>
-  </section>
+  </main>
 
-  <aside class="try" aria-label="在手機上試用 Try it on your phone">
-    <span class="eyebrow"><svg class="i" aria-hidden="true"><use href="#i-phone"/></svg>在手機上試用</span>
-    <h1>Try it on your phone</h1>
-    <p>用手機相機掃描。手機會加入這家示範銀行，行員後台即時更新。Scan with your phone camera: it joins this same demo bank, and the console updates live.</p>
-    <div class="qrbox" id="joinqr" aria-live="polite"></div>
-    <a class="joinurl" id="joinurl" href="#">—</a>
-    <a class="btn secondary wide-btn" href="/console" target="_blank" rel="noopener"><svg class="i" aria-hidden="true"><use href="#i-external"/></svg>開啟行員後台 Open the bank console</a>
+  <aside class="try" id="try" hidden aria-label="在手機上試用 Try it on your phone">
+    <h2 class="h">在手機上試用</h2>
+    <div class="grp">
+      <div class="row qrrow"><div class="qrbox" id="joinqr" aria-live="polite"></div></div>
+      <div class="row"><span class="txt"><span class="t">用手機相機掃描</span><span class="s">手機會加入這家示範銀行，行員後台即時更新。</span></span></div>
+      <a class="row act" href="/console" target="_blank" rel="noopener">開啟行員後台</a>
+    </div>
+    <p class="gfoot" id="joinurl"></p>
   </aside>
-</main>
+</div>
 
-<footer class="foot">
-  <span>示範銀行代碼 999 · 非真實銀行 · All banks, people and companies here are fictional · Built by</span>
-  <a href="https://tecxmate.com" target="_blank" rel="noopener" aria-label="tecxmate"><img src="brand/tecxmate-wordmark-white.svg" alt="tecxmate" width="106" height="16"></a>
-</footer>
+<dialog class="sheet" id="settings" aria-labelledby="set-h">
+  <h2 id="set-h">設定</h2>
+  <div class="grp">
+    <div class="row"><span class="txt"><span class="t">身分</span></span><span class="end" id="vstate2">未驗證</span></div>
+    <label class="row" for="lang"><span class="txt"><span class="t">語音辨識</span></span><span class="end"><select id="lang" class="gsel"><option value="zh-TW">中文</option><option value="en-US">English</option></select></span></label>
+    <label class="row" for="themesel"><span class="txt"><span class="t">外觀</span></span><span class="end"><select id="themesel" class="gsel"><option value="">跟隨系統</option><option value="light">淺色</option><option value="dark">深色</option></select></span></label>
+    <div class="row"><span class="txt"><span class="t">剩餘次數</span></span><span class="end" id="quota">—</span></div>
+  </div>
+  <div class="gap-s"></div>
+  <div class="grp">
+    <a class="act" href="/console" target="_blank" rel="noopener">開啟行員後台</a>
+    <button type="button" class="act warn" id="reset">重設示範銀行</button>
+  </div>
+  <p class="gfoot">示範銀行代碼 999 · 非真實銀行。所有銀行、人物與公司皆為虛構。Built by tecxmate.</p>
+  <form method="dialog" class="acts"><button class="primary">完成</button></form>
+</dialog>
 
 <script src="qr.js"></script>
 <script src="common.js"></script>

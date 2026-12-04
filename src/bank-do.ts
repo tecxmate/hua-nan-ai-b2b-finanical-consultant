@@ -20,16 +20,17 @@ import {
 } from "./domain/runtime.ts";
 // The v3 review API is read through the namespace so the Worker still bundles if a domain build lacks it.
 import * as domain from "./domain/runtime.ts";
-import { type Check, type Line, ageOn, buildEvidence, laneOf, normName, riskFlags } from "./evidence.ts";
+import { type Check, type Line, ageOn, buildEvidence, isCustomerLine, laneOf, normName, riskFlags } from "./evidence.ts";
 
 const MAX_ROUNDS = 12; // tool-call rounds per turn, as agent.py
 const NO_CREDS = "⚠️ No valid Anthropic credentials. Set ANTHROPIC_API_KEY and restart.";
+const API_ERR = "⚠️ 模型服務暫時無法使用，請稍後再試。 The assistant is unavailable right now; please try again.";
 const NET_ERR = "⚠️ Network error reaching the model. Check the Wi-Fi and try again.";
 const REFUSAL = "抱歉，這個問題我無法處理，已為您轉接專人。 Sorry, I can't help with that; a human agent will follow up.";
 const TOO_MANY = "Sorry, that took too many steps. A human agent will follow up.";
 const SME_CUSTOMER = "C004"; // app.py forecast(): the demo's SME customer
 
-type Role = "customer" | "agent" | "tool" | "system" | "clerk";
+type Role = "customer" | "customer_reported" | "agent" | "tool" | "system" | "clerk";
 type ListCR = (db: Db, status?: string | null) => Record<string, unknown>[];
 type DecideCR = (
   db: Db, id: number, accept: boolean, reviewer: string, note: string | null, now?: Date, edits?: Record<string, unknown>,
@@ -48,6 +49,11 @@ const statsApi = () => {
 
 // ---------------- clerk-led mode ----------------
 const HOLD = "行員已接手，請稍候";
+/** Per-turn language choice from the customer app. Appended LAST so the long, stable prefix stays cacheable. */
+const LANG_PROMPT: Record<string, string> = {
+  en: "\nReply in English. Keep Taiwan banking terms with the Chinese in brackets the first time, e.g. approve (放行), registered payee (約定轉入帳號).\n",
+  zh: "\n請以繁體中文回覆。 Reply in Traditional Chinese.\n",
+};
 const CLERK_PROMPT = `
 A human bank clerk has taken over this conversation. You are now the clerk's assistant: nothing you write reaches the
 customer. Look things up with read-only tools, then write the reply you would suggest (the clerk edits and sends it).
@@ -137,6 +143,8 @@ export class BankDO extends DurableObject<Env> {
         "actions TEXT NOT NULL, status TEXT NOT NULL)",
     );
     this.sql.exec("CREATE TABLE IF NOT EXISTS _llm_checks (ref TEXT PRIMARY KEY, ts TEXT, result TEXT)");
+    // said-vs-done holds: which held approval a policy_review request stands for (superseded once staff decide)
+    this.sql.exec("CREATE TABLE IF NOT EXISTS _holds (cr_id INTEGER PRIMARY KEY, approval_id INTEGER NOT NULL)");
     this.sql.exec("CREATE INDEX IF NOT EXISTS _interactions_sid ON _interactions (sid, id)");
     this.sql.exec(
       "CREATE TABLE IF NOT EXISTS _audio (id INTEGER PRIMARY KEY, sid TEXT NOT NULL, ts TEXT NOT NULL, mime TEXT NOT NULL, " +
@@ -153,7 +161,7 @@ export class BankDO extends DurableObject<Env> {
     // Demo retention: transcripts and clips live until the tenant is reset.
     this.sql.exec("DELETE FROM _interactions");
     this.sql.exec("DELETE FROM _audio");
-    for (const t of ["_sessions", "_suggestions", "_llm_checks"]) {
+    for (const t of ["_sessions", "_suggestions", "_llm_checks", "_holds"]) {
       if ([...this.sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", t)].length) this.sql.exec(`DELETE FROM ${t}`);
     }
     this.sql.exec("INSERT OR REPLACE INTO _meta (k, v) VALUES ('seeded_at', ?)", new Date().toISOString());
@@ -203,30 +211,49 @@ export class BankDO extends DurableObject<Env> {
 
   // ---------------- RPC ----------------
 
-  async chat(sid: string, text: string, channel = "text", audioId: number | null = null): Promise<ChatOut> {
-    return this.serial(sid, () => this.turn(sid, text, channel, audioId));
+  async chat(sid: string, text: string, channel = "text", audioId: number | null = null, lang: string | null = null): Promise<ChatOut> {
+    return this.serial(sid, () => this.turn(sid, text, channel, audioId, lang));
   }
 
-  private async turn(sid: string, text: string, channel: string, audioId: number | null): Promise<ChatOut> {
+  private async turn(sid: string, text: string, channel: string, audioId: number | null, lang: string | null): Promise<ChatOut> {
     // Logged before anything can fail: the customer's words are part of the record even if the model never answers.
     this.log(sid, "customer", text, channel, this.audioRef(audioId));
+    const calls: Call[] = [];
+    let completed: Msg[] | null = null; // history up to the last finished tool round, saved if a later call fails
     const fail = (reply: string): ChatOut => {
+      if (completed) {
+        this.save(sid, completed);
+        this.sql.exec("UPDATE _sessions SET note = NULL WHERE sid = ?", sid); // the note is in the saved history now
+      }
       this.log(sid, "system", reply, channel, null, { model_failed: true });
-      return { reply, speak: reply, calls: [], model_failed: true };
+      return { reply, speak: reply, calls, model_failed: true };
     };
     if (!this.env.ANTHROPIC_API_KEY) return fail(NO_CREDS);
-    const client = new Anthropic({ apiKey: this.env.ANTHROPIC_API_KEY, baseURL: this.env.ANTHROPIC_BASE_URL || undefined });
-    // Worked on a copy and saved only when the turn ends cleanly, so a failed model call leaves no dangling
-    // user message or unanswered tool_use in the history.
+    const client = new Anthropic({
+      apiKey: this.env.ANTHROPIC_API_KEY,
+      baseURL: this.env.ANTHROPIC_BASE_URL || undefined,
+      // A voice turn cannot wait the SDK's default 10 minutes × 3 attempts.
+      timeout: Number(this.env.AGENT_TIMEOUT_MS) > 0 ? Number(this.env.AGENT_TIMEOUT_MS) : 60_000,
+      maxRetries: 1,
+    });
+    // Saved when the turn ends cleanly, or (on a model failure) up to the last finished tool round: never with a
+    // dangling tool_use, and never losing tool results for actions that really ran.
     const messages = this.load(sid);
     const sess = this.session(sid);
     const clerk = sess.mode === "clerk";
     // What the clerk sent since the model last spoke, so its picture of the conversation stays true.
-    messages.push({ role: "user", content: sess.note ? `${sess.note}\n\n${text}` : text });
-    const calls: Call[] = [];
+    const userText = sess.note ? `${sess.note}\n\n${text}` : text;
+    const last = messages.at(-1);
+    if (last?.role === "user") {
+      // A previous turn failed after some tool rounds: its tool_results are kept (the actions really ran), and this
+      // text joins that user message, so roles still alternate.
+      const prior = Array.isArray(last.content) ? last.content : [{ type: "text", text: String(last.content) }];
+      last.content = [...prior, { type: "text", text: userText }];
+    } else messages.push({ role: "user", content: userText });
     const suggested: Record<string, unknown>[] = [];
     let pending: unknown = null;
-    const system = SYSTEM_PROMPT + (channel === "voice" && !clerk ? VOICE_PROMPT : "") + (clerk ? CLERK_PROMPT : "");
+    // Stable prefix first (SYSTEM_PROMPT), per-turn additions after it: voice, clerk mode, then language.
+    const system = SYSTEM_PROMPT + (channel === "voice" && !clerk ? VOICE_PROMPT : "") + (clerk ? CLERK_PROMPT : "") + (lang ? LANG_PROMPT[lang] ?? "" : "");
     const done = (reply: string, speak: string): ChatOut => {
       this.save(sid, messages);
       if (sess.note) this.sql.exec("UPDATE _sessions SET note = NULL WHERE sid = ?", sid);
@@ -281,7 +308,7 @@ export class BankDO extends DurableObject<Env> {
             out = { error: "CLERK_MODE", message: "A bank clerk has taken over: changes are not executed. Call suggest_action with this tool and arguments instead." };
             this.log(sid, "tool", `${b.name} → held (clerk mode)`, channel, null, { input, output: out });
           } else {
-            const r = this.exec(sid, b.name, input);
+            const r = this.exec(sid, b.name, input, "chat");
             out = r.output;
             calls.push({ tool: b.name, input, output: out, gateway: r.gateway });
             this.logTool(sid, channel, b.name, input, out, r.gateway);
@@ -292,14 +319,16 @@ export class BankDO extends DurableObject<Env> {
           results.push({ type: "tool_result", tool_use_id: b.id, content: JSON.stringify(out), ...(isErr ? { is_error: true } : {}) });
         }
         messages.push({ role: "user", content: results });
+        completed = messages.map((m) => ({ ...m }));
       }
       return done(TOO_MANY, TOO_MANY);
     } catch (e) {
       if (e instanceof Anthropic.AuthenticationError) return fail(NO_CREDS);
       if (e instanceof Anthropic.APIConnectionError) return fail(NET_ERR);
       if (e instanceof Anthropic.APIError) {
-        const msg = `⚠️ Model API error ${e.status}: ${e.message}`;
-        return fail(msg);
+        // L4: details stay in the server log; the customer gets a generic line.
+        console.log("model_api_error", e.status, e.message);
+        return fail(API_ERR);
       }
       throw e;
     }
@@ -342,7 +371,7 @@ export class BankDO extends DurableObject<Env> {
   ): { output: unknown; gateway: unknown; approval_id: number | null } | null {
     if (!TOOL_DEFS.some((t) => t.name === name)) return null;
     const input = { ...(args ?? {}) };
-    const r = this.exec(sid, name, input);
+    const r = this.exec(sid, name, input, via);
     this.logTool(sid, via, name, input, r.output, r.gateway);
     this.afterExecute(sid, name, input, r);
     return { output: r.output, gateway: r.gateway, approval_id: r.approval?.approval_id ?? null };
@@ -374,8 +403,11 @@ export class BankDO extends DurableObject<Env> {
     if (role !== "customer" && role !== "agent") return { error: "role must be customer or agent" };
     const t = String(text ?? "").trim();
     if (!t) return { error: "text is required" };
+    if (t.length > 2000) return { error: "text too long (max 2000 characters)" };
     const audio = this.audioRef(audioId);
-    return { ok: true, interaction_id: this.log(sid, role, t.slice(0, 4000), "mcp", audio), audio_id: audio };
+    // M3: the bank did not hear this line itself; it is the external agent's report of what the customer said.
+    const stored = role === "customer" ? "customer_reported" : "agent";
+    return { ok: true, interaction_id: this.log(sid, stored, t, "mcp", audio), audio_id: audio };
   }
 
   private rows(sid: string | null): Record<string, unknown>[] {
@@ -428,27 +460,50 @@ export class BankDO extends DurableObject<Env> {
    * policy_review money action re-creates the customer's 放行 card with the corrected values (domain behaviour).
    * Clerk-executed actions skip this: a human already chose the values.
    */
-  private exec(sid: string, name: string, input: Record<string, unknown>): ReturnType<typeof execute> {
+  private exec(sid: string, name: string, input: Record<string, unknown>, via: "chat" | "http" | "mcp"): ReturnType<typeof execute> {
     const r = execute(this.db, sid, name, input);
     if (!r.approval) return r;
     const lines = this.rows(sid) as unknown as Line[];
-    if (!lines.some((l) => l.role === "customer")) return r; // pure API caller: nothing said to compare against
-    const ev = buildEvidence(input, lines);
+    const heard = lines.some(isCustomerLine);
+    // Staff over /api/tools with nothing said: a pure API caller, nothing to compare against. Over MCP the caller is
+    // an outside agent, so "nothing said" means "no evidence" (M3) and the payment is held like a mismatch.
+    if (!heard && via !== "mcp") return r;
+    const ev = buildEvidence(input, lines, { knownPayees: this.knownPayees(sessionState(this.db, sid).customer_id) });
+    if (via === "mcp") {
+      for (const f of ["amount", "payee"]) {
+        if (ev.missing_evidence.includes(f) || (!heard && input[f] != null)) {
+          if (!ev.mismatches.some((m) => m.field === f)) ev.mismatches.push({ field: f, said: "（無紀錄 nothing on record）", action: input[f] ?? null });
+        }
+      }
+    }
     if (!ev.mismatches.length) return r;
     const aid = r.approval.approval_id;
     const held = this.sql.exec("UPDATE approvals SET status = 'held' WHERE id = ? AND status = 'pending'", aid).rowsWritten;
     if (!held) return r;
     const cid = (this.safeAll("SELECT customer_id FROM approvals WHERE id = ?", aid)[0]?.customer_id as string | undefined) ?? null;
-    const said = ev.mismatches.map((m) => `${m.field}：客戶說「${m.said}」，動作為「${m.action}」`).join("；");
-    const reason = `客戶所述與交易內容不一致，已暫停交易確認：${said}`;
+    // Staff-facing text: a plain description of what is on hold and why (the agent gets its own message below).
+    const FIELD_ZH: Record<string, string> = { amount: "金額", payee: "收款人", payee_account: "收款帳號", to_account: "轉入帳號", from_account: "轉出帳號", card_no: "卡號" };
+    const ACTION_ZH: Record<string, string> = { pay_supplier: "付款", transfer_funds: "轉帳", pay_card_bill: "繳信用卡費" };
+    const amt = Number(input.amount);
+    const desc = [
+      ACTION_ZH[name] ?? name,
+      input.payee ?? input.to_account ?? input.card_no ?? "",
+      Number.isFinite(amt) ? `NT$${amt.toLocaleString("en-US")}` : input.amount != null ? String(input.amount) : "",
+      input.purpose ? `（${String(input.purpose)}）` : "",
+    ].filter(Boolean).join(" ");
+    const fieldsZh = ev.mismatches.map((m) => FIELD_ZH[m.field] ?? m.field).join("、");
+    const quotes = ev.mismatches.map((m) => `客戶說「${m.said}」`).join("；");
+    const said = `${fieldsZh}與客戶所說不符：${quotes}`;
+    const reason = `交易已暫停：${said}`;
     const gw = { ...(r.gateway as Record<string, unknown>), decision: "review", reasons: [reason] };
     this.sql.exec(
       "INSERT INTO change_requests (session, customer_id, action, params, summary, before, after, source, gateway, status, created, result, checks)" +
         " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
-      sid, cid, name, JSON.stringify(input), `說法與動作不符｜${said}`, "null", "null", "policy_review",
+      sid, cid, name, JSON.stringify(input), `${desc}｜暫停待核：${said}`, "null", "null", "policy_review",
       JSON.stringify(gw), "pending", taipeiNow(), null, JSON.stringify((r.gateway as { checks?: unknown }).checks ?? []),
     );
     const crId = Number(this.sql.exec<{ id: number }>("SELECT last_insert_rowid() AS id").one().id);
+    this.sql.exec("INSERT OR REPLACE INTO _holds (cr_id, approval_id) VALUES (?, ?)", crId, aid);
     return {
       ...r,
       approval: null,
@@ -462,6 +517,12 @@ export class BankDO extends DurableObject<Env> {
     };
   }
 
+  /** The customer's registered payee names (watchlist excluded), for short-name matching and payee mismatches. */
+  private knownPayees(customerId: string | null): string[] {
+    if (!customerId) return [];
+    return this.safeAll("SELECT name FROM payees WHERE customer_id = ? AND COALESCE(watchlist, 0) = 0", customerId).map((p) => String(p.name ?? ""));
+  }
+
   /** Deterministic evidence + mismatches + risk flags + lane for one change request or approval. */
   private enrich(item: Record<string, unknown>, ref: string, pending: boolean): Record<string, unknown> {
     const session = String(item.session ?? "");
@@ -469,8 +530,8 @@ export class BankDO extends DurableObject<Env> {
     const params = (parseJson(item.params) ?? {}) as Record<string, unknown>;
     const lines = (session ? this.rows(session) : []) as unknown as Line[];
     const checks = this.checksFor(item);
-    const ev = buildEvidence(params, lines);
     const cid = String(item.customer_id ?? "");
+    const ev = buildEvidence(params, lines, { knownPayees: this.knownPayees(cid) });
     let prior: number | null = null;
     if (PAYMENT_ACTIONS.has(action) && params.payee != null) {
       const r = this.safeAll("SELECT COUNT(*) AS n FROM payments WHERE customer_id = ? AND payee = ?", cid, String(params.payee))[0];
@@ -484,7 +545,7 @@ export class BankDO extends DurableObject<Env> {
     const bday = this.safeAll("SELECT birthday FROM customers WHERE id = ?", cid)[0]?.birthday as string | undefined;
     const age = ageOn(bday, taipeiNow().slice(0, 10));
     const flags = riskFlags({ action, params, lines, since: (item.created as string) ?? null, pending, priorPaymentsToPayee: prior, customerAge: age, checks });
-    const lane = laneOf({ checks, mismatches: ev.mismatches, missing_evidence: ev.missing_evidence, flags });
+    const lane = laneOf({ checks, mismatches: ev.mismatches, missing_evidence: ev.missing_evidence, flags, evidence: ev.evidence });
     const llm = [...this.sql.exec<{ result: string }>("SELECT result FROM _llm_checks WHERE ref = ?", ref)][0];
     return {
       ...item,
@@ -526,10 +587,21 @@ export class BankDO extends DurableObject<Env> {
     if (!api) return { error: "change requests are not available in this domain build" };
     const before = api.list(this.db).find((r) => Number(r.id) === id);
     if (!before) return { error: "unknown change request", id };
+    // Decide once. (The domain answers a repeat accept with the earlier result; the Worker makes it an explicit 409.)
+    if (before.status !== "pending") return { error: "ALREADY_DECIDED", change_request_id: id, status: before.status, outcome: before.outcome ?? null };
     const hasEdits = !!edits && Object.keys(edits).length > 0;
     const result = hasEdits ? api.decide(this.db, id, accept, reviewer, note, undefined, edits!) : api.decide(this.db, id, accept, reviewer, note);
+    // A said-vs-done hold: the held card never goes live. Accepting issues a fresh card (from the reviewed params);
+    // either way the held one is closed so the customer can never approve the mismatched amount.
+    const hold = [...this.sql.exec<{ approval_id: number }>("SELECT approval_id FROM _holds WHERE cr_id = ?", id)][0];
+    if (hold && !(result && typeof result === "object" && "error" in result)) {
+      this.sql.exec("UPDATE approvals SET status = ? WHERE id = ? AND status = 'held'", accept ? "superseded" : "rejected", hold.approval_id);
+    }
     const session = String(before.session ?? "staff");
-    const verb = accept ? (hasEdits ? "accepted with edits 修正後核准" : "accepted 核准") : "rejected 退回";
+    const failed = result && typeof result === "object" && "error" in result ? String((result as { error: unknown }).error) : null;
+    const verb = failed
+      ? `tried to ${accept ? "accept" : "reject"} → ${failed}`
+      : accept ? (hasEdits ? "accepted with edits 修正後核准" : "accepted 核准") : "rejected 退回";
     this.log(
       session, "system",
       `${reviewer} ${verb} change request #${id}: ${String(before.summary ?? before.action ?? "")}` +
@@ -548,7 +620,7 @@ export class BankDO extends DurableObject<Env> {
     const ref = o.status === "PENDING_STAFF_REVIEW" && o.change_request_id != null ? `cr:${o.change_request_id}`
       : r.approval ? `approval:${r.approval.approval_id}` : null;
     if (!ref) return;
-    const said = this.rows(sid).filter((l) => l.role === "customer").map((l) => String(l.text));
+    const said = this.rows(sid).filter((l) => isCustomerLine(l as { role: string })).map((l) => String(l.text));
     this.ctx.waitUntil(this.llmCheck(ref, said, { action: name, params: args }).catch((e) => console.log("llm_check", String(e))));
   }
 
@@ -670,7 +742,7 @@ export class BankDO extends DurableObject<Env> {
       const s = this.session(g.sid);
       const last = [...this.sql.exec("SELECT id, ts, role, text FROM _interactions WHERE id = ?", g.last_id)][0] ?? null;
       const unread = s.mode === "clerk"
-        ? Number(this.sql.exec("SELECT COUNT(*) AS n FROM _interactions WHERE sid = ? AND role = 'customer' AND id > ?", g.sid, s.mark).one().n)
+        ? Number(this.sql.exec("SELECT COUNT(*) AS n FROM _interactions WHERE sid = ? AND role IN ('customer', 'customer_reported') AND id > ?", g.sid, s.mark).one().n)
         : 0;
       const st = sessionState(this.db, g.sid);
       const name = st.customer_id ? (this.safeAll("SELECT name FROM customers WHERE id = ?", st.customer_id)[0]?.name ?? null) : null;

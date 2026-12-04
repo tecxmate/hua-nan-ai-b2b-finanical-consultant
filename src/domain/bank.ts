@@ -2,7 +2,7 @@
 // Security lives HERE, not in the prompt: every tool checks the session's verification state,
 // masks PII, refuses to move money, and writes an audit row.
 import type { Ctx, Row } from "./util.ts";
-import { addDays, all, daysBetween, mustInt, nowIso, one, pyDumps, run, sixDigits, today, truthy } from "./util.ts";
+import { addDays, all, daysBetween, mustInt, nowIso, one, pyDumps, run, sixDigits, text, today, truthy } from "./util.ts";
 import { consentValid } from "./consent.ts";
 
 export const SCHEMA: string[] = [
@@ -59,7 +59,12 @@ export function seed(ctx: Ctx): void {
   run(ctx, acct, "1003-1212-3434", "C003", "活期儲蓄 Savings", "TWD", 83_900);
   run(ctx, acct, "1005-6677-8899", "C005", "數位帳戶 Digital", "TWD", 12_300);
   run(ctx, acct, "1006-7788-9900", "C006", "活期儲蓄 Savings", "TWD", 2_350_000);
-  const d = (days: number, hm = "10:00") => `${addDays(T, -days)}T${hm}`;
+  // Seeded transactions are never in the future: a "today 02:47" row seeded at 00:30 moves to yesterday.
+  const nowTs = nowIso(ctx);
+  const d = (days: number, hm = "10:00") => {
+    const ts = `${addDays(T, -days)}T${hm}`;
+    return ts > nowTs ? `${addDays(T, -days - 1)}T${hm}` : ts;
+  };
   const tx = "INSERT INTO txns (account_no, ts, amount, currency, merchant, channel, memo) VALUES (?,?,?,?,?,?,?)";
   run(ctx, tx, "1001-2233-4455", d(6), -2_380, "TWD", "全聯福利中心", "card", "");
   run(ctx, tx, "1001-2233-4455", d(4), -12_000, "TWD", "台灣高鐵", "card", "");
@@ -84,7 +89,10 @@ export function seed(ctx: Ctx): void {
   run(ctx, dep, "TD-77905", "C001", "USD", 10_000, 4.05, "機動", addDays(maturity, -183), maturity, 1, 6);
   // 示範匯率 (sample board rates, TWD per unit). 掛牌時間 09:00 Taipei today.
   const fx = "INSERT INTO fx VALUES (?,?,?,?,?,?)";
-  const asOf = `${T}T09:00:00`;
+  // 掛牌時間: the latest business-day 09:00 that is not after `now`.
+  let asDate = nowTs >= `${T}T09:00:00` ? T : addDays(T, -1);
+  while ([0, 6].includes(new Date(asDate + "T00:00:00Z").getUTCDay())) asDate = addDays(asDate, -1);
+  const asOf = `${asDate}T09:00:00`;
   run(ctx, fx, "USD", 31.87, 31.97, 31.54, 32.22, asOf);
   run(ctx, fx, "JPY", 0.2081, 0.2121, 0.2009, 0.2137, asOf);
   run(ctx, fx, "EUR", 33.71, 34.11, 33.22, 34.56, asOf);
@@ -164,9 +172,9 @@ export const maskPhone = (s: string) => s.slice(0, 4) + "***" + s.slice(-3);
 export function checkArgs(t: Tool, name: string, args: A): Row | null {
   const extra = t.anyArgs ? [] : Object.keys(args).filter((k) => !t.required.includes(k) && !t.optional.includes(k));
   const missing = t.required.filter((k) => !(k in args));
-  if (extra.length) return { error: "BAD_ARGUMENTS", message: `${name}() got an unexpected keyword argument '${extra[0]}'` };
+  if (extra.length) return { error: "BAD_ARGUMENTS", message: `參數錯誤：不支援的參數 ${extra[0]}（${name}() got an unexpected keyword argument '${extra[0]}'）` };
   if (missing.length) {
-    return { error: "BAD_ARGUMENTS", message: `${name}() missing ${missing.length} required argument(s): ${missing.map((m) => `'${m}'`).join(" and ")}` };
+    return { error: "BAD_ARGUMENTS", message: `參數錯誤：缺少 ${missing.join("、")}（${name}() missing ${missing.length} required argument(s): ${missing.map((m) => `'${m}'`).join(" and ")}）` };
   }
   return null;
 }
@@ -304,7 +312,7 @@ function openDispute(ctx: Ctx, s: Session, a: A): Row {
   }
   if (!done.length) return { error: "NO_MATCHING_TRANSACTIONS" };
   const { lastId } = run(ctx, "INSERT INTO tickets (customer_id, kind, priority, summary, status, created) VALUES (?,?,?,?,?,?)",
-    s.customer_id, "card_dispute", "high", a.description == null ? null : String(a.description), "open", nowIso(ctx));
+    s.customer_id, "card_dispute", "high", text(a.description), "open", nowIso(ctx));
   return { ticket_id: lastId, case_type: "爭議帳款", disputed_txn_ids: done,
     next_steps: "先與特店聯繫 → 發卡行提出爭議 → 國際組織扣款（剔退）→ 仲裁。各階段依國際組織規定期限辦理；爭議期間可申請暫緩繳交爭議款項。" };
 }
@@ -361,7 +369,7 @@ function searchFaq(ctx: Ctx, a: A): Row {
 
 export function handoffToHuman(ctx: Ctx, s: Session, a: A): Row {
   const { lastId } = run(ctx, "INSERT INTO tickets (customer_id, kind, priority, summary, status, created) VALUES (?,?,?,?,?,?)",
-    s.customer_id, "human_handoff", "normal", `${String(a.reason)}: ${String(a.summary)}`, "queued", nowIso(ctx));
+    s.customer_id, "human_handoff", "normal", `${text(a.reason)}: ${text(a.summary)}`, "queued", nowIso(ctx));
   return { ticket_id: lastId, queue: "Customer Service L2", estimated_wait_minutes: 4 };
 }
 
