@@ -64,14 +64,14 @@ export function cardFor(ctx: Ctx, s: Session, tool: string, output: unknown): Ca
       // The SME variant: factors and how to improve. The bank variant (grade, limit, rate band) is built only in the console.
       return { template: "credit_view", data: { variant: "sme", company: output.company, factors: output.factors, demo: true } };
     case "gather_external_profile":
-      return { template: "external_profile", data: { company: output.company, ticker: output.ticker, market: output.market, stock: output.stock,
+      return { template: "external_profile", data: { company: output.company, ticker: output.ticker, market: output.market, market_en: output.market_en, stock: output.stock,
         financials: output.financials, registry: output.registry, signals: output.signals, demo: true } };
     case "business_health_report":
       return { template: "health_report", data: { company: output.company, as_of: output.as_of, rows: output.rows, demo: true } };
     case "precheck_sme_loan":
       return { template: "loan_precheck", data: {
         amount: output.amount, rate: output.rate, term_months: output.term_months, monthly_payment: output.monthly_payment,
-        dscr_before: output.dscr_before, dscr_after: output.dscr_after, program: output.program, basis: output.basis,
+        dscr_before: output.dscr_before, dscr_after: output.dscr_after, program: output.program, program_en: output.program_en, basis: output.basis,
         documents: output.documents, stages: output.stages, sources: output.sources, demo: true } };
     case "prepare_fx_remittance": {
       const f = output.form as Row | undefined;
@@ -79,7 +79,7 @@ export function cardFor(ctx: Ctx, s: Session, tool: string, output: unknown): Ca
       return { template: "fx_remittance", data: {
         currency: f.結購幣別, fx_amount: f.結購金額, twd: f.等值新臺幣估算, usd: f.約當美元, rate: f.參考匯率, purpose_code: f.性質別代碼,
         purpose: f.匯款性質, basis: f.性質別依據, payee: f.受款人, country: f.受款地區國別, swift: f.SWIFT, value_date: f.預定匯出日,
-        fees: f.手續費估算, thresholds: f.門檻檢核, cutoff: f.截止時間, status: output.status, sources: f.sources, demo: true } };
+        fees: f.手續費估算, thresholds: f.門檻檢核, cutoff: f.截止時間, status: output.status, sources: f.sources, en: f.en ?? null, demo: true } };
     }
     case "create_service_plan":
     case "get_service_plan":

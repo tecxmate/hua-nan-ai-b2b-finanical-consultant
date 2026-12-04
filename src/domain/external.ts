@@ -19,6 +19,12 @@ export const SOURCES = {
   registry: "經濟部 商工登記公示資料 Open Data（示範資料）",
   news: "新聞與公開資訊彙整（示範資料）",
 };
+export const SOURCES_EN = {
+  price: "TPEx OpenAPI emerging-board quotes (demo data)",
+  mops: "MOPS financial reports / monthly revenue (demo data)",
+  registry: "MOEA company registry open data (demo data)",
+  news: "News and public filings (demo data)",
+};
 
 /** Seeds C008 (customer, accounts, company data, 401, e-invoices, invoices). Called from runtime.resetAll. */
 export function seed(ctx: Ctx): void {
@@ -70,21 +76,22 @@ export function externalProfile(ctx: Ctx, cid: string | null): Row | null {
   const last = Number(prices[prices.length - 1].close), first = Number(prices[0].close);
   const shares = 18_000_000; // 18,000 張
   return {
-    company: "北辰精密科技股份有限公司", ticker: TICKER, market: "興櫃（示範）", demo: true,
+    company: "北辰精密科技股份有限公司", ticker: TICKER, market: "興櫃（示範）", market_en: "Emerging board (demo)", demo: true,
     stock: { prices, last_close: last, change_6m: Math.round((last / first - 1) * 1000) / 1000,
-      avg_daily_turnover: 6_800_000, market_cap: Math.round(last * shares), shares, src: SOURCES.price },
-    financials: { src: SOURCES.mops, quarters: [
+      avg_daily_turnover: 6_800_000, market_cap: Math.round(last * shares), shares, src: SOURCES.price, src_en: SOURCES_EN.price },
+    financials: { src: SOURCES.mops, src_en: SOURCES_EN.mops, quarters: [
       { q: "2025Q4", revenue: 52_800_000, gross_margin: 0.302, eps: 0.62, debt_ratio: 0.41 },
       { q: "2026Q1", revenue: 54_100_000, gross_margin: 0.309, eps: 0.71, debt_ratio: 0.42 },
       { q: "2026Q2", revenue: 59_900_000, gross_margin: 0.314, eps: 0.83, debt_ratio: 0.44 },
       { q: "2026Q3", revenue: 61_200_000, gross_margin: 0.311, eps: 0.86, debt_ratio: 0.45 },
     ], monthly_revenue_yoy: 0.124, monthly_revenue_month: "2026-10", filings_on_time: 4, filings_due: 4 },
-    registry: { src: SOURCES.registry, capital: 180_000_000, representative: "周文彥", founded: "2012-06-01",
-      changes: [{ date: addDays(today(ctx), -120), item: "資本額增加 NT$1.5 億 → NT$1.8 億（現金增資）" }, { date: addDays(today(ctx), -400), item: "營業項目新增 CB01010" }] },
-    signals: { src: SOURCES.news, note: "以下為待查核訊號，不是結論。Signals to check, not conclusions.", items: [
-      { date: addDays(today(ctx), -9), tone: "positive", text: "北辰精密 獲國內半導體設備廠追加訂單（示範新聞）" },
-      { date: addDays(today(ctx), -23), tone: "neutral", text: "櫃買中心公告：北辰精密 第三季財報經會計師核閱，無保留意見（示範）" },
-      { date: addDays(today(ctx), -41), tone: "watch", text: "最大客戶營收占比逾三成，集中度偏高（分析師評論，示範）" },
+    registry: { src: SOURCES.registry, src_en: SOURCES_EN.registry, capital: 180_000_000, representative: "周文彥", founded: "2012-06-01",
+      changes: [{ date: addDays(today(ctx), -120), item: "資本額增加 NT$1.5 億 → NT$1.8 億（現金增資）", item_en: "Capital raised NT$150M → NT$180M (cash issue)" },
+        { date: addDays(today(ctx), -400), item: "營業項目新增 CB01010", item_en: "Business scope adds CB01010" }] },
+    signals: { src: SOURCES.news, src_en: SOURCES_EN.news, note: "以下為待查核訊號，不是結論。", note_en: "Signals to check, not conclusions.", items: [
+      { date: addDays(today(ctx), -9), tone: "positive", text: "北辰精密 獲國內半導體設備廠追加訂單（示範新聞）", text_en: "Beichen Precision wins a follow-on order from a domestic chip-equipment maker (demo news)" },
+      { date: addDays(today(ctx), -23), tone: "neutral", text: "櫃買中心公告：北辰精密 第三季財報經會計師核閱，無保留意見（示範）", text_en: "TPEx notice: Q3 statements reviewed by the auditor, unqualified (demo)" },
+      { date: addDays(today(ctx), -41), tone: "watch", text: "最大客戶營收占比逾三成，集中度偏高（分析師評論，示範）", text_en: "Largest customer is over 30% of revenue: high concentration (analyst comment, demo)" },
     ] },
   };
 }
@@ -99,12 +106,13 @@ export function externalFactors(ctx: Ctx, cid: string | null): Row[] {
   const mp = yoy > 0.1 ? 5 : yoy > 0 ? 3 : 1;
   const dp = onTime >= 1 ? 5 : onTime >= 0.75 ? 3 : 1;
   return [
-    { key: "ext_liquidity", label_zh: "外部：股票流動性", label_en: "External: market liquidity", display: `日均成交 NT$${fmt0(to)}`, points: lp, max: 5,
-      reason_zh: "興櫃日均成交金額（示範）", improve_zh: null, improve_en: null, external: true, src: ["price"] },
-    { key: "ext_momentum", label_zh: "外部：營收動能", label_en: "External: revenue momentum", display: `月營收年增 ${(yoy * 100).toFixed(1)}%`, points: mp, max: 5,
-      reason_zh: `MOPS ${String(fin.monthly_revenue_month)} 月營收（示範）`, improve_zh: null, improve_en: null, external: true, src: ["mops"] },
+    { key: "ext_liquidity", label_zh: "外部：股票流動性", label_en: "External: market liquidity", display: `日均成交 NT$${fmt0(to)}`, display_en: `Avg daily turnover NT$${fmt0(to)}`, points: lp, max: 5,
+      reason_zh: "興櫃日均成交金額（示範）", reason_en: "Emerging-board average daily turnover (demo)", improve_zh: null, improve_en: null, external: true, src: ["price"] },
+    { key: "ext_momentum", label_zh: "外部：營收動能", label_en: "External: revenue momentum", display: `月營收年增 ${(yoy * 100).toFixed(1)}%`, display_en: `Monthly revenue +${(yoy * 100).toFixed(1)}% YoY`, points: mp, max: 5,
+      reason_zh: `MOPS ${String(fin.monthly_revenue_month)} 月營收（示範）`, reason_en: `MOPS monthly revenue ${String(fin.monthly_revenue_month)} (demo)`, improve_zh: null, improve_en: null, external: true, src: ["mops"] },
     { key: "ext_disclosure", label_zh: "外部：資訊揭露品質", label_en: "External: disclosure quality", display: `近 4 季準時申報 ${String(fin.filings_on_time)}/${String(fin.filings_due)}`,
-      points: dp, max: 5, reason_zh: "財報申報時效與會計師意見（示範）", improve_zh: null, improve_en: null, external: true, src: ["mops"] },
+      display_en: `Filed on time ${String(fin.filings_on_time)}/${String(fin.filings_due)} (4 quarters)`,
+      points: dp, max: 5, reason_zh: "財報申報時效與會計師意見（示範）", reason_en: "Filing timeliness and auditor opinion (demo)", improve_zh: null, improve_en: null, external: true, src: ["mops"] },
   ];
 }
 

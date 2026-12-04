@@ -175,22 +175,22 @@ const I18N = {
     'limit.t':'Demo limit reached', 'limit.s':'Want more? Tell us.',
     'rec.t':'Recording notice', 'rec.s':'This service records the call and keeps the conversation log for service quality and transaction security (demo). Clips are kept until the demo bank is reset.', 'rec.no':'Decline', 'rec.yes':'Agree', 'rec.declined':'Recording declined; please type.',
     'mic.denied':'Microphone permission denied', 'mic.net':'Speech recognition needs a network; please type', 'mic.err':'Speech error: ',
-    'ap.title':'Approve payment (放行)', 'ap.roles':'Prepared by (經辦) {m} · approved by (放行) {c}', 'ap.you':'you', 'ap.payee':'Payee', 'ap.amount':'Amount', 'ap.code':'Confirmation code (交易確認碼)',
+    'ap.title':'Approve payment', 'ap.roles':'Prepared by {m} · approved by {c}', 'ap.you':'you', 'ap.payee':'Payee', 'ap.amount':'Amount', 'ap.code':'Confirmation code',
     'ap.approve':'Approve', 'ap.reject':'Reject', 'ap.foot':'Issued by the Trust Gateway, not the AI. Check the amount and the payee.', 'ap.left':'{t} left', 'ap.done':'Done', 'ap.closed':'Closed', 'ap.timeleft':'Time left',
     'ap.ok':'Approved and paid', 'ap.rejected':'Rejected; nothing was paid', 'ap.expired':'Expired; nothing was paid', 'ap.badcode':'Code mismatch; nothing was paid',
     'rv.sent':'Sent to a bank officer', 'rv.post':'Done for you', 'rv.pending':'In review', 'rv.postst':'Officer will confirm',
     'rv.note':'Nothing changes until a bank officer approves it. You will be notified.', 'rv.postnote':'Done at once to protect you; an officer will confirm it.',
     'clerk.t':'A bank officer has joined', 'clerk.s':'{n} replies to you directly; the AI only makes suggestions.', 'clerk.human':'Human', 'clerk.who':'Officer', 'clerk.back':'The AI banker is back',
     'aw.h':'AI consultant at work', 'nd.h':'Needs you', 'perm':'Permissions',
-    'actor.ai':'AI preparer (經辦)', 'actor.gw':'Trust Gateway', 'actor.cust':'Customer', 'actor.staff':'Officer', 'actor.mcp':'External agent (MCP)',
-    'p.ai.can':'look up · prepare', 'p.ai.cannot':'approve (放行) · sign off (核准)', 'p.gw':'allow · step up · review · block', 'p.cust':'approve (放行) own payments', 'p.staff':'sign off (核准) · correct · reject', 'p.mcp.actor':'External voice agent (MCP)', 'p.mcp.cannot':'approve · sign off · read codes',
+    'actor.ai':'AI preparer', 'actor.gw':'Trust Gateway', 'actor.cust':'Customer', 'actor.staff':'Officer', 'actor.mcp':'External agent (MCP)',
+    'p.ai.can':'look up · prepare', 'p.ai.cannot':'approve · sign off', 'p.gw':'allow · step up · review · block', 'p.cust':'approve own payments', 'p.staff':'sign off · correct · reject', 'p.mcp.actor':'External voice agent (MCP)', 'p.mcp.cannot':'approve · sign off · read codes',
     'st.heard':'Heard', 'st.looked':'Looked up', 'st.prep':'Prepared', 'st.gw':'Trust Gateway', 'st.waitstaff':'Waiting for an officer', 'st.waitcust':'Waiting for the customer', 'st.done':'Done',
     'st.staffok':'Officer approved', 'st.staffno':'Officer rejected', 'st.notdone':'Not done', 'st.reply':'Replied', 'st.clerk':'Officer replied', 'st.sys':'System',
     'st.edited':' (corrected)', 'st.custdone':'The customer approved; done', 'st.mmfix':'What was said and the action differ; correct before approving', 'st.steps':'{n} steps',
     'gw.mini':'gateway: {d}', 'override':'The AI cannot override this rule.', 'mm.rule':'Said one thing, did another (customer said {s})',
     'dec.allow':'Allowed', 'dec.step_up':'Step-up', 'dec.review':'Sent for review', 'dec.block':'Blocked',
     'aw.wait':'Waiting for a customer…', 'aw.wait2':'Scan the QR code to chat on your phone.', 'aw.unverified':'Unverified customer', 'aw.clerk':' · officer-led', 'aw.others':'Other conversations', 'aw.guest':'Guest', 'st.viaform':'(form)', 'sme.h':'Service plan & case',
-    'nd.staff':'Officer sign-off (核准): {a}', 'nd.cust':'Customer approval (放行): {a}', 'nd.qa':'QA sample (抽樣查核): {a}, already done', 'nd.mm':'Said one thing, did another: the customer said {s}; the action is {a}',
+    'nd.staff':'Officer sign-off: {a}', 'nd.cust':'Customer approval: {a}', 'nd.qa':'QA sample: {a}, already done', 'nd.mm':'Said one thing, did another: the customer said {s}; the action is {a}',
     'nd.custonly':'Only the customer can approve this', 'nd.accept':'Approve', 'nd.acceptn':'Approve ({n} corrected)', 'nd.reject':'Reject', 'nd.details':'Details', 'nd.qa.tag':'QA',
     'nd.ok':'Approved', 'nd.oke':'Approved with corrections', 'nd.rej':'Rejected', 'nd.fail':'Not done', 'nd.calm':'Nothing to review', 'nd.calm2':'The AI can only prepare; anything it cannot do on its own lands here.',
     'qr.h':'Scan to join on your phone', 'mcp.h':'MCP · connect your voice agent', 'mcp.s':'Point any MCP-capable voice agent here; it acts on this same bank, through the same Trust Gateway.',
@@ -236,6 +236,58 @@ function pickLang(s) {
   if (LANG === 'zh' && zh.length) return zh.join(' · ');
   return s;
 }
+/** One language at a time: a seeded "中文 English" string shows only the half for the current language. */
+function oneLang(s) {
+  s = String(s ?? '');
+  // "中文 English" (the Chinese half first, an English tail with no Chinese in it)
+  const m = /^(\s*.*[\u3400-\u9fff）)。：][^A-Za-z\u3400-\u9fff]*?)\s*([A-Za-z][^\u3400-\u9fff]*)$/.exec(s);
+  if (m && /[a-z]{2}/.test(m[2])) return LANG === 'en' ? m[2].trim() : m[1].trim();
+  // "English (中文)": the Chinese gloss goes in English mode
+  if (LANG === 'en') return s.replace(/\s*[（(][^()（）]*[\u3400-\u9fff][^()（）]*[)）]/g, '');
+  return s;
+}
+// One language at a time (owner rule), as a display layer: any text node or label that still carries both languages shows
+// only the current one. Customer and officer words (chat, transcripts, quotes, inputs) are never touched.
+(() => {
+  const ORIG = new WeakMap();
+  const SKIP = '.chatlog, .msg, .tl, .q, q, .quote, blockquote, textarea, input, code, pre, script, style, .heard .s-txt, .oconv, .sg-draft, .rawtext, [data-raw]';
+  const both = t => /[\u3400-\u9fff]/.test(t) && /[A-Za-z]{2}/.test(t);
+  let busy = false;
+  function fixNode(n) {
+    const p = n.parentElement; if (!p || p.closest(SKIP)) return;
+    const cur = n.nodeValue; let o = ORIG.get(n);
+    if (o == null || (o.shown !== cur)) o = { src: cur, shown: cur };
+    if (!both(o.src)) return;
+    const out = oneLang(o.src);
+    o.shown = out; ORIG.set(n, o);
+    if (out !== cur) n.nodeValue = out;
+  }
+  function fixAttrs(el) {
+    if (el.closest && el.closest(SKIP)) return;
+    for (const a of ['title', 'aria-label', 'placeholder']) {
+      const v = el.getAttribute && el.getAttribute(a); if (!v || !both(v)) continue;
+      const k = 'ol' + a.replace(/-/g, ''); if (!el.dataset[k] || el.dataset[k + 'x'] !== v) { el.dataset[k] = v; }
+      const out = oneLang(el.dataset[k]); el.dataset[k + 'x'] = out; if (out !== v) el.setAttribute(a, out);
+    }
+  }
+  function walk(root) {
+    if (!root) return;
+    busy = true;
+    try {
+      if (root.nodeType === 3) { fixNode(root); return; }
+      if (root.nodeType !== 1) return;
+      fixAttrs(root);
+      const tw = document.createTreeWalker(root, 5 /* element | text */);
+      let n; while ((n = tw.nextNode())) { if (n.nodeType === 3) fixNode(n); else fixAttrs(n); }
+    } finally { busy = false; }
+  }
+  window.oneLangDom = walk;
+  if (typeof MutationObserver === 'undefined' || !document.body || typeof document.createTreeWalker !== 'function') return;
+  const mo = new MutationObserver(ms => { if (busy) return; for (const m of ms) { if (m.type === 'characterData') walk(m.target); else m.addedNodes.forEach(walk); if (m.type === 'attributes') fixAttrs(m.target); } });
+  const start = () => { walk(document.body); mo.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['title', 'aria-label', 'placeholder'] }); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+  window.addEventListener('langchange', () => walk(document.body));
+})();
 const actName = a => LANG === 'en' ? (ACT_EN[a] || a) : (typeof ACT !== 'undefined' && ACT[a]) || a;
 function applyI18n(root) {
   root = root || document;
@@ -269,3 +321,29 @@ function setLang(l) {
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAll(); });
 })();
 applyI18n();
+
+// =================== draggable pane divider (desktop): drag, double-click to reset, ←/→ by 24px; ratio kept per page ===================
+(() => {
+  const MIN = 280, STEP = 24;
+  document.querySelectorAll('.splitter[data-split]').forEach(sp => {
+    const box = sp.parentElement, key = 'split:' + sp.dataset.split;
+    const width = () => box.getBoundingClientRect().width;
+    const set = px => {
+      const max = width() - MIN - sp.offsetWidth;
+      const v = Math.max(MIN, Math.min(max, px));
+      box.style.setProperty('--split-l', v + 'px');
+      try { localStorage.setItem(key, String(v / width())); } catch (e) {}
+    };
+    const current = () => (sp.previousElementSibling ? sp.previousElementSibling.getBoundingClientRect().width : MIN);
+    try { const r = Number(localStorage.getItem(key)); if (r > 0 && r < 1) box.style.setProperty('--split-l', (r * 100).toFixed(2) + '%'); } catch (e) {}
+    sp.addEventListener('pointerdown', e => {
+      e.preventDefault(); sp.setPointerCapture(e.pointerId); sp.classList.add('drag');
+      const left = box.getBoundingClientRect().left + parseFloat(getComputedStyle(box).paddingLeft || '0');
+      const move = ev => set(ev.clientX - left - sp.offsetWidth / 2);
+      const up = () => { sp.classList.remove('drag'); sp.removeEventListener('pointermove', move); sp.removeEventListener('pointerup', up); };
+      sp.addEventListener('pointermove', move); sp.addEventListener('pointerup', up);
+    });
+    sp.addEventListener('dblclick', () => { box.style.removeProperty('--split-l'); try { localStorage.removeItem(key); } catch (e) {} });
+    sp.addEventListener('keydown', e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); set(current() + (e.key === 'ArrowLeft' ? -STEP : STEP)); } });
+  });
+})();

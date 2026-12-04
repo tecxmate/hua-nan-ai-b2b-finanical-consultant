@@ -52,8 +52,8 @@ const statsApi = () => {
 const HOLD = "行員已接手，請稍候";
 /** Per-turn language choice from the customer app. Appended LAST so the long, stable prefix stays cacheable. */
 const LANG_PROMPT: Record<string, string> = {
-  en: "\nReply in English. Keep Taiwan banking terms with the Chinese in brackets the first time, e.g. approve (放行), registered payee (約定轉入帳號).\n",
-  zh: "\n請以繁體中文回覆。 Reply in Traditional Chinese.\n",
+  en: "\nThe customer's screen is in English. Reply only in English: no Chinese words and no Chinese glosses in brackets. Only registered names of companies and people stay as registered.\n",
+  zh: "\n客戶畫面為繁體中文。只用繁體中文回覆，不要夾雜英文或括號英文註解；公司與人名依登記名稱。\n",
 };
 const CLERK_PROMPT = `
 A human bank clerk has taken over this conversation. You are now the clerk's assistant: nothing you write reaches the

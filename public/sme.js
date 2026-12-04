@@ -14,7 +14,7 @@
     'sme.none':'No business case yet', 'sme.none2':'A case appears here after the free AI business check-up.',
     'sug.sme':'Supplier bill, cash tight',
     'sug.sme.send':'We must pay a Japanese supplier ¥3,000,000 next month, but cash looks tight.',
-    'ap.esign':'E-sign (本人電子簽署)', 'ap.fx':'Approve FX remittance (放行)', 'ap.item':'Application', 'ap.sign':'Sign', 'ap.signed':'Signed', 'ap.fxok':'Approved; scheduled for the due date',
+    'ap.esign':'E-sign', 'ap.fx':'Approve FX remittance', 'ap.item':'Application', 'ap.sign':'Sign', 'ap.signed':'Signed', 'ap.fxok':'Approved; scheduled for the due date',
     'ap.amount.approx':'Amount (approx.)',
     'sug.c008':'NT$5M working capital',
     'sug.c008.send':'We would like a NT$5,000,000 working-capital loan.',

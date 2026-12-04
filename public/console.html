@@ -43,20 +43,21 @@
   </div>
 </div></header>
 
-<main class="work has-case" id="work">
-  <section class="card atwork" aria-labelledby="aw-h">
-    <div class="ch"><div><h2 id="aw-h" data-i18n="aw.h">AI 財務顧問 正在做什麼</h2></div><span class="sp"></span><span class="mut sm" id="aw-who"></span></div>
-    <div class="tlwrap" id="tlwrap"><ol class="steps" id="steps" aria-live="polite"></ol></div>
-    <div class="older" id="older"></div>
+<main class="work two" id="work">
+  <section class="clist-pane" aria-labelledby="cl-h">
+    <h2 class="pane-h" id="cl-h">客戶</h2>
+    <ol class="clist" id="clist"></ol>
   </section>
-  <section class="card smecase" id="smecase" aria-labelledby="sme-h">
-    <div class="ch"><div><h2 id="sme-h" data-i18n="sme.h">服務計畫・案件</h2></div></div>
-    <div class="sme-list" id="smecase-list"></div>
+  <div class="splitter" role="separator" aria-orientation="vertical" tabindex="0" data-split="console" aria-label="Resize"></div>
+  <section class="cdetail" id="cdetail" aria-live="polite">
+    <div id="cd-body"></div>
+    <details class="cd-ai" id="cd-ai" hidden><summary>AI 做了什麼</summary>
+      <div class="cd-aihead"><span class="mut sm" id="aw-who"></span></div>
+      <div class="tlwrap" id="tlwrap"><ol class="steps" id="steps" aria-live="polite"></ol></div>
+      <div class="older" id="older" hidden></div>
+    </details>
   </section>
-  <section class="card needs" aria-labelledby="nd-h">
-    <div class="ch"><div><h2 id="nd-h"><span data-i18n="nd.h">需要你</span> <span class="n" id="n-needs"></span></h2></div></div>
-    <div class="needlist" id="needs"></div>
-  </section>
+  <div hidden><h2 id="aw-h"></h2><span id="n-needs"></span><div id="needs"></div></div>
 </main>
 
 <main class="admin sys-scroll" id="system" hidden>
@@ -176,5 +177,6 @@
 <script src="cards.js"></script>
 <script src="console.js"></script>
 <script src="sme.js"></script>
+<script src="work.js"></script>
 </body>
 </html>

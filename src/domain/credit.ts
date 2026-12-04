@@ -33,18 +33,30 @@ export function seed(ctx: Ctx): void {
 }
 
 /** Industry risk class (示範, seeded). */
-export const INDUSTRY_RISK: Record<string, { level: "low" | "medium" | "high"; points: number; note: string }> = {
-  F102170: { level: "medium", points: 6, note: "食品批發：毛利薄、受原料價格影響（示範）" },
-  F401010: { level: "medium", points: 6, note: "國際貿易：匯率與交期風險（示範）" },
-  CB01010: { level: "low", points: 8, note: "機械設備製造：訂單能見度較佳（示範）" },
+export const INDUSTRY_RISK: Record<string, { level: "low" | "medium" | "high"; points: number; note: string; note_en?: string }> = {
+  F102170: { level: "medium", points: 6, note: "食品批發：毛利薄、受原料價格影響（示範）", note_en: "Food wholesale: thin margins, exposed to input prices (demo)" },
+  F401010: { level: "medium", points: 6, note: "國際貿易：匯率與交期風險（示範）", note_en: "International trade: FX and lead-time risk (demo)" },
+  CB01010: { level: "low", points: 8, note: "機械設備製造：訂單能見度較佳（示範）", note_en: "Machinery manufacturing: good order visibility (demo)" },
 };
 export const RATE_BAND: Record<string, string> = { A: "2.0–2.4%", B: "2.4–2.9%", C: "2.9–3.6%", D: "3.6–4.8%", E: "不建議無擔保授信" };
+export const RATE_BAND_EN: Record<string, string> = { ...RATE_BAND, E: "No unsecured lending advised" };
 const LIMIT_FACTOR: Record<string, number> = { A: 0.8, B: 0.8, C: 0.8, D: 0.6, E: 0 };
+/** Approval authority by amount (示範 thresholds, not Hua Nan's real delegation table): who must sign off. */
+const OFFICER = { zh: "授信專員", en: "Credit officer" }, CHIEF = { zh: "授信科長", en: "Credit section chief" }, COMMITTEE = { zh: "區域授信審議委員會", en: "Regional credit committee" };
+export const TIERS = [
+  { id: "T1", max: 1_000_000, signoffs: [OFFICER] },
+  { id: "T2", max: 5_000_000, signoffs: [OFFICER, CHIEF] },
+  { id: "T3", max: Number.POSITIVE_INFINITY, signoffs: [OFFICER, CHIEF, COMMITTEE] },
+];
+export function tierFor(amount: number): Row {
+  const t = TIERS.find((x) => amount <= x.max) ?? TIERS[TIERS.length - 1];
+  return { id: t.id, signoffs: t.signoffs, thresholds: [TIERS[0].max, TIERS[1].max], demo: true };
+}
 /** Suggested limit never exceeds this share of annual revenue (示範). */
 export const REVENUE_CAP = 0.3;
 export const gradeOf = (score: number) => (score >= 85 ? "A" : score >= 72 ? "B" : score >= 60 ? "C" : score >= 45 ? "D" : "E");
 
-export type Factor = { pending?: boolean; key: string; label_zh: string; label_en: string; display: string; points: number; max: number;
+export type Factor = { pending?: boolean; key: string; label_zh: string; label_en: string; display: string; display_en?: string; reason_en?: string; points: number; max: number;
   level: "strong" | "fair" | "weak"; reason_zh: string; improve_zh: string | null; improve_en: string | null; external: boolean; src: string[] };
 const lvl = (p: number, max: number): Factor["level"] => (p >= max * 0.8 ? "strong" : p >= max * 0.45 ? "fair" : "weak");
 const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
@@ -74,7 +86,9 @@ export function creditAssessment(ctx: Ctx, cid: string | null, opts: { audience?
   const d = dscr(Number(atp.nocf_monthly), Number(atp.debt_service_monthly) + payment);
   const dp = d === null ? 25 : d >= 2 ? 25 : d >= 1.5 ? 18 : d >= 1.25 ? 12 : d >= 1 ? 6 : 0;
   F({ key: "dscr", label_zh: "償債能力 DSCR", label_en: "Debt service cover (DSCR)", display: d === null ? "無負債" : `${d}${loan ? "（含本次申貸）" : ""}`,
+    display_en: d === null ? "No debt" : `${d}${loan ? " (incl. this loan)" : ""}`,
     points: dp, max: 25, reason_zh: `每月營業現金流 NT$${fmt0(Number(atp.nocf_monthly))} ÷ 每月還款 NT$${fmt0(Number(atp.debt_service_monthly) + payment)}`,
+    reason_en: `Monthly operating cash flow NT$${fmt0(Number(atp.nocf_monthly))} ÷ monthly debt service NT$${fmt0(Number(atp.debt_service_monthly) + payment)}`,
     improve_zh: dp < 25 ? "提高毛利或降低固定支出，可提升每月可還款能力" : null,
     improve_en: dp < 25 ? "Raising margins or trimming fixed costs lifts monthly debt-service capacity" : null, external: false, src: ["einv", "ob", "calc"] });
   // 2. Leverage
@@ -83,6 +97,7 @@ export function creditAssessment(ctx: Ctx, cid: string | null, opts: { audience?
   F({ key: "leverage", label_zh: "負債比（負債 ÷ 營收）", label_en: "Leverage (debt ÷ revenue)", display: pct(lev), points: lp, max: 15,
     reason_zh: bureau ? `既有借款（聯徵）NT$${fmt0(debtBalance)}＋本次 NT$${fmt0(loanAmt)}，年營收 NT$${fmt0(revenue)}`
       : `既有借款（依他行還款推估）NT$${fmt0(debtBalance)}＋本次 NT$${fmt0(loanAmt)}，年營收 NT$${fmt0(revenue)}`,
+    reason_en: `${bureau ? "Existing borrowing (JCIC)" : "Existing borrowing (estimated from other-bank repayments)"} NT$${fmt0(debtBalance)} + this loan NT$${fmt0(loanAmt)}; annual revenue NT$${fmt0(revenue)}`,
     improve_zh: lp < 15 ? "降低既有借款餘額可改善此因子" : null, improve_en: lp < 15 ? "Paying down existing borrowing improves this factor" : null,
     external: false, src: [debtSrc, "f401", "calc"] });
   // 3. Receivables (days and overdue share)
@@ -94,7 +109,8 @@ export function creditAssessment(ctx: Ctx, cid: string | null, opts: { audience?
   const days = revenue > 0 ? Math.round(arOpen / (revenue / 365)) : 0;
   const rp = share < 0.1 ? 20 : share < 0.25 ? 14 : share < 0.5 ? 8 : 2;
   F({ key: "receivables", label_zh: "應收帳款品質", label_en: "Receivables quality", display: `${days} 天；逾期 ${pct(share)}`, points: rp, max: 20,
-    reason_zh: `未收應收 NT$${fmt0(arOpen)}，其中逾期 NT$${fmt0(overdue)}`,
+    display_en: `${days} days; ${pct(share)} overdue`,
+    reason_zh: `未收應收 NT$${fmt0(arOpen)}，其中逾期 NT$${fmt0(overdue)}`, reason_en: `Open receivables NT$${fmt0(arOpen)}, of which NT$${fmt0(overdue)} overdue`,
     improve_zh: overdue > 0 ? `收回逾期帳款 NT$${fmt0(overdue)} 可改善此因子` : null,
     improve_en: overdue > 0 ? `Collecting the overdue NT$${fmt0(overdue)} improves this factor` : null, external: false, src: ["einv", "calc"] });
   // 4. Revenue stability (coefficient of variation across the 401 periods)
@@ -102,23 +118,25 @@ export function creditAssessment(ctx: Ctx, cid: string | null, opts: { audience?
   const mean = sales.reduce((t, x) => t + x, 0) / sales.length;
   const cv = mean > 0 ? Math.sqrt(sales.reduce((t, x) => t + (x - mean) ** 2, 0) / sales.length) / mean : 1;
   const sp = cv < 0.1 ? 15 : cv < 0.2 ? 10 : cv < 0.35 ? 5 : 1;
-  F({ key: "stability", label_zh: "營收穩定度", label_en: "Revenue stability", display: `變異係數 ${pct(cv)}`, points: sp, max: 15,
-    reason_zh: `近 ${sales.length} 期 401 銷售額波動`, improve_zh: sp < 15 ? "分散客戶與季節性，可提高營收穩定度" : null,
+  F({ key: "stability", label_zh: "營收穩定度", label_en: "Revenue stability", display: `變異係數 ${pct(cv)}`, display_en: `Coefficient of variation ${pct(cv)}`, points: sp, max: 15,
+    reason_zh: `近 ${sales.length} 期 401 銷售額波動`, reason_en: `Sales variation across the last ${sales.length} VAT periods`, improve_zh: sp < 15 ? "分散客戶與季節性，可提高營收穩定度" : null,
     improve_en: sp < 15 ? "Spreading customers and seasons steadies revenue" : null, external: false, src: ["f401", "calc"] });
   // 5. 聯徵 history: only after the credit-inquiry consent; before that it is shown as pending and left out of the score.
   if (bureau) {
     let jp = Number(bureau.late_12m) === 0 && Number(bureau.bounced) === 0 ? 15 : Number(bureau.late_12m) <= 1 && Number(bureau.bounced) === 0 ? 9 : 2;
     if (Number(bureau.inquiries_3m) > 3) jp = Math.max(0, jp - 3);
     F({ key: "jcic", label_zh: "聯徵信用紀錄", label_en: "Credit bureau (JCIC) history", display: `遲繳 ${String(bureau.late_12m)}；退票 ${String(bureau.bounced)}；近 3 月查詢 ${String(bureau.inquiries_3m)}`,
-      points: jp, max: 15, reason_zh: String(bureau.note), improve_zh: null, improve_en: null, external: false, src: ["jcic"] });
+      display_en: `Late ${String(bureau.late_12m)}; bounced ${String(bureau.bounced)}; inquiries (3 months) ${String(bureau.inquiries_3m)}`,
+      points: jp, max: 15, reason_zh: String(bureau.note), reason_en: "JCIC report (demo)", improve_zh: null, improve_en: null, external: false, src: ["jcic"] });
   } else if (opts.audience !== "sme") {
-    factors.push({ key: "jcic", label_zh: "聯徵信用紀錄", label_en: "Credit bureau (JCIC) history", display: "待授權查詢", points: 0, max: 0, level: "fair",
-      reason_zh: "客戶申請貸款並同意聯徵查詢後，由行員查詢；未納入評分", improve_zh: null, improve_en: null, external: false, src: ["jcic"], pending: true } as Factor);
+    factors.push({ key: "jcic", label_zh: "聯徵信用紀錄", label_en: "Credit bureau (JCIC) history", display: "待授權查詢", display_en: "Awaiting authorisation", points: 0, max: 0, level: "fair",
+      reason_zh: "客戶申請貸款並同意聯徵查詢後，由行員查詢；未納入評分", reason_en: "Staff check it after the customer applies and consents; not in the score", improve_zh: null, improve_en: null, external: false, src: ["jcic"], pending: true } as Factor);
   }
   // 6. Industry risk
   const ir = INDUSTRY_RISK[String(p.industry_code)] ?? { level: "medium", points: 6, note: "查無同業分類（示範）" };
-  F({ key: "industry", label_zh: "產業風險", label_en: "Industry risk", display: { low: "低", medium: "中", high: "高" }[ir.level], points: ir.points, max: 10,
-    reason_zh: ir.note, improve_zh: null, improve_en: null, external: false, src: ["bench"] });
+  F({ key: "industry", label_zh: "產業風險", label_en: "Industry risk", display: { low: "低", medium: "中", high: "高" }[ir.level],
+    display_en: { low: "Low", medium: "Medium", high: "High" }[ir.level], points: ir.points, max: 10,
+    reason_zh: ir.note, reason_en: (ir as { note_en?: string }).note_en ?? "Industry not classified (demo)", improve_zh: null, improve_en: null, external: false, src: ["bench"] });
   // External, bank-side factors (only when public data exists: a listed company)
   for (const x of externalFactors(ctx, cid)) F(x as unknown as Omit<Factor, "level">);
 
@@ -130,20 +148,26 @@ export function creditAssessment(ctx: Ctx, cid: string | null, opts: { audience?
   const limit = Math.min(Math.floor((affordable * LIMIT_FACTOR[grade]) / 10_000) * 10_000, revenueCap);
   const topShare = Number(one(ctx, "SELECT top_buyer_share FROM einvoice_summary WHERE customer_id=?", cid)?.top_buyer_share ?? 0);
   const alerts: Row[] = [];
-  if (ck.first_negative_date) alerts.push({ zh: `現金預計 ${String(ck.first_negative_date)} 轉負（最大缺口 NT$${fmt0(Number(ck.cash_gap))}）：撥款後追蹤帳戶低點`, level: "high" });
-  if (share >= 0.25) alerts.push({ zh: `逾期應收占 ${pct(share)}：每月追蹤是否上升`, level: "medium" });
-  if (topShare >= 0.2) alerts.push({ zh: `最大客戶占營收 ${pct(topShare)}：集中度風險`, level: "medium" });
+  if (ck.first_negative_date) alerts.push({ zh: `現金預計 ${String(ck.first_negative_date)} 轉負（最大缺口 NT$${fmt0(Number(ck.cash_gap))}）：撥款後追蹤帳戶低點`,
+    en: `Cash turns negative on ${String(ck.first_negative_date)} (largest gap NT$${fmt0(Number(ck.cash_gap))}): watch the account low after drawdown`, level: "high" });
+  if (share >= 0.25) alerts.push({ zh: `逾期應收占 ${pct(share)}：每月追蹤是否上升`, en: `Overdue receivables at ${pct(share)}: check monthly whether it rises`, level: "medium" });
+  if (topShare >= 0.2) alerts.push({ zh: `最大客戶占營收 ${pct(topShare)}：集中度風險`, en: `Largest customer is ${pct(topShare)} of revenue: concentration risk`, level: "medium" });
   for (const a of externalAlerts(factors)) alerts.push(a);
   const products: Row[] = [
-    { product: "信保「即時保」週轉金", fit: loanAmt <= INSTANT_GUARANTEE_CAP && debtBalance < 1_000_000,
-      reason: loanAmt <= INSTANT_GUARANTEE_CAP ? "首次送保、NT$100 萬以內、保證成數 95%（示範）" : "申貸額超過即時保上限" },
-    { product: "一般週轉金貸款", fit: grade <= "C", reason: grade <= "C" ? `評等 ${grade}，可依額度承作` : `評等 ${grade}，建議搭配擔保或信保` },
-    { product: "應收帳款承購", fit: arOpen > 0 && (share >= 0.25 || topShare >= 0.2),
-      reason: arOpen > 0 ? `應收 NT$${fmt0(arOpen)}${topShare >= 0.2 ? `，最大買方占 ${pct(topShare)}` : ""}；承購可加速回收、免追索需無商業糾紛` : "無應收帳款" },
+    { product: "信保「即時保」週轉金", product_en: "SMEG instant-guarantee working capital", fit: loanAmt <= INSTANT_GUARANTEE_CAP && debtBalance < 1_000_000,
+      reason: loanAmt <= INSTANT_GUARANTEE_CAP ? "首次送保、NT$100 萬以內、保證成數 95%（示範）" : "申貸額超過即時保上限",
+      reason_en: loanAmt <= INSTANT_GUARANTEE_CAP ? "First guarantee, up to NT$1M, 95% cover (demo)" : "Above the instant-guarantee cap" },
+    { product: "一般週轉金貸款", product_en: "Standard working-capital loan", fit: grade <= "C", reason: grade <= "C" ? `評等 ${grade}，可依額度承作` : `評等 ${grade}，建議搭配擔保或信保`,
+      reason_en: grade <= "C" ? `Grade ${grade}: can lend within the limit` : `Grade ${grade}: pair with collateral or a guarantee` },
+    { product: "應收帳款承購", product_en: "Receivables factoring", fit: arOpen > 0 && (share >= 0.25 || topShare >= 0.2),
+      reason: arOpen > 0 ? `應收 NT$${fmt0(arOpen)}${topShare >= 0.2 ? `，最大買方占 ${pct(topShare)}` : ""}；承購可加速回收、免追索需無商業糾紛` : "無應收帳款",
+      reason_en: arOpen > 0 ? `Receivables NT$${fmt0(arOpen)}${topShare >= 0.2 ? `, largest buyer ${pct(topShare)}` : ""}; factoring speeds collection (non-recourse needs no trade disputes)` : "No receivables" },
   ];
   return {
-    customer_id: cid, company: p.company, score, grade, rate_band: RATE_BAND[grade], suggested_limit: limit, requested: loanAmt || null,
+    customer_id: cid, company: p.company, score, grade, rate_band: RATE_BAND[grade], rate_band_en: RATE_BAND_EN[grade], suggested_limit: limit, requested: loanAmt || null,
     limit_basis: `取低者：DSCR ≥ 1.25 可負擔額 NT$${fmt0(affordable)} × 評等係數 ${LIMIT_FACTOR[grade]}；年營收 30% 上限 NT$${fmt0(revenueCap)}（示範）`,
+    limit_basis_en: `Lower of: affordable at DSCR ≥ 1.25 NT$${fmt0(affordable)} × grade factor ${LIMIT_FACTOR[grade]}; 30% of annual revenue NT$${fmt0(revenueCap)} (demo)`,
+    affordable, revenue_cap: revenueCap, limit_factor: LIMIT_FACTOR[grade], tier: tierFor(loanAmt || limit),
     factors, alerts, products, demo: true,
     jcic: bureau ? "authorised" : "pending", jcic_line: JCIC_LINE,
     note: "透明計分卡（示範）：每一因子顯示分數與理由；授信決定由行員作成，AI 不核准。",
@@ -151,14 +175,15 @@ export function creditAssessment(ctx: Ctx, cid: string | null, opts: { audience?
 }
 
 function externalAlerts(factors: Factor[]): Row[] {
-  return factors.filter((f) => f.external && f.level === "weak").map((f) => ({ zh: `外部資訊：${f.label_zh} 偏弱（${f.display}）`, level: "medium" }));
+  return factors.filter((f) => f.external && f.level === "weak").map((f) => ({ zh: `外部資訊：${f.label_zh} 偏弱（${f.display}）`,
+    en: `${f.label_en} is weak (${f.display_en ?? f.display})`, level: "medium" }));
 }
 
 /** The SME's view: what drives its risk and how to improve. No points, score, grade, limit or price. */
 export function smeFactors(a: Row): Row {
   if ("error" in a) return a;
   const factors = (a.factors as Factor[]).filter((f) => !f.external && f.key !== "jcic")
-    .map((f) => ({ key: f.key, label_zh: f.label_zh, label_en: f.label_en, display: f.display, level: f.level,
+    .map((f) => ({ key: f.key, label_zh: f.label_zh, label_en: f.label_en, display: f.display, display_en: f.display_en, level: f.level,
       improve_zh: f.improve_zh, improve_en: f.improve_en, src: f.src }));
   return { company: a.company, factors,
     note: "這些是影響貴公司融資條件的因素與改善方向；核貸與利率由本行審核決定。聯徵由行員於授權後查詢。",

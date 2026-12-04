@@ -7,7 +7,7 @@
     'ws.s1':'登入', 'ws.s2':'資料授權', 'ws.s3':'經營儀表板', 'ws.s4':'服務計畫',
     'ws.try':'用示範身分試用', 'ws.trysub':'全部是虛構資料；點一下即可登入（示範）。', 'ws.use':'使用此身分',
     'ws.or':'或自行輸入', 'ws.phone':'手機號碼', 'ws.bday':'生日', 'ws.send':'傳送驗證碼', 'ws.otp':'簡訊驗證碼', 'ws.confirm':'確認',
-    'ws.signed':'已登入', 'ws.switch':'登出', 'ws.hint':'示範銀行：請使用示範身分的手機與生日',
+    'ws.signed':'已登入', 'ws.c.donesub':'免費企業財務健檢（現金流預測）及本行授信評估 · 90 天，可撤回', 'ws.switch':'登出', 'ws.hint':'示範銀行：請使用示範身分的手機與生日',
     'ws.shortcut':'示範：已模擬完成身分驗證與資料授權',
     'ws.c.lead':'以下資料將用於：', 'ws.c.items':'讀取的資料', 'ws.c.dur':'期間', 'ws.c.agree':'我同意上述資料用於經營健檢及本行授信評估，並了解可隨時撤回。',
     'ws.c.btn':'同意並開始健檢', 'ws.c.done':'已授權', 'ws.c.notread':'不讀取', 'ws.c.na':'此身分為個人戶，無需企業資料授權。',
@@ -36,31 +36,31 @@
   const EN = {
     'ws.tab':'Workspace', 'ws.chat':'Assistant', 'ws.title':'Workspace',
     'ws.s1':'Sign in', 'ws.s2':'Data consent', 'ws.s3':'Business dashboard', 'ws.s4':'Service plan',
-    'ws.try':'Try as a demo persona', 'ws.trysub':'All fictional; one tap signs you in (示範 demo).', 'ws.use':'Use this persona',
+    'ws.try':'Try as a demo persona', 'ws.trysub':'All fictional; one tap signs you in (demo).', 'ws.use':'Use this persona',
     'ws.or':'Or enter it yourself', 'ws.phone':'Mobile', 'ws.bday':'Birthday', 'ws.send':'Send code', 'ws.otp':'SMS code', 'ws.confirm':'Confirm',
-    'ws.signed':'Signed in', 'ws.switch':'Sign out', 'ws.hint':"Demo bank: use a persona's phone and birthday",
-    'ws.shortcut':'Demo: sign-in and data consent were simulated in one step (示範)',
-    'ws.c.lead':'This data is used for:', 'ws.c.items':'Data read', 'ws.c.dur':'Duration', 'ws.c.agree':'I agree this data is used for the business check-up and the bank’s credit assessment (本行授信評估), and I can revoke it at any time.',
+    'ws.signed':'Signed in', 'ws.c.donesub':"Free business check-up and the bank's credit assessment · 90 days, revocable", 'ws.switch':'Sign out', 'ws.hint':"Demo bank: use a persona's phone and birthday",
+    'ws.shortcut':'Demo: sign-in and data consent were simulated in one step',
+    'ws.c.lead':'This data is used for:', 'ws.c.items':'Data read', 'ws.c.dur':'Duration', 'ws.c.agree':'I agree this data is used for the business check-up and the bank\'s credit assessment, and I can revoke it at any time.',
     'ws.c.btn':'Agree and run the check-up', 'ws.c.done':'Consent given', 'ws.c.notread':'Not read', 'ws.c.na':'A personal customer: no business data consent needed.',
     'ws.d.wait':'After consent, the cash flow and business check-up appear here.', 'ws.d.ok':'Cash stays positive for the next 60 days',
     'ws.d.head':'Cash runs out on {d} · gap NT${g}', 'ws.p.make':'Create the service plan', 'ws.p.wait':'The service plan comes after the check-up.',
     'ws.ai':'Updated by the AI · please check', 'ws.busy':'Working…', 'ws.err':'Not done: ',
-    'p.c007':'旭日食品貿易 Sunrise Foods', 'p.c007.d':'SME prospect (main story): cash gap, FX payment, guaranteed loan, account opening',
-    'p.c008':'北辰精密 Beichen Precision', 'p.c008.d':'Emerging-board company (demo): public data, credit view',
-    'p.c004':'福爾摩沙精密 (王大明)', 'p.c004.d':'Existing SME customer: cash-flow advice, supplier payment release',
-    'p.c001':'林美玲', 'p.c001.d':'Retail: transfers, credit card, securities account',
-    'sms.demo':'SMS (示範 demo)',
-    'si.personal':'Personal', 'si.business':'Business', 'si.taxid':'Company tax ID (統一編號)', 'si.repphone':"Representative's mobile", 'si.repbday':"Representative's birthday",
+    'p.c007':'Sunrise Foods', 'p.c007.d':'SME prospect (main story): cash gap, FX payment, guaranteed loan, account opening',
+    'p.c008':'Beichen Precision', 'p.c008.d':'Emerging-board company (demo): public data, credit view',
+    'p.c004':'Formosa Precision', 'p.c004.d':'Existing SME customer: cash-flow advice, supplier payment release',
+    'p.c001':'Lin Mei-ling', 'p.c001.d':'Retail: transfers, credit card, securities account',
+    'sms.demo':'SMS (demo)',
+    'si.personal':'Personal', 'si.business':'Business', 'si.taxid':'Company tax ID', 'si.repphone':"Representative's mobile", 'si.repbday':"Representative's birthday",
     'si.get':'Get code', 'si.sent':'Code sent to {p}', 'si.otp':'Enter the 6-digit SMS code', 'si.login':'Sign in', 'si.resend':'Send again',
     'si.fail':"We couldn't verify those details. Please check your mobile number and birthday.", 'si.failbiz':"We couldn't verify those details. Please check the tax ID, mobile number and birthday.", 'si.badotp':'That code is not right. Please try again.',
-    'si.notify':'Hua Nan Bank', 'si.sms':'您的驗證碼為 {c}，5分鐘內有效，請勿提供他人。', 'si.now':'now', 'si.tap':'Tap to fill in',
+    'si.notify':'Hua Nan Bank', 'si.sms':'Hua Nan Bank: your verification code is {c}, valid for 5 minutes. Do not share it.', 'si.now':'now', 'si.tap':'Tap to fill in',
     'si.lead':'Sign in for a free business check-up and financial advice.', 'si.bdayph':'YYYY-MM-DD', 'si.bdaybad':'Please enter a birthday, e.g. 1983-09-17.', 'si.phonehint':'Please enter a mobile number of 8–10 digits.', 'si.taxhint':'The tax ID has 8 digits (or leave it empty).', 'si.codehint':'Please enter the 6-digit code.',
     'sug.biz':'Check-up summary', 'sug.fx':'Prepare FX payment', 'sug.loan':'Pre-check a loan', 'sug.acct':'Open a company account',
     'f.acct':'d · Online corporate account', 'f.loan':'c · Guaranteed working-capital loan', 'f.fx':'b · FX payment (Japanese supplier)', 'f.prefill':'AI pre-filled', 'f.load':'Pre-fill with AI',
-    'f.company':'Company', 'f.taxid':'Tax ID (統編)', 'f.found':'Established', 'f.capital':'Capital', 'f.addr':'Registered address', 'f.rep':'Representative (負責人)', 'f.ubo':'Beneficial owners (≥25%)',
+    'f.company':'Company', 'f.taxid':'Tax ID', 'f.found':'Established', 'f.capital':'Capital', 'f.addr':'Registered address', 'f.rep':'Representative', 'f.ubo':'Beneficial owners (≥25%)',
     'f.confirm':'I confirm the representative and beneficial owners are correct', 'f.esign':'Submit and e-sign', 'f.amount':'Amount (NT$)', 'f.term':'Term (months)', 'f.purpose':'Purpose',
-    'f.docs':'Documents', 'f.upload':'Upload (示範)', 'f.recheck':'Re-check this amount', 'f.apply':'Submit application (e-sign)', 'f.benef':'Beneficiary', 'f.fxamt':'Amount',
-    'f.code':'Purpose code (性質別)', 'f.inv':'Invoice no.', 'f.vdate':'Value date', 'f.fee':'Fees + cable', 'f.release':'Submit for approval (放行)', 'f.needacct':'Open the corporate account (d) first, then submit for approval.',
+    'f.docs':'Documents', 'f.upload':'Upload (demo)', 'f.recheck':'Re-check this amount', 'f.apply':'Submit application (e-sign)', 'f.benef':'Beneficiary', 'f.fxamt':'Amount',
+    'f.code':'Purpose code', 'f.inv':'Invoice no.', 'f.vdate':'Value date', 'f.fee':'Fees + cable', 'f.release':'Submit for approval', 'f.needacct':'Open the corporate account (d) first, then submit for approval.',
     'f.from':'Source: ', 'f.cards':'Waiting for you',
     'sug.factors':'What drives my terms', 'sug.ext':'Public company data', 'sug.tx':'Recent transactions', 'sug.cash':'Will cash last?',
   };
@@ -121,13 +121,14 @@
     if (!S.verified) return `<p class="ws-wait">—</p>`;
     const p = kindOf(S.customer);
     if (p && !p.sme && !p.biz) return `<p class="ws-wait">${esc(t('ws.c.na'))}</p>`;
-    if (S.consented) return `<div class="grp ws-done"><div class="row"><span class="txt"><span class="t b">✓ ${esc(t('ws.c.done'))}</span><span class="s">${esc((consentInfo && consentInfo.purpose) || '免費企業財務健檢（現金流預測）及本行授信評估')} · 90 天，可撤回</span></span></div></div>`;
+    if (S.consented) return `<div class="grp ws-done"><div class="row"><span class="txt"><span class="t b">✓ ${esc(t('ws.c.done'))}</span><span class="s">${esc(t('ws.c.donesub'))}</span></span></div></div>`;
     if (!consentInfo) return `<p class="ws-wait">${esc(t('ws.busy'))}</p>`;
-    const auth = arr(consentInfo.authorisations).map(a => `<li><b>${esc(a.name)}</b><span>${esc(arr(a.items).join('、'))}</span>${a.signed_with ? `<small>${esc(a.signed_with)}</small>` : ''}</li>`).join('');
-    return `<div class="grp ws-form ws-consent"><div class="row col"><span class="s">${esc(t('ws.c.lead'))}</span><ul class="ws-uses">${arr(consentInfo.used_for).map(u => `<li>${esc(u)}</li>`).join('')}</ul></div>
+    const ci = LANG === 'en' && consentInfo.en ? { ...consentInfo, ...consentInfo.en } : consentInfo;
+    const auth = arr(ci.authorisations).map(a => `<li><b>${esc(a.name)}</b><span>${esc(arr(a.items).join(LANG === 'en' ? ', ' : '、'))}</span>${a.signed_with ? `<small>${esc(a.signed_with)}</small>` : ''}</li>`).join('');
+    return `<div class="grp ws-form ws-consent"><div class="row col"><span class="s">${esc(t('ws.c.lead'))}</span><ul class="ws-uses">${arr(ci.used_for).map(u => `<li>${esc(u)}</li>`).join('')}</ul></div>
       <div class="row col"><span class="s">${esc(t('ws.c.items'))}</span><ul class="ws-items">${auth}</ul></div>
-      <div class="row col"><span class="s">${esc(t('ws.c.notread'))}</span><span class="t">${esc(arr(consentInfo.not_read).join('；'))}</span></div>
-      <div class="row"><span class="s">${esc(t('ws.c.dur'))}</span><span class="t">${esc(consentInfo.validity || '')}</span></div>
+      <div class="row col"><span class="s">${esc(t('ws.c.notread'))}</span><span class="t">${esc(arr(ci.not_read).join(LANG === 'en' ? '; ' : '；'))}</span></div>
+      <div class="row"><span class="s">${esc(t('ws.c.dur'))}</span><span class="t">${esc(ci.validity || '')}</span></div>
       <label class="row ws-check"><input type="checkbox" id="ws-agree"><span>${esc(t('ws.c.agree'))}</span></label>
       <div class="row"><button type="button" class="primary" id="ws-consent-btn" disabled>${esc(t('ws.c.btn'))}</button></div></div>`;
   }
