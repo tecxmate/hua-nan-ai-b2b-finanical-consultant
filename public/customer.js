@@ -4,19 +4,19 @@ const log = $('log');
 const state = { verified: false };
 
 // ---------- suggested prompts: three, only before the first message ----------
-// The SME acquisition journey is the default demo: a prospect (旭日食品貿易, demo data) that banks elsewhere.
-const SME_PROMPT = { label: (window.SME ? SME.t('sug.sme') : '下個月要付日本供應商 ¥3,000,000 貨款，但現金好像不夠'),
-  text: '下個月要付日本供應商 ¥3,000,000 貨款，但現金好像不夠。我們還不是貴行客戶。我是旭日食品貿易的負責人陳雅婷，手機 0922555777，生日 1983-09-17。' };
-const SUGGEST = [SME_PROMPT, '付 2 萬給台灣鋼材', '我想開證券戶'];
-SUGGEST.forEach(c => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = c.label || c; b.onclick = () => send(c.text || c, 'text'); $('suggest').appendChild(b); });
+// In English mode the prompts keep the Chinese payee name, so the bank's matching still works.
+// sug.sme (the SME acquisition journey, the default demo) comes first; its sent text carries the demo login.
+function renderSuggest() { const box = $('suggest'); if (!box) return; box.innerHTML = '';
+  ['sug.sme', 'sug.1', 'sug.3'].forEach(k => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = T(k);
+    b.onclick = () => send(k === 'sug.sme' ? T('sug.sme.send') : T(k), 'text'); box.appendChild(b); }); }
+renderSuggest();
 function hideSuggest() { const s = $('suggest'); if (s) s.remove(); }
 
 // ---------- 設定 sheet (DataTecx pattern: a <dialog> with grouped rows) ----------
 const sheet = $('settings');
 $('setlink').onclick = e => { e.preventDefault(); if (sheet.showModal) sheet.showModal(); else sheet.setAttribute('open', ''); };
 sheet.addEventListener('click', e => { if (e.target === sheet) sheet.close(); }); // tap outside closes
-try { $('themesel').value = localStorage.getItem('theme') || ''; } catch (e) {}
-$('themesel').onchange = () => {
+if ($('themesel')) $('themesel').onchange = () => {
   const v = $('themesel').value;
   if (v) document.documentElement.dataset.theme = v; else delete document.documentElement.dataset.theme;
   try { v ? localStorage.setItem('theme', v) : localStorage.removeItem('theme'); } catch (e) {}
@@ -58,20 +58,19 @@ function approvalCard(p) {
   const d = document.createElement('div');
   d.className = 'grp gcard appr';
   d.setAttribute('role', 'group');
-  d.setAttribute('aria-label', '待放行 交易確認 Confirm payment');
+  d.setAttribute('aria-label', T('ap.title'));
   const code = String(p.confirm_code ?? '');
   const amt = Number(p.amount);
   const amtHtml = isFinite(amt) ? `<small>NT$</small>${Math.round(amt).toLocaleString('en-US')}` : esc(p.amount ?? '—');
   const kind = window.SME ? SME.cardKind(p) : 'pay'; // e-sign (開戶/貸款申請) or FX 放行 cards reuse the same gateway card
-  const tt = k => SME.t(k);
   d.innerHTML = `
-    <div class="row hd"><span class="txt"><span class="t b">${kind === 'esign' ? esc(tt('ap.esign')) : kind === 'fx' ? esc(tt('ap.fx')) : '待放行 · 交易確認'}</span><span class="s">經辦：${esc(p.role_maker || 'AI 助理')} → 放行：${esc(p.role_checker || '您本人')}</span></span><span class="end cd" aria-label="剩餘時間 time left"><span class="cdt">--:--</span></span></div>
-    ${kind === 'esign' ? `<div class="row"><span class="txt"><span class="s">${esc(tt('ap.item'))}</span><span class="t">${esc(String(p.summary || '').split('｜經辦')[0])}</span></span></div>` : `<div class="row"><span class="txt"><span class="s">收款人</span><span class="t">${esc(p.payee ?? '—')}</span></span></div>
-    <div class="row"><span class="txt"><span class="s">金額${kind === 'fx' ? '（約）' : ''}</span><span class="amt">${amtHtml}</span></span></div>${kind === 'fx' ? `<div class="row"><span class="txt"><span class="s">${esc(String(p.summary || '').split('｜經辦')[0])}</span></span></div>` : ''}`}
-    <div class="row"><span class="txt"><span class="s">交易確認碼（行動認證）</span><span class="code" aria-label="交易確認碼 ${esc(code.split('').join(' '))}">${esc(code)}</span></span></div>
-    <div class="row btns"><button class="btn no" type="button">退回</button><button class="primary yes" type="button">${kind === 'esign' ? esc(tt('ap.sign')) : '放行'}</button></div>
+    <div class="row hd"><span class="txt"><span class="t b">${esc(kind === 'esign' ? T('ap.esign') : kind === 'fx' ? T('ap.fx') : T('ap.title'))}</span><span class="s">${esc(T('ap.roles', { m: p.role_maker || 'AI', c: p.role_checker || T('ap.you') }))}</span></span><span class="end cd" aria-label="${esc(T('ap.timeleft'))}"><span class="cdt">--:--</span></span></div>
+    ${kind === 'esign' ? `<div class="row"><span class="txt"><span class="s">${esc(T('ap.item'))}</span><span class="t">${esc(String(p.summary || '').split('｜經辦')[0])}</span></span></div>` : `<div class="row"><span class="txt"><span class="s">${esc(T('ap.payee'))}</span><span class="t">${esc(p.payee ?? '—')}</span></span></div>
+    <div class="row"><span class="txt"><span class="s">${esc(T(kind === 'fx' ? 'ap.amount.approx' : 'ap.amount'))}</span><span class="amt">${amtHtml}</span></span></div>${kind === 'fx' ? `<div class="row"><span class="txt"><span class="s">${esc(String(p.summary || '').split('｜經辦')[0])}</span></span></div>` : ''}`}
+    <div class="row"><span class="txt"><span class="s">${esc(T('ap.code'))}</span><span class="code" aria-label="${esc(T('ap.code'))} ${esc(code.split('').join(' '))}">${esc(code)}</span></span></div>
+    <div class="row btns"><button class="btn no" type="button">${esc(T('ap.reject'))}</button><button class="primary yes" type="button">${esc(kind === 'esign' ? T('ap.sign') : T('ap.approve'))}</button></div>
     <div class="row result" role="status" hidden></div>
-    <p class="cfoot">由風控閘道獨立簽發，不是 AI。請核對金額與收款人。#${esc(p.approval_id)}</p>`;
+    <p class="cfoot">${esc(T('ap.foot'))} #${esc(p.approval_id)}</p>`;
   const yes = d.querySelector('.yes'), no = d.querySelector('.no'), res = d.querySelector('.result'), cdw = d.querySelector('.cd'), cd = d.querySelector('.cdt');
   const exp = parseTpe(p.expires_at);
   const st = { done:false };
@@ -82,7 +81,7 @@ function approvalCard(p) {
     d.querySelector('.btns').hidden = true;
     d.classList.add(good ? 'done-good' : 'done-bad');
     cdw.classList.remove('low');
-    cd.textContent = good ? '已完成' : '已結束';
+    cd.textContent = good ? T('ap.done') : T('ap.closed');
   };
   const call = async (approve) => {
     yes.disabled = no.disabled = true;
@@ -93,9 +92,9 @@ function approvalCard(p) {
       const s = j.status || (r.ok ? 'unknown' : 'error ' + r.status);
       if (s === 'approved') {
         let detail = ''; if (j.result) { try { detail = '\n' + (typeof j.result === 'string' ? j.result : JSON.stringify(j.result)); } catch (e) {} }
-        finish(true, kind === 'esign' ? tt('ap.signed') : kind === 'fx' ? tt('ap.fxok') : '已放行並完成付款');
+        finish(true, kind === 'esign' ? T('ap.signed') : kind === 'fx' ? T('ap.fxok') : T('ap.ok'));
       } else {
-        const msg = { rejected:'已退回，未付款', expired:'已逾時，未付款', bad_code:'確認碼不符，未付款' }[s]
+        const msg = { rejected:T('ap.rejected'), expired:T('ap.expired'), bad_code:T('ap.badcode') }[s]
           || (s + (j.detail ? ' · ' + (typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail)) : ''));
         finish(false, msg);
       }
@@ -104,7 +103,7 @@ function approvalCard(p) {
   };
   yes.onclick = () => call(true);
   no.onclick = () => call(false);
-  cards.push({ cd, cdw, exp, st, expire: () => finish(false, '已逾時，未付款') });
+  cards.push({ cd, cdw, exp, st, expire: () => finish(false, T('ap.expired')) });
   log.appendChild(d);
   // the hero: bring the card's top into view, not the bottom of the log
   bringIntoView(d); // the whole card, buttons included, when it fits
@@ -114,7 +113,7 @@ setInterval(() => {
   cards.forEach(c => {
     if (c.st.done || !isFinite(c.exp)) return;
     const s = Math.max(0, Math.round((c.exp - now) / 1000));
-    c.cd.textContent = '剩 ' + String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+    c.cd.textContent = T('ap.left', { t: String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0') });
     c.cdw.classList.toggle('low', s <= 60);
     if (s === 0) c.expire();
   });
@@ -125,21 +124,21 @@ function setQuota(n) {
   const v = Number(n);
   if (!isFinite(v)) return;
   const q = $('quota');
-  q.textContent = `${v} 次`;
+  q.textContent = T('quota.n', { n: v });
   q.classList.toggle('low', v <= 5);
 }
 function limitCard() {
   const d = document.createElement('div');
   d.className = 'grp gcard'; d.setAttribute('role', 'status');
-  d.innerHTML = `<div class="row"><span class="txt"><span class="t b">試用額度已用完</span><span class="s">想問更多？告訴我們。</span></span></div><a class="act" href="mailto:official@tecxmate.com?subject=Banking%20Agent%20demo">official@tecxmate.com</a>`;
+  d.innerHTML = `<div class="row"><span class="txt"><span class="t b">${esc(T('limit.t'))}</span><span class="s">${esc(T('limit.s'))}</span></span></div><a class="act" href="mailto:official@tecxmate.com?subject=Banking%20Agent%20demo">official@tecxmate.com</a>`;
   log.appendChild(d); scrollLog();
 }
 
 // ---------- verified state ----------
 function setVerified(v) {
   state.verified = !!v;
-  $('vbadge').textContent = v ? '已驗證' : '未驗證'; $('vbadge').classList.toggle('on', !!v);
-  $('vstate2').textContent = v ? '已驗證' : '未驗證';
+  $('vbadge').textContent = T(v ? 'v.yes' : 'v.no'); $('vbadge').classList.toggle('on', !!v);
+  $('vstate2').textContent = T(v ? 'v.yes' : 'v.no');
 }
 
 // ---------- chat ----------
@@ -147,14 +146,14 @@ async function send(text, channel, audioId) {
   if (!String(text || '').trim()) return;
   stopSpeaking(); hideSuggest();
   const me = add('msg me', '');
-  if (channel === 'voice') { const s = document.createElement('span'); s.className = 'ch'; s.title = '語音 voice'; s.innerHTML = icon('mic'); me.appendChild(s); }
+  if (channel === 'voice') { const s = document.createElement('span'); s.className = 'ch'; s.title = T('mic'); s.innerHTML = icon('mic'); me.appendChild(s); }
   me.appendChild(document.createTextNode(text));
-  if (audioId) { const r = document.createElement('span'); r.className = 'rec-mark'; r.innerHTML = '<i class="rdot"></i>已錄音 recorded'; me.appendChild(r); }
+  if (audioId) { const r = document.createElement('span'); r.className = 'rec-mark'; r.innerHTML = '<i class="rdot"></i>' + esc(LANG === 'en' ? 'recorded' : '已錄音'); me.appendChild(r); }
   const wait = document.createElement('div');
-  wait.className = 'typing'; wait.innerHTML = '<span class="dots"><i></i><i></i><i></i></span>思考中 thinking';
+  wait.className = 'typing'; wait.innerHTML = '<span class="dots"><i></i><i></i><i></i></span>' + esc(T('thinking'));
   log.appendChild(wait); scrollLog();
   try {
-    const r = await fetch('/api/chat', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(audioId ? { sid, text, channel: channel || 'voice', audio_id: audioId } : { sid, text, channel: channel || 'text' }) });
+    const r = await fetch('/api/chat', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(audioId ? { sid, text, channel: channel || 'voice', audio_id: audioId, lang: LANG } : { sid, text, channel: channel || 'text', lang: LANG }) });
     let j = {}; try { j = await r.json(); } catch (e) { j = { reply: 'HTTP ' + r.status }; }
     wait.remove();
     if (r.status === 429) { setQuota(j && j.quota && isFinite(Number(j.quota.left)) ? j.quota.left : 0); limitCard(); return; }
@@ -165,23 +164,52 @@ async function send(text, channel, audioId) {
     if (j.pending_approval && typeof j.pending_approval === 'object') approvalCard(j.pending_approval);
     if (window.SME) SME.afterChat(j, sid);
     if (j.verified) setVerified(true);
+    speak(j.speak || j.reply || '');
     if (j.quota && j.quota.left != null) setQuota(j.quota.left);
-  } catch (e) { wait.remove(); add('msg bot', '連線錯誤 Connection error: ' + e); }
+  } catch (e) { wait.remove(); add('msg bot', T('conn.err') + e); }
   finally { scrollLog(); pollPending(); if (window.SME) setTimeout(SME.refreshPhone, 600); }
 }
 $('f').onsubmit = e => { e.preventDefault(); const t = $('t'); const v = t.value; t.value = ''; send(v, 'text'); };
-$('reset').onclick = async () => { if (!confirm('重設示範銀行？對話與交易都會清除。Reset the demo bank?')) return; stopSpeaking(); try { await fetch('/api/reset', { method:'POST' }); } catch (e) {} location.reload(); };
+$('reset').onclick = async () => { if (!confirm(T('reset.confirm'))) return; stopSpeaking(); try { await fetch('/api/reset', { method:'POST' }); } catch (e) {} location.reload(); };
 
-// ---------- spoken replies: off (browser TTS sounds poor; a proper voice will come from the voice stack) ----------
-function stopSpeaking() {}
+// ---------- sound: agent replies read aloud by the bank's own voice (POST /api/tts → mp3), off by default ----------
+// No speechSynthesis: the browser voices sound poor. A new reply or a tap on the mic stops playback.
+const player = new Audio(); player.preload = 'none';
+let soundOn = false, ttsCtl = null, unlocked = false, ttsNoted = false;
+try { soundOn = localStorage.getItem('sound') === '1'; } catch (e) {}
+function paintSound() { const b = $('sound'); if (!b) return; b.setAttribute('aria-pressed', String(soundOn)); b.classList.toggle('on', soundOn); }
+function setSound(on) { soundOn = !!on; try { localStorage.setItem('sound', on ? '1' : '0'); } catch (e) {} paintSound(); if (!on) stopSpeaking(); }
+function unlockAudio() { // iOS only lets a page play audio after a tap: play a silent clip once inside the gesture
+  if (unlocked) return; unlocked = true;
+  try { player.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA='; const p = player.play(); if (p) p.catch(() => {}); } catch (e) {}
+}
+['pointerdown', 'touchend', 'keydown'].forEach(ev => document.addEventListener(ev, unlockAudio, { once:true, capture:true, passive:true }));
+function stopSpeaking() { try { ttsCtl && ttsCtl.abort(); } catch (e) {} ttsCtl = null; try { player.pause(); } catch (e) {} }
+function voiceUnavailable() { setSound(false); if (!ttsNoted) { ttsNoted = true; add('sysnote', T('sound.na')); } }
+async function speak(text) {
+  stopSpeaking();
+  text = String(text || '').replace(/[*_#`>|]/g, '').trim();
+  if (!soundOn || !text) return;
+  const ctl = new AbortController(); ttsCtl = ctl;
+  try {
+    const r = await fetch('/api/tts', { method:'POST', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify({ text: text.slice(0, 600), lang: LANG }), signal: ctl.signal });
+    if (!r.ok) { voiceUnavailable(); return; }
+    const blob = await r.blob(); if (ctl.signal.aborted) return;
+    if (player.dataset.url) URL.revokeObjectURL(player.dataset.url);
+    const url = URL.createObjectURL(blob); player.dataset.url = url; player.src = url;
+    await player.play();
+  } catch (e) { if (e && e.name === 'AbortError') return; if (!ctl.signal.aborted) voiceUnavailable(); }
+}
+if ($('sound')) $('sound').onclick = () => { unlockAudio(); setSound(!soundOn); };
+paintSound();
 
 // ---------- speech recognition ----------
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const mic = $('mic'), input = $('t');
-const PH = '輸入，或按麥克風說話';
+const PH = () => T('ph');
 let rec = null, listening = false;
 if (!SR) { mic.disabled = true; mic.title = 'Speech recognition not supported in this browser'; $('nomic').style.display = 'block'; }
-function stopListening() { listening = false; mic.classList.remove('on'); mic.setAttribute('aria-pressed', 'false'); input.classList.remove('listening'); input.placeholder = PH; }
+function stopListening() { listening = false; mic.classList.remove('on'); mic.setAttribute('aria-pressed', 'false'); input.classList.remove('listening'); input.placeholder = PH(); }
 // ---------- recording notice (asked once, before the first mic use) ----------
 const CONSENT_KEY = 'fdb_rec_consent';
 let recConsent = null;
@@ -190,7 +218,7 @@ function setConsent(v) { recConsent = v; try { localStorage.setItem(CONSENT_KEY,
 function applyConsent() {
   const typing = recConsent === 'no';
   mic.disabled = !SR || typing;
-  mic.title = typing ? '已選擇不錄音，請打字 Typing only' : mic.title;
+  mic.title = typing ? T('typingonly') : T('mic');
   const n = $('typingonly'); if (n) n.hidden = !typing;
 }
 function recordingNotice() {
@@ -198,10 +226,10 @@ function recordingNotice() {
     const old = document.querySelector('.recnotice'); if (old) old.remove();
     const d = document.createElement('div');
     d.className = 'grp gcard recnotice'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'false'); d.setAttribute('aria-labelledby', 'recnotice-t');
-    d.innerHTML = `<div class="row"><span class="txt"><span class="t b" id="recnotice-t">錄音告知</span><span class="s">本服務將錄音並保存對話紀錄，以確保服務品質與交易安全（示範）。錄音保存到示範銀行重設為止。</span></span></div>
-      <div class="row btns"><button type="button" class="btn no">不同意</button><button type="button" class="primary yes">同意</button></div>`;
+    d.innerHTML = `<div class="row"><span class="txt"><span class="t b" id="recnotice-t">${esc(T('rec.t'))}</span><span class="s">${esc(T('rec.s'))}</span></span></div>
+      <div class="row btns"><button type="button" class="btn no">${esc(T('rec.no'))}</button><button type="button" class="primary yes">${esc(T('rec.yes'))}</button></div>`;
     d.querySelector('.yes').onclick = () => { d.remove(); setConsent('yes'); resolve(true); };
-    d.querySelector('.no').onclick = () => { d.remove(); setConsent('no'); add('sysnote', '已選擇不錄音，請用打字。'); resolve(false); };
+    d.querySelector('.no').onclick = () => { d.remove(); setConsent('no'); add('sysnote', T('rec.declined')); resolve(false); };
     log.appendChild(d); bringIntoView(d); setTimeout(() => d.querySelector('.yes').focus({ preventScroll: true }), 50);
   });
 }
@@ -258,7 +286,7 @@ mic.onclick = async () => {
   if (recConsent !== 'yes') { const ok = await recordingNotice(); if (!ok) return; }
   try {
     rec = new SR();
-    rec.lang = $('lang').value;
+    rec.lang = LANG === 'en' ? 'en-US' : 'zh-TW';
     rec.interimResults = true;
     rec.continuous = false;
     rec.maxAlternatives = 1;
@@ -280,13 +308,13 @@ mic.onclick = async () => {
     };
     rec.onerror = ev => {
       stopListening(); if (!sent) stopRecording();
-      if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') add('sysnote', '麥克風權限被拒 Microphone permission denied');
-      else if (ev.error === 'network') add('sysnote', '語音辨識需要網路 Speech recognition needs network; please type');
-      else if (ev.error !== 'no-speech' && ev.error !== 'aborted') add('sysnote', '語音錯誤 speech: ' + ev.error);
+      if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') add('sysnote', T('mic.denied'));
+      else if (ev.error === 'network') add('sysnote', T('mic.net'));
+      else if (ev.error !== 'no-speech' && ev.error !== 'aborted') add('sysnote', T('mic.err') + ev.error);
     };
     rec.onend = () => { stopListening(); if (!sent) stopRecording(); };
     rec.start();                          // start recognition inside the tap (iOS needs the gesture)
-    listening = true; mic.classList.add('on'); mic.setAttribute('aria-pressed', 'true'); input.classList.add('listening'); input.value = ''; input.placeholder = '聆聽中・錄音中 listening, recording…';
+    listening = true; mic.classList.add('on'); mic.setAttribute('aria-pressed', 'true'); input.classList.add('listening'); input.value = ''; input.placeholder = T('ph.listen');
     startRecording();                     // same utterance, recorded alongside
   } catch (e) { stopListening(); stopRecording(); add('sysnote', String(e)); }
 };
@@ -301,9 +329,9 @@ function reviewCard(o, c) {
   const d = document.createElement('div');
   d.className = 'grp gcard review-card'; d.setAttribute('role', 'status');
   const post = o.status !== 'PENDING_STAFF_REVIEW';
-  const what = actLabel((c && c.tool) || o.action || '');
-  d.innerHTML = `<div class="row"><span class="txt"><span class="t b">${post ? '已先為您處理' : '已送行員審核'}</span><span class="s">${esc(what)}${id != null ? ' · #' + esc(id) : ''}</span></span><span class="end rv-st ${post ? 'okc' : 'warnc'}">${post ? '行員事後覆核' : '審核中'}</span></div>
-    <p class="cfoot">${post ? '為保護您的權益已立即生效，行員會再確認。' : '行員核准後才會生效，結果會通知您。'}</p>`;
+  const what = actName((c && c.tool) || o.action || '');
+  d.innerHTML = `<div class="row"><span class="txt"><span class="t b">${esc(T(post ? 'rv.post' : 'rv.sent'))}</span><span class="s">${esc(what)}${id != null ? ' · #' + esc(id) : ''}</span></span><span class="end rv-st ${post ? 'okc' : 'warnc'}">${esc(T(post ? 'rv.postst' : 'rv.pending'))}</span></div>
+    <p class="cfoot">${esc(T(post ? 'rv.postnote' : 'rv.note'))}</p>`;
   log.appendChild(d); scrollLog();
   if (id != null) reviewCards.set(String(id), d);
 }
@@ -338,7 +366,7 @@ async function pollPending() {
   const w = await whoami();
   if (w && w.turns_left != null) setQuota(w.turns_left);
   const url = joinUrl(w);
-  if (url) { renderQR($('joinqr'), url, { label: '加入連結' }); $('joinurl').textContent = url.replace(/^https?:\/\//, '').replace(/(join=.{12}).*/, '$1…'); $('try').hidden = false; }
+  if (url) { renderQR($('joinqr'), url, { label: T('try.t') }); $('joinurl').textContent = url.replace(/^https?:\/\//, '').replace(/(join=.{12}).*/, '$1…'); $('try').hidden = false; }
 })();
 pollPending(); setInterval(pollPending, 4000);
 
@@ -351,15 +379,15 @@ function setClerk(on, name) {
   if (clerkOn && !was) {
     const d = document.createElement('div');
     d.className = 'grp gcard clerkcard'; d.setAttribute('role', 'status');
-    d.innerHTML = `<div class="row"><span class="txt"><span class="t b">行員已接手</span><span class="s">${esc(name || '行員')} 會直接回覆您；AI 只在旁提供建議。</span></span><span class="end okc">真人</span></div>`;
+    d.innerHTML = `<div class="row"><span class="txt"><span class="t b">${esc(T('clerk.t'))}</span><span class="s">${esc(T('clerk.s', { n: name || T('clerk.who') }))}</span></span><span class="end okc">${esc(T('clerk.human'))}</span></div>`;
     log.appendChild(d); scrollLog();
-  } else if (!clerkOn && was) add('sysnote', 'AI 行員已回到對話 · The AI assistant is back');
+  } else if (!clerkOn && was) add('sysnote', T('clerk.back'));
 }
 function clerkMsg(m) {
   const d = document.createElement('div');
   d.className = 'msg clerk';
   const nm = String(m.clerk || (m.meta && m.meta.clerk) || '');
-  d.innerHTML = `<span class="clabel">${esc(/^行員/.test(nm) ? nm : ('行員 ' + (nm || '')))}</span>`;
+  d.innerHTML = `<span class="clabel">${esc(nm || T('clerk.who'))}</span>`;
   d.appendChild(document.createTextNode(String(m.text ?? '')));
   log.appendChild(d); scrollLog();
 }
@@ -380,3 +408,11 @@ async function pollMessages() {
   } catch (e) {}
 }
 pollMessages(); setInterval(pollMessages, 3000);
+
+setVerified(false);
+// ---------- language switch: re-label what is already on screen ----------
+window.addEventListener('langchange', () => {
+  renderSuggest(); setVerified(state.verified);
+  const q = $('quota'); if (q && /\d/.test(q.textContent)) setQuota(q.textContent.match(/\d+/)[0]);
+  if (!listening) input.placeholder = PH();
+});

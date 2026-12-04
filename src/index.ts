@@ -22,7 +22,7 @@
 //   POST /api/sessions/:sid/send {text, suggestion_id?}        → {ok, interaction_id}
 //   POST /api/sessions/:sid/act {suggestion_id, action_index, edits?} → {output, gateway, approval_id}
 //   GET  /api/messages?sid=&after= {sid, mode, clerk, messages:[{id, ts, role:"clerk", text}]} (customer app poll)
-//   POST /api/tts {text, lang}     audio/mpeg bytes (Workers AI melotts); 503 {error:"tts_unavailable"} if it can't
+//   POST /api/tts {text, lang}     audio/mpeg bytes (Workers AI); 503 {error:"tts_unavailable"} when it can't speak
 //   POST /mcp/:tenant:token        MCP (16-hex tenant + 32-hex token, 48 hex), stateless Streamable HTTP, JSON responses (+ log_transcript tool)
 //   POST /mcp/:tenant:token/audio?session_id=&role=   raw audio body → {audio_id}
 //
@@ -39,7 +39,7 @@ import { LimiterDO, type Limits } from "./limiter-do.ts";
 import { type Auth, MAX_ARG, type Role, customerMay, ipKey, tooLong } from "./auth.ts";
 import * as auth from "./auth.ts";
 import { toSpeech } from "./domain/runtime.ts";
-import { TTS_MAX, decodeTtsAudio, ttsLang } from "./tts.ts";
+import { DEFAULT_TTS_MODEL_EN, TTS_MAX, decodeTtsAudio, ttsInput, ttsLang } from "./tts.ts";
 import { AUDIO_MAX_BYTES, LOG_TRANSCRIPT, RateLimited, checkAudio, handleMcpBody, type ToolDef } from "./mcp.ts";
 
 export { BankDO, LimiterDO };
@@ -63,6 +63,12 @@ export interface Env {
   AGENT_TIMEOUT_MS?: string;
   /** Workers AI, for /api/tts. Optional: without it /api/tts answers 503 tts_unavailable and the UI stays silent. */
   AI?: Ai;
+  /** TTS model per language. en defaults to @cf/deepgram/aura-2-en; zh has no Workers AI model now (unset → 503). */
+  TTS_MODEL_EN?: string;
+  TTS_MODEL_ZH?: string;
+  /** TTS calls per IP hash per Taipei day (default 100) and in total per day (default 1000). */
+  TTS_IP_DAILY_LIMIT?: string;
+  TTS_DAILY_LIMIT?: string;
 }
 
 const COOKIE = "fdb_t";
@@ -326,12 +332,18 @@ async function api(req: Request, env: Env, url: URL, who: Auth): Promise<Respons
     const b = await readJson(req);
     const text = toSpeech(String(b.text ?? "")).slice(0, TTS_MAX).trim();
     if (!text) return json({ detail: "text is required" }, 400);
+    const lang = ttsLang(b.lang, text);
+    const model = lang === "zh" ? env.TTS_MODEL_ZH : env.TTS_MODEL_EN || DEFAULT_TTS_MODEL_EN;
+    if (!env.AI || !model) return json({ error: "tts_unavailable" }, 503); // checked before counting: costs nothing
     if (!(await toolAllowed(req, env))) return json({ detail: LIMIT_REACHED }, 429);
-    if (!env.AI) return json({ error: "tts_unavailable" }, 503);
+    const ip = await hashIp(clientIp(req), env.IP_SALT ?? "");
+    if (!(await limiter(env).ttsCall(ip, int(env.TTS_IP_DAILY_LIMIT, 100), int(env.TTS_DAILY_LIMIT, 1000)))) {
+      return json({ detail: LIMIT_REACHED }, 429);
+    }
     try {
-      const out = await env.AI.run("@cf/myshell-ai/melotts", { prompt: text, lang: ttsLang(b.lang, text) });
-      const audio = decodeTtsAudio(out);
-      if (!audio) throw new Error(`unexpected melotts output: ${typeof out}`);
+      const out = await (env.AI as unknown as { run: (m: string, i: unknown) => Promise<unknown> }).run(model, ttsInput(model, text, lang));
+      const audio = await decodeTtsAudio(out);
+      if (!audio) throw new Error(`unexpected ${model} output: ${Object.prototype.toString.call(out)}`);
       return new Response(audio, { headers: { "content-type": "audio/mpeg", "cache-control": "no-store", "content-length": String(audio.byteLength) } });
     } catch (e) {
       console.log("tts_error", String((e as Error)?.message ?? e));

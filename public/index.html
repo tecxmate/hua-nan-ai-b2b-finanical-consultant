@@ -17,67 +17,70 @@
 </script>
 </head>
 <body class="g page-chat">
-<header class="gtop">
-  <div>
-    <a class="brand" href="https://tecxmate.com" target="_blank" rel="noopener" aria-label="tecxmate"><img class="wm" src="brand/tecxmate-wordmark-purple.svg" alt="tecxmate" width="119" height="18"></a>
-    <nav aria-label="主選單 Main">
-      <a href="/" aria-current="page">對話</a>
-      <a href="#settings" id="setlink">設定</a>
-      <a href="/console" target="_blank" rel="noopener" class="wide">行員後台</a>
-    </nav>
+<header class="tmbar"><div class="tm-in">
+  <a class="brand" href="https://tecxmate.com" target="_blank" rel="noopener" aria-label="tecxmate"><img class="wm" src="brand/tecxmate-wordmark-purple.svg" alt="tecxmate" width="118" height="19"></a>
+  <nav class="tm-nav" id="tmnav" data-i18n-attr="aria-label:menu">
+    <a href="/" aria-current="page" data-i18n="nav.chat">對話</a>
+    <a href="#settings" id="setlink" data-i18n="nav.settings">設定</a>
+    <a href="/console" target="_blank" rel="noopener" data-i18n="nav.console">行員後台</a>
+  </nav>
+  <div class="tm-right">
+    <div class="langwrap"><button type="button" class="tm-lang" aria-haspopup="menu" aria-expanded="false" data-i18n-attr="aria-label:lang.menu"><svg class="i" aria-hidden="true"><use href="#i-globe"/></svg><span class="code">中</span><span class="name">繁體中文</span></button>
+      <div class="tm-menu" role="menu" hidden><button type="button" role="menuitemradio" data-lang="zh" lang="zh-Hant">繁體中文</button><button type="button" role="menuitemradio" data-lang="en" lang="en">English</button></div></div>
+    <button type="button" class="tm-icon" id="sound" aria-pressed="false" data-i18n-attr="aria-label:sound.label,title:sound.label"><svg class="i only-off" aria-hidden="true"><use href="#i-volume-x"/></svg><svg class="i only-on" aria-hidden="true"><use href="#i-volume"/></svg></button>
+    <button type="button" class="tm-icon" id="theme" data-i18n-attr="aria-label:theme,title:theme"><svg class="i only-light" aria-hidden="true"><use href="#i-moon"/></svg><svg class="i only-dark" aria-hidden="true"><use href="#i-sun"/></svg></button>
+    <button type="button" class="tm-icon tm-burger" aria-expanded="false" aria-controls="tmnav" data-i18n-attr="aria-label:menu"><svg class="i" aria-hidden="true"><use href="#i-menu"/></svg></button>
   </div>
-</header>
+</div></header>
 
 <div class="gpage">
   <main class="gmain">
-    <h1 class="title">AI 行員</h1>
-    <p class="sub"><span>Formosa Demo Bank</span> · <span id="vbadge" class="vstate">未驗證</span></p>
+    <h1 class="title" data-i18n="chat.title">AI 行員</h1>
+    <p class="sub"><span data-i18n="bank">Formosa Demo Bank</span> · <span id="vbadge" class="vstate">未驗證</span></p>
 
     <div id="log" class="chatlog" aria-live="polite">
-      <div class="msg bot">您好，我是 Formosa Demo Bank 的 AI 行員，可以用說的。請問今天可以怎麼幫您？</div>
-      <div class="suggest" id="suggest" role="group" aria-label="試試看 Try"></div>
+      <div class="msg bot" data-i18n="greet">您好，我是 Formosa Demo Bank 的 AI 行員，可以用說的。請問今天可以怎麼幫您？</div>
+      <div class="suggest" id="suggest" role="group" data-i18n-attr="aria-label:sug.label"></div>
     </div>
 
-    <p class="gfoot note" id="typingonly" hidden>已選擇不錄音，只能打字。<button type="button" class="linkbtn" id="typingonly-change">改為同意錄音</button></p>
-    <p class="gfoot note" id="nomic">此瀏覽器不支援語音辨識，請直接打字。</p>
+    <p class="gfoot note" id="typingonly" hidden><span data-i18n="typingonly">已選擇不錄音，只能打字。</span> <button type="button" class="linkbtn" id="typingonly-change" data-i18n="typingonly.change">改為同意錄音</button></p>
+    <p class="gfoot note" id="nomic" data-i18n="nomic">此瀏覽器不支援語音辨識，請直接打字。</p>
 
     <div class="composer-wrap">
       <form id="f" class="grp composer">
         <div class="row">
-          <textarea id="t" class="field" rows="1" enterkeyhint="send" aria-label="訊息 Message" placeholder="輸入，或按麥克風說話"></textarea>
-          <button type="button" id="mic" class="iconbtn" aria-label="按一下開始說話 Tap to talk" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-mic"/></svg></button>
-          <button type="submit" class="primary send">送出</button>
+          <textarea id="t" class="field" rows="1" enterkeyhint="send" data-i18n-attr="aria-label:msg,placeholder:ph" placeholder="輸入，或按麥克風說話"></textarea>
+          <button type="button" id="mic" class="iconbtn" data-i18n-attr="aria-label:mic" aria-label="按一下開始說話" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-mic"/></svg></button>
+          <button type="submit" class="primary send" data-i18n="send">送出</button>
         </div>
       </form>
     </div>
   </main>
 
-  <aside class="try" id="try" hidden aria-label="在手機上試用 Try it on your phone">
-    <h2 class="h">在手機上試用</h2>
+  <aside class="try" id="try" hidden data-i18n-attr="aria-label:try.h">
+    <h2 class="h" data-i18n="try.h">在手機上試用</h2>
     <div class="grp">
       <div class="row qrrow"><div class="qrbox" id="joinqr" aria-live="polite"></div></div>
-      <div class="row"><span class="txt"><span class="t">用手機相機掃描</span><span class="s">手機會加入這家示範銀行，行員後台即時更新。</span></span></div>
-      <a class="row act" href="/console" target="_blank" rel="noopener">開啟行員後台</a>
+      <div class="row"><span class="txt"><span class="t" data-i18n="try.t">用手機相機掃描</span><span class="s" data-i18n="try.s">手機會加入這家示範銀行，行員後台即時更新。</span></span></div>
+      <a class="row act" href="/console" target="_blank" rel="noopener" data-i18n="try.open">開啟行員後台</a>
     </div>
     <p class="gfoot" id="joinurl"></p>
   </aside>
 </div>
 
 <dialog class="sheet" id="settings" aria-labelledby="set-h">
-  <h2 id="set-h">設定</h2>
+  <h2 id="set-h" data-i18n="set.h">設定</h2>
   <div class="grp">
-    <div class="row"><span class="txt"><span class="t">身分</span></span><span class="end" id="vstate2">未驗證</span></div>
-    <label class="row" for="lang"><span class="txt"><span class="t">語音辨識</span></span><span class="end"><select id="lang" class="gsel"><option value="zh-TW">中文</option><option value="en-US">English</option></select></span></label>
-    <label class="row" for="themesel"><span class="txt"><span class="t">外觀</span></span><span class="end"><select id="themesel" class="gsel"><option value="">跟隨系統</option><option value="light">淺色</option><option value="dark">深色</option></select></span></label>
-    <div class="row"><span class="txt"><span class="t">剩餘次數</span></span><span class="end" id="quota">—</span></div>
+    <div class="row"><span class="txt"><span class="t" data-i18n="set.id">身分</span></span><span class="end" id="vstate2">未驗證</span></div>
+    <div class="row"><span class="txt"><span class="t" data-i18n="set.quota">剩餘次數</span></span><span class="end" id="quota">—</span></div>
   </div>
   <div class="gap-s"></div>
   <div class="grp">
-    <a class="act" href="/console" target="_blank" rel="noopener">開啟行員後台</a>
-    <button type="button" class="act warn" id="reset">重設示範銀行</button>
+    <a class="act" href="/console" target="_blank" rel="noopener" data-i18n="set.open">開啟行員後台</a>
+    <button type="button" class="act warn" id="reset" data-i18n="set.reset">重設示範銀行</button>
   </div>
-  <p class="gfoot">示範銀行代碼 999 · 非真實銀行。所有銀行、人物與公司皆為虛構。Built by tecxmate.</p>
-  <form method="dialog" class="acts"><button class="primary">完成</button></form>
+  <p class="gfoot" data-i18n="set.foot">示範銀行代碼 999 · 非真實銀行。</p>
+  <form method="dialog" class="acts"><button class="primary" data-i18n="set.done">完成</button></form>
 </dialog>
 
 <script src="qr.js"></script>

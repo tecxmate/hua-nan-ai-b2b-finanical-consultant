@@ -5,16 +5,20 @@
     'sme.plan':'服務計畫', 'sme.case':'案件追蹤', 'sme.caseno':'案件 {n}', 'sme.next':'下一步：{s}', 'sme.alldone':'全部完成，客戶經理會與您聯繫',
     'sme.gap':'現金缺口 NT${a}，{d} 轉負', 'sme.foot':'AI 經辦只能準備；簽署與放行由您本人，授信與開戶審核由行員決定。',
     'sme.col':'服務計畫・案件', 'sme.col.en':'Service plan & case', 'sme.none':'尚無企業案件', 'sme.none2':'客戶完成免費企業財務健檢後，案件會出現在這裡。',
-    'st.todo':'待辦', 'st.in_progress':'進行中', 'st.waiting_customer':'待您確認', 'st.waiting_staff':'待行員審核', 'st.done':'完成', 'st.blocked':'未通過',
+    'sme.st.todo':'待辦', 'sme.st.in_progress':'進行中', 'sme.st.waiting_customer':'待您確認', 'sme.st.waiting_staff':'待行員審核', 'sme.st.done':'完成', 'sme.st.blocked':'未通過',
     'sug.sme':'下個月要付日本供應商 ¥3,000,000 貨款，但現金好像不夠',
+    'sug.sme.send':'下個月要付日本供應商 ¥3,000,000 貨款，但現金好像不夠。我們還不是貴行客戶。我是旭日食品貿易的負責人陳雅婷，手機 0922555777，生日 1983-09-17。',
+    'ap.amount.approx':'金額（約）',
     'ap.esign':'待本人電子簽署', 'ap.fx':'待放行 · 外匯匯款', 'ap.item':'申請項目', 'ap.sign':'簽署', 'ap.signed':'已完成電子簽署', 'ap.fxok':'已放行，預約於付款日匯出',
   };
   const EN = {
     'sme.plan':'Service plan', 'sme.case':'Case tracker', 'sme.caseno':'Case {n}', 'sme.next':'Next: {s}', 'sme.alldone':'All done; your relationship manager will call',
     'sme.gap':'Cash gap NT${a}; negative from {d}', 'sme.foot':'The AI only prepares. You sign and approve (放行); credit and KYC decisions are made by bank staff.',
     'sme.col':'Service plan & case', 'sme.col.en':'', 'sme.none':'No business case yet', 'sme.none2':'A case appears here after the free AI business check-up.',
-    'st.todo':'To do', 'st.in_progress':'In progress', 'st.waiting_customer':'Waiting for you', 'st.waiting_staff':'With bank staff', 'st.done':'Done', 'st.blocked':'Not approved',
+    'sme.st.todo':'To do', 'sme.st.in_progress':'In progress', 'sme.st.waiting_customer':'Waiting for you', 'sme.st.waiting_staff':'With bank staff', 'sme.st.done':'Done', 'sme.st.blocked':'Not approved',
     'sug.sme':'We must pay a Japanese supplier ¥3,000,000 next month, but cash is tight',
+    'sug.sme.send':'We must pay a Japanese supplier ¥3,000,000 next month, but cash looks tight. We are not yet a customer. I am 陳雅婷, owner of 旭日食品貿易; mobile 0922555777, birthday 1983-09-17.',
+    'ap.amount.approx':'Amount (approx.)',
     'ap.esign':'E-sign (本人電子簽署)', 'ap.fx':'Approve FX remittance (放行)', 'ap.item':'Application', 'ap.sign':'Sign', 'ap.signed':'Signed', 'ap.fxok':'Approved; scheduled for the due date',
   };
   try { Object.assign(I18N.zh, ZH); Object.assign(I18N.en, EN); } catch (e) {}
@@ -32,7 +36,7 @@
   const TOOLS = new Set(['start_business_checkup', 'create_service_plan', 'get_service_plan', 'prepare_fx_remittance', 'precheck_sme_loan', 'apply_sme_loan',
     'start_corporate_account_opening', 'request_rm']);
   const PILL = { done:'on', waiting_customer:'warn', waiting_staff:'warn', in_progress:'off', todo:'off', blocked:'bad' };
-  const pill = s => `<span class="pill status ${PILL[s] || 'off'}"><i class="dot"></i>${esc(t('st.' + s))}</span>`;
+  const pill = s => `<span class="pill status ${PILL[s] || 'off'}"><i class="dot"></i>${esc(t('sme.st.' + s))}</span>`;
   const title = s => zh() ? s.title_zh : s.title_en;
   const nt = n => Math.round(Number(n) || 0).toLocaleString('en-US');
   const nextTxt = v => v.next_action ? t('sme.next', { s: zh() ? v.next_action.title_zh : v.next_action.title_en }) : t('sme.alldone');
