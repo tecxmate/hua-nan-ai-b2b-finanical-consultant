@@ -6,6 +6,7 @@ Built for the NTU × 華南銀行 FinTech Hackathon on 2026-12-04 (Track 1 AI Ba
 - **Customer app (phones):** https://bank.tecxmate.com
 - **Bank console:** https://bank.tecxmate.com/console
 - **Anonymous check-up (people in the room scan its QR on /demo):** https://bank.tecxmate.com/check. Five taps; only the option codes are stored (no name, company or IP). The SME sees advice; the bank side of /demo shows only the totals: how many, the grade mix and what the bank could offer.
+- **建立測試客戶 / New test customer:** https://bank.tecxmate.com/new. Pick a company or a person and answer a few one-tap questions; the app opens signed in as that customer. The data is made up and kept only in the visitor's own demo bank; Restart demo wipes it.
 
 The old address, https://formosa-demo-bank.niko-tecx.workers.dev, still works.
 

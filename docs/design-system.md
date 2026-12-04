@@ -1,37 +1,21 @@
 # PULSE design system
 
-PULSE is the product name of the AI financial consultant in this demo. The colours follow Hua Nan Bank's public website; layout, spacing and components keep the tecxmate base the app was built on. Tokens live in `public/app.css` (`:root`, with dark-mode overrides).
-
-## Source of the colours
-
-Read from `https://www.hncb.com.tw/hncb/asset_v2/css/styles.css` on 2026-12-04, counted by use:
-
-| Hex | Uses | Role on hncb.com.tw | PULSE token |
-|---|---|---|---|
-| `#B3000E` | 113 | brand red: headers, links, buttons | `--purple` (primary) |
-| `#DF0011` | 25 | bright red accents | `--purple-light` |
-| `#141A26` | 15 | dark navy text and bars | `--night` |
-| `#F4F4F4` | 40 | light grey panels | `--gray-100` |
-| `#565656` | 13 | secondary text | close to `--ink-2` |
-| `#FFEFF0` | 5 | pale red background | close to `--purple-tint` |
-
-`--purple-dark` (`#8F000B`) is a darker step of the brand red for hover, pressed and text on light red. The token names keep `purple` from the tecxmate base so no component had to be renamed. Read them as "brand".
+PULSE is the product name of the AI financial consultant in this demo, built by Tecxmate for the NTU × 華南銀行 (Hua Nan Bank) FinTech Hackathon. 華南銀行 is the partner bank and is named in the header in text; the brand colour is Tecxmate purple `#8C52FF`. Layout, spacing and components keep the tecxmate base. Tokens live in `public/app.css` (`:root`, with dark-mode overrides).
 
 ## Colour tokens
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
-| `--purple` | `#B3000E` | `#FF5C66` | primary buttons, focus ring, active tab, progress |
-| `--purple-dark` | `#8F000B` | `#FFB3B8` | links, hover, emphasis text |
-| `--purple-light` | `#DF0011` | `#FF8A92` | highlights, chart accent |
-| `--purple-tint` | `rgba(179,0,14,.1)` | `rgba(255,92,102,.16)` | selected rows, soft badges |
-| `--bubble-me` | `#8F000B` | `#FF5C66` | the customer's chat bubble |
+| `--purple` | `#8C52FF` | `#A978FF` | primary buttons, focus ring, active tab, progress |
+| `--purple-dark` | `#6B3FCC` | `#D8C6FF` | links, hover, emphasis text |
+| `--purple-light` | `#A978FF` | `#C7A8FF` | highlights, chart accent |
+| `--purple-tint` | `rgba(140,82,255,.1)` | `rgba(169,120,255,.16)` | selected rows, soft badges |
+| `--on-purple` | `#FFFFFF` | `#0F1014` | text on `--purple` |
+| `--bubble-me` | `#6B3FCC` | `#A978FF` | the customer's chat bubble |
 | `--night` | `#141A26` | | console footer and dark bars |
 | `--success` / `--warning` / `--danger` | unchanged | unchanged | status only, never decoration |
 
-Contrast: white on `#B3000E` and `#8F000B` passes WCAG AA for body text. `#B3000E` on white passes AA too.
-
-Because the brand is red, `--danger` is close to it. Show a danger state with an icon and words (「未通過」, 「已封鎖」), never with colour alone.
+Contrast: white on `#6B3FCC` is 6.5:1 and `#6B3FCC` on white passes AA for body text, so links and emphasis text use `--purple-dark`. White on `#8C52FF` is 4.4:1: use it for buttons with bold or large labels, not small body text. In dark mode `#0F1014` on `#A978FF` is 6.2:1.
 
 ## Type, spacing, shape
 
@@ -39,7 +23,7 @@ These are unchanged from the base: the system UI font stack with Noto Sans TC / 
 
 ## Logo
 
-- **PULSE:** a red rounded square with a white pulse line, followed by the word PULSE. The header uses an inline SVG so the word follows the theme; `public/brand/pulse-mark.svg` is the favicon.
+- **PULSE:** a purple (`#8C52FF`) rounded square with a white pulse line, followed by the word PULSE. The header uses an inline SVG so the word follows the theme; `public/brand/pulse-mark.svg` is the favicon.
 - **Hua Nan's own logo is not used.** The header names the bank in text (華南銀行). The site is public and asks for a phone number, a birthday and an SMS code, so a real bank's logo would make it look like the bank's own login page. Add the logo only in pitch material, and only if the hackathon allows it.
 
 ## Components added with PULSE

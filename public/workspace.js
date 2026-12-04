@@ -24,7 +24,7 @@
     'si.fail':'驗證失敗，請確認手機號碼與生日。', 'si.failbiz':'驗證失敗，請確認統一編號、負責人手機號碼與生日。', 'si.badotp':'驗證碼不正確，請重新輸入。',
     'si.notify':'華南銀行', 'si.sms':'您的驗證碼為 {c}，5分鐘內有效，請勿提供他人。', 'si.now':'現在', 'si.tap':'點一下即可帶入',
     'si.lead':'登入以取得免費經營健檢與財務建議。', 'si.bdayph':'例：1983-09-17', 'si.bdaybad':'請輸入出生日期。', 'si.phonehint':'請輸入手機號碼。', 'si.taxhint':'統一編號為 8 位數字（可留空）。', 'si.codehint':'請輸入 6 位數驗證碼。',
-    'sug.biz':'健檢重點', 'sug.fx':'準備日本匯款', 'sug.loan':'預審週轉金', 'sug.acct':'開法人帳戶',
+    'sug.biz':'健檢重點', 'sug.fx':'準備外幣匯款', 'sug.loan':'預審週轉金', 'sug.acct':'開法人帳戶',
     'f.acct':'d · 線上法人開戶', 'f.loan':'c · 信保／週轉金貸款申請', 'f.fx':'b · 外匯匯款（日本供應商）', 'f.prefill':'AI 預填', 'f.load':'由 AI 預填',
     'f.company':'公司名稱', 'f.taxid':'統一編號', 'f.found':'設立日期', 'f.capital':'資本額', 'f.addr':'登記地址', 'f.rep':'負責人', 'f.ubo':'實質受益人（持股 ≥25%）',
     'f.confirm':'我確認負責人與實質受益人資料正確', 'f.esign':'送出並電子簽署', 'f.amount':'申請金額（NT$）', 'f.term':'期數（月）', 'f.purpose':'用途',
@@ -657,6 +657,8 @@
     const p = kindOf(S.customer);
     if (!S.verified || !p) setSuggest(['sug.sme', 'sug.c008', 'sug.1']);
     else if (p.id === 'C007') setSuggest(['sug.sme', 'sug.acct', 'sug.loan']);
+    // a test company built on /new: not the seeded 旭日 supplier-bill story; no FX chip when it has no foreign bills
+    else if (preset && preset === custom && custom.mode === 'biz') setSuggest(['sug.cash', custom.nofx ? 'sug.acct' : 'sug.fx', 'sug.loan']);
     else if (p.sme && !p.ext && p.id !== 'C008') setSuggest(['sug.sme', 'sug.acct', 'sug.loan']);
     else if (p.id === 'C008') setSuggest(['sug.ext', 'sug.factors', 'sug.loan']);
     else if (p.biz) setSuggest(['sug.cash', 'sug.1', 'sug.biz']);

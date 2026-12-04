@@ -48,11 +48,12 @@ function currentTheme() {
   if (t === 'light' || t === 'dark') return t;
   return window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
-if ($('theme')) $('theme').onclick = () => {
+// the header's theme button, and its copy in the phone menu (.tm-theme)
+document.querySelectorAll('#theme, .tm-theme').forEach(b => b.onclick = () => {
   const next = currentTheme() === 'dark' ? 'light' : 'dark';
   document.documentElement.dataset.theme = next;
   try { localStorage.setItem('theme', next); } catch (e) {}
-};
+});
 
 // ---------- gateway badge ----------
 const DEC_LABEL = { allow:1, step_up:1, review:1, block:1 };
