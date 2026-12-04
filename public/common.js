@@ -132,6 +132,7 @@ const I18N = {
     'set.foot':'示範銀行代碼 999 · 非真實銀行。所有銀行、人物與公司皆為虛構。Built by tecxmate.', 'reset.confirm':'重設示範銀行？對話與交易都會清除。',
     'quota.n':'{n} 次', 'thinking':'思考中', 'conn.err':'連線錯誤：',
     'limit.t':'試用額度已用完', 'limit.s':'想問更多？告訴我們。',
+    'sim.pill':'模擬', 'sim.note':'所有資料皆為模擬，非真實銀行。NTU × 華南銀行 FinTech 黑客松原型。',
     'ai.t':'使用前', 'ai.1':'我是 AI，重要決定由您確認', 'ai.2':'用資料前會先問您', 'ai.3':'不會自己動用您的錢', 'ai.4':'隨時可轉真人', 'ai.otp':'我們不會索取密碼或 OTP', 'ai.ok':'我了解',
     'rec.t':'錄音告知', 'rec.s':'本服務將錄音並保存對話紀錄，以確保服務品質與交易安全（示範）。錄音保存到示範銀行重設為止。', 'rec.no':'不同意', 'rec.yes':'同意', 'rec.declined':'已選擇不錄音，請用打字。',
     'mic.denied':'麥克風權限被拒', 'mic.net':'語音辨識需要網路，請改用打字', 'mic.err':'語音錯誤：',
@@ -174,6 +175,7 @@ const I18N = {
     'set.foot':'Demo bank code 999, not a real bank. All banks, people and companies here are fictional. Built by tecxmate.', 'reset.confirm':'Reset the demo bank? The chat and all transactions are cleared.',
     'quota.n':'{n} turns', 'thinking':'Thinking', 'conn.err':'Connection error: ',
     'limit.t':'Demo limit reached', 'limit.s':'Want more? Tell us.',
+    'sim.pill':'Simulated', 'sim.note':'All data is simulated; not a real bank. NTU × Hua Nan Bank FinTech Hackathon prototype.',
     'ai.t':'Before you start', 'ai.1':'I am AI; you confirm what matters', 'ai.2':'I ask before using your data', 'ai.3':'I never move your money on my own', 'ai.4':'A person is always one step away', 'ai.otp':'We never ask for passwords or OTPs', 'ai.ok':'Got it',
     'rec.t':'Recording notice', 'rec.s':'This service records the call and keeps the conversation log for service quality and transaction security (demo). Clips are kept until the demo bank is reset.', 'rec.no':'Decline', 'rec.yes':'Agree', 'rec.declined':'Recording declined; please type.',
     'mic.denied':'Microphone permission denied', 'mic.net':'Speech recognition needs a network; please type', 'mic.err':'Speech error: ',
@@ -354,3 +356,8 @@ applyI18n();
 // one-tap language segment [中 | EN]
 document.querySelectorAll('.langseg [data-lang]').forEach(b => { b.onclick = () => setLang(b.dataset.lang); });
 try { applyI18n(); } catch (e) {}
+
+// One "模擬" key in the header holds the demo disclaimer, instead of a 示範/模擬 tag on every card.
+(() => { const b = document.getElementById('simpill'), p = document.getElementById('simpop'); if (!b || !p) return;
+  b.onclick = e => { e.stopPropagation(); const r = b.getBoundingClientRect(); p.style.left = Math.max(8, Math.min(r.left, innerWidth - 256)) + 'px'; p.style.top = (r.bottom + 8) + 'px'; p.hidden = !p.hidden; b.setAttribute('aria-expanded', String(!p.hidden)); };
+  document.addEventListener('click', () => { if (!p.hidden) { p.hidden = true; b.setAttribute('aria-expanded', 'false'); } }); })();
