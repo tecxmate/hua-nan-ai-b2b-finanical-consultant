@@ -347,3 +347,10 @@ body.simple .chatpane { display:flex !important; width:100%; box-sizing:border-b
 
 /* Consent step: what it is for, the two data sources by name, duration, agree. Item lists and "not read" stay in the console. */
 .page-chat .ws-consent .ws-items span, .page-chat .ws-consent .ws-items small, .page-chat .ws-consent .row.col:nth-of-type(3) { display:none !important; }
+
+/* One 模擬 key in the header; no per-card demo/AI tags on the customer page. */
+.simwrap { position:relative; display:inline-flex; align-items:center; margin-left:8px; }
+.sim-pill { height:24px; padding:0 10px; border-radius:999px; border:1px solid var(--border-md); background:var(--card); color:var(--ink-2); font-size:12px; font-weight:600; cursor:pointer; }
+.sim-pill[aria-expanded="true"] { border-color:var(--purple); color:var(--purple-dark); }
+.sim-pop { position:fixed; top:60px; left:0; z-index:50; width:240px; padding:10px 12px; border-radius:10px; background:var(--card); border:1px solid var(--border); box-shadow:var(--shadow-md); font-size:13px; line-height:19px; color:var(--ink); white-space:normal; }
+.page-chat .tc-sim, .page-chat .tc-demo, .page-chat .ws-ai, .page-chat .ws-shortcut, .page-chat .proto-foot, .page-console .proto-foot { display:none !important; }
